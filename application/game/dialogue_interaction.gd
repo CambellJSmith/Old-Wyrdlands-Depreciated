@@ -11,6 +11,7 @@ const TARGET_INTERVAL: float = 0.12 # Bound prompt raycasts independently of ren
 @onready var _prompt: Label = $Prompt # Resolve the authored interaction prompt.
 var _encounter_accepted: bool = false # Preserve a completed friendly exchange until the player dismisses its confirmation.
 var _encounter_definition: Dictionary = {} # Retain the current unsolicited event decision until resolution.
+var _wizard_lesson_definition: Dictionary = {} # Retain a wizard-only paid teaching decision independently from radiant event state.
 var _speaker: Villager # Retain the current live conversation target.
 var _target: Villager # Cache the prompt target between bounded raycasts.
 var _elapsed: float = 0.0 # Track the next prompt refresh.
@@ -27,7 +28,7 @@ func _ready() -> void: # Connect presentation to conversation state once.
     _cycle = get_tree().get_first_node_in_group(DayNightCycle.GROUP_NAME) as DayNightCycle # Resolve the optional world clock.
     _menu.topic_selected.connect(_speak) # Handle player-authored topic choices.
     _menu.branch_back_requested.connect(_back_subject) # Restore a previous casual subject without closing dialogue.
-    _menu.encounter_selected.connect(_resolve_encounter) # Handle explicit consent through one authoritative state transition.
+    _menu.encounter_selected.connect(_resolve_encounter) # Reuse the native explicit decision controls for encounters and wizard lessons.
     _menu.close_requested.connect(close_dialogue) # Centralize conversation cleanup.
     _prompt.hide() # Hide interaction hints until a valid target is found.
 
@@ -60,9 +61,11 @@ func _input(event: InputEvent) -> void: # Handle conversation-only controls befo
     if _context.is_empty() or (event is InputEventKey and event.echo): # Ignore input outside an active conversation or from repetition.
         return # Leave ordinary gameplay input routing unchanged.
     if event.is_action_pressed("ui_cancel") or event.is_action_pressed("Button_B") or event.is_action_pressed("Interact") or event.is_action_pressed("Inventory"): # Support the mapped conversation exit controls.
-        if (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and not _path.is_empty() and _encounter_definition.is_empty(): # Let back controls navigate casual branches before leaving the conversation.
+        if (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and not _wizard_lesson_definition.is_empty(): # Let a declined teaching decision return to ordinary wizard conversation.
+            _leave_wizard_lesson() # Keep the speaker reserved and restore root topics without changing event scheduling.
+        elif (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and not _path.is_empty() and _encounter_definition.is_empty(): # Let back controls navigate casual branches before leaving the conversation.
             _back_subject() # Restore the preceding subject without releasing the speaker.
-        else: # Keep explicit interaction, inventory and encounter cancellation as ordinary exits.
+        else: # Keep explicit interaction, inventory and radiant cancellation as ordinary exits.
             close_dialogue() # Release input and speaker ownership together.
         get_viewport().set_input_as_handled() # Prevent the closing press from reopening another menu.
     elif event.is_action_pressed("Button_A"): # Support the project's controller confirmation action.
@@ -95,6 +98,7 @@ func open_dialogue(npc: Villager) -> bool: # Open a conversation only during act
     _opening_line = _line("greeting") # Select one contextual shuffled greeting for the new conversation.
     _player.set_gameplay_input_enabled(false) # Give the conversation exclusive player input.
     _menu.present((npc.get_relationship_species() + " " + npc.role.trim_prefix("radiant_").replace("_", " ")).capitalize(), _opening_line) # Present the actual speaker and contextual opening line.
+    _menu.present_choices(_choices_for(), false) # Add any speaker-specific root actions such as paid wizard teaching after ordinary topics are prepared.
     _prompt.hide() # Remove the interaction hint immediately.
     return true # Confirm successful menu ownership.
 
@@ -102,10 +106,11 @@ func close_dialogue() -> void: # Restore gameplay after every conversation exit 
     if _speaker == null and _context.is_empty(): # Avoid claiming input when this menu was never open.
         return # Preserve another interface's ownership.
     var event_speaker: Villager = _speaker if is_instance_valid(_speaker) else null # Preserve a valid actor for the event completion signal.
-    var was_encounter: bool = not _encounter_definition.is_empty() # Treat every ordinary close as peaceful refusal.
+    var was_encounter: bool = not _encounter_definition.is_empty() # Treat only radiant definitions as event ownership; wizard lessons remain normal conversation.
     var event_accepted: bool = _encounter_accepted # Preserve completed friendly consent when its confirmation closes.
     _encounter_accepted = false # Reset completion state before callbacks can open another conversation.
-    _encounter_definition.clear() # Prevent duplicate consent resolution or reentrant callbacks.
+    _encounter_definition.clear() # Prevent duplicate radiant consent resolution or reentrant callbacks.
+    _wizard_lesson_definition.clear() # Release any pending teaching display without altering the wizard's persistent quote.
     if is_instance_valid(_speaker): # Release a surviving actor's conversation reservation.
         _speaker.end_dialogue(self) # Resume ordinary wandering without resetting its route.
     _speaker = null # Drop the actor reference after release.
@@ -120,14 +125,17 @@ func close_dialogue() -> void: # Restore gameplay after every conversation exit 
     if was_encounter: # Notify event ownership after ordinary conversation cleanup completes.
         encounter_resolved.emit(event_speaker, event_accepted) # Distinguish a pending refusal from an already completed friendly exchange.
 
-func _speak(topic: String) -> void: # Respond to a selected authored player phrase.
+func _speak(topic: String) -> void: # Respond to a selected authored player phrase or speaker-specific root action.
     if not _speaker_valid(): # Revalidate after an actor dies or unloads between frames.
         close_dialogue() # Release ownership instead of displaying a stale response.
         return # Stop the invalid conversation.
-    if not _encounter_definition.is_empty(): # Keep radiant decisions isolated from stale casual controls.
-        return # Preserve the pending offer or completed confirmation.
+    if not _encounter_definition.is_empty() or not _wizard_lesson_definition.is_empty(): # Keep explicit decisions isolated from stale casual controls.
+        return # Preserve the pending transaction until it is resolved or declined.
     var current: String = _path.back() if not _path.is_empty() else "" # Resolve the actual current authored branch.
-    if not DialoguePaths.choices(current).has(topic): # Accept only an option reachable from the current conversation path.
+    if topic == WizardLessonService.TOPIC_ID: # Route the wizard-only teaching action outside the ordinary casual graph.
+        if current.is_empty() and _choices_for().has(topic): _open_wizard_lesson() # Require a live eligible wizard and currently available lesson before opening terms.
+        return # Never treat a transactional action as a casual dialogue path.
+    if not _choices_for(current).has(topic): # Accept only an option reachable from the current conversation path.
         return # Reject stale page or unrelated follow-up requests.
     if topic == "city" and _context.has("city_position"): # Add a truthful city destination only when the player asks for directions.
         var map: ExplorationTracker = get_node_or_null("../ExplorationMap") # Resolve the optional composed exploration service.
@@ -140,11 +148,11 @@ func _speak(topic: String) -> void: # Respond to a selected authored player phra
         _path.append(topic) # Retain the selected subject in the conversation path.
         _path_responses.append(response) # Preserve its displayed reply for back navigation.
     _menu.show_response(response) # Display the prewritten contextual reply.
-    _menu.present_choices(DialoguePaths.choices(topic), true, str(DialoguePaths.LABELS.get(topic, DialoguePhrases.TOPICS.get(topic, "Conversation")))) # Present related follow-up questions through native reusable buttons.
+    _menu.present_choices(_choices_for(topic), true, str(DialoguePaths.LABELS.get(topic, DialoguePhrases.TOPICS.get(topic, "Conversation")))) # Present related follow-up questions through native reusable buttons.
 
 func _back_subject() -> void: # Restore a previously selected casual subject without rerolling its reply.
-    if _path.is_empty() or not _encounter_definition.is_empty(): # Ignore parent navigation outside an ordinary conversation branch.
-        return # Keep radiant consent and closed conversations unchanged.
+    if _path.is_empty() or not _encounter_definition.is_empty() or not _wizard_lesson_definition.is_empty(): # Ignore parent navigation outside an ordinary conversation branch.
+        return # Keep explicit consent and closed conversations unchanged.
     if not _speaker_valid(): # Respect death, combat, distance and streaming during navigation.
         close_dialogue() # Release unavailable participant ownership.
         return # Avoid displaying stale actor context.
@@ -152,10 +160,19 @@ func _back_subject() -> void: # Restore a previously selected casual subject wit
     _path_responses.pop_back() # Release the departed branch's displayed reply.
     var topic: String = _path.back() if not _path.is_empty() else "" # Resolve the preceding subject or root page.
     _menu.show_response(_path_responses.back() if not _path_responses.is_empty() else _opening_line) # Restore the actual previously displayed reply.
-    _menu.present_choices(DialoguePaths.choices(topic), not _path.is_empty(), str(DialoguePaths.LABELS.get(topic, DialoguePhrases.TOPICS.get(topic, "Conversation Topics")))) # Restore parent choices without querying world geography again.
+    _menu.present_choices(_choices_for(topic), not _path.is_empty(), str(DialoguePaths.LABELS.get(topic, DialoguePhrases.TOPICS.get(topic, "Conversation Topics")))) # Restore parent choices and any eligible root-only speaker actions without querying world geography again.
 
 func _line(topic: String) -> String: # Choose a shuffled prewritten reply from the active speaker's bounded pools.
     return _picker.response(topic, _context) # Expand only the existing factual conversation snapshot.
+
+func _choices_for(topic: String = "") -> Dictionary: # Compose ordinary authored choices with bounded speaker-specific actions.
+    var choices: Dictionary = DialoguePaths.choices(topic) # Copy the existing casual graph without mutating shared definitions.
+    if topic.is_empty() and is_instance_valid(_speaker) and WizardLessonService.can_offer(_speaker, _player_caster()): # Expose teaching only at the root of an eligible wizard conversation.
+        choices[WizardLessonService.TOPIC_ID] = WizardLessonService.TOPIC_LABEL # Append the transaction action after ordinary human conversation choices.
+    return choices # Keep non-wizard and branched conversations exactly on the existing graph.
+
+func _player_caster() -> MagicCaster: # Resolve the player's existing persistent magic ownership without duplicating learned state.
+    return _player.get_node_or_null("MagicCaster") as MagicCaster if is_instance_valid(_player) else null # Reuse the canonical player caster composed by the game scene.
 
 func _speaker_valid() -> bool: # Guard every live actor access against streaming and death.
     return is_instance_valid(_speaker) and _speaker.can_talk() and _player.is_physics_processing() and not _player.get_health_state().is_dead() and _player.global_position.distance_to(_speaker.global_position) <= 4.5 # Close when either participant becomes unavailable.
@@ -200,7 +217,46 @@ func open_encounter(npc: Villager, kind: String) -> bool: # Start an unsolicited
     _menu.present_encounter(_encounter_definition) # Offer authored event-specific acceptance and refusal controls.
     return true # Confirm that the actor has started its radiant conversation.
 
-func _resolve_encounter(accepted: bool) -> void: # Apply consent exactly once before releasing the conversation.
+func _open_wizard_lesson() -> void: # Present one stable paid lesson while retaining ordinary conversation ownership.
+    var quote: Dictionary = WizardLessonService.prepare(_speaker, _player_caster()) # Prepare or recover this wizard's exact canonical spell terms.
+    var rendered: Dictionary = WizardLessonService.render(quote) # Expand canonical title, description and exact coin price for the decision UI.
+    if rendered.is_empty(): # Handle a final availability change without leaving stale root controls active.
+        _menu.show_response("I Have No New Spell To Teach You Right Now.") # Explain that no valid lesson remains.
+        _menu.present_choices(_choices_for(), false) # Return immediately to ordinary wizard conversation.
+        return # Leave transactional state empty.
+    _wizard_lesson_definition = rendered # Retain the displayed terms independently from the wizard's authoritative persistent quote.
+    _menu.present_encounter(rendered) # Reuse the native accept/decline controls for explicit paid consent.
+
+func _leave_wizard_lesson() -> void: # Decline a lesson without ending the surrounding wizard conversation.
+    _wizard_lesson_definition.clear() # Release only the temporary rendered transaction terms; keep the wizard's stable quote for later.
+    _menu.show_response("Another time, perhaps. Magic is best learned willingly.") # Acknowledge refusal without affection or inventory changes.
+    _menu.present_choices(_choices_for(), false) # Restore all normal root topics plus the still-available lesson action.
+
+func _resolve_wizard_lesson(accepted: bool) -> void: # Settle wizard teaching separately from radiant event completion.
+    if _wizard_lesson_definition.is_empty(): return # Reject stale accept/decline signals after the teaching submenu has closed.
+    if not _speaker_valid(): # Revalidate the same actor constraints used by ordinary dialogue.
+        close_dialogue() # Release conversation ownership without charging an unavailable player or teacher.
+        return # Stop before touching inventory or learned state.
+    if not accepted: # Keep refusal inside the current conversation.
+        _leave_wizard_lesson() # Preserve the stored offer for a later decision from the same wizard.
+        return # Avoid any payment or ability mutation.
+    var inventory: PlayerInventory = _player.get_node("PlayerInventory") as PlayerInventory # Resolve authoritative physical coin ownership.
+    var outcome: Dictionary = WizardLessonService.accept(_speaker, _player_caster(), inventory) # Charge and learn atomically through the dedicated teaching service.
+    if not outcome.success: # Keep unsuccessful purchases non-destructive and readable.
+        if outcome.get("refresh", false): # Replace a spell the player learned elsewhere between quote and consent.
+            _wizard_lesson_definition.clear() # Release stale displayed terms before preparing a fresh unlearned lesson.
+            _open_wizard_lesson() # Show the replacement spell and its exact price without charging for duplicate knowledge.
+        else:
+            _menu.show_response(str(outcome.message)) # Explain insufficient money or another safe settlement failure while preserving the same quote.
+        return # Keep the player in control of the pending decision.
+    var success_text: String = str(_wizard_lesson_definition.get("success", outcome.message)) # Preserve the authored teaching completion line before clearing temporary state.
+    _wizard_lesson_definition.clear() # Make stale acceptance impossible after irreversible learning succeeds.
+    _menu.present_encounter_result(success_text) # Confirm permanent learning before the player dismisses the conversation.
+
+func _resolve_encounter(accepted: bool) -> void: # Apply explicit consent exactly once before releasing or continuing the conversation.
+    if not _wizard_lesson_definition.is_empty(): # Keep wizard teaching outside radiant inventory/event settlement.
+        _resolve_wizard_lesson(accepted) # Route the shared native decision buttons to the active normal-conversation transaction.
+        return # Never emit radiant event completion for a wizard lesson.
     if _encounter_definition.is_empty() or _encounter_accepted: # Reject stale buttons after a friendly exchange has completed.
         return # Avoid duplicate gifts, purchases, payments or hostility.
     if not _speaker_valid(): # Revalidate combat, death, range and streaming at the moment of selection.
