@@ -1,8 +1,8 @@
 extends SceneTree # Verify every conversational character class uses the human base catalogue plus optional class flavour.
 
 const GAME: PackedScene = preload("res://application/game/game.tscn") # Resolve normal game dependencies before isolated dialogue checks.
-const FLAVOURED_CLASSES: Array[String] = ["orc", "ghost", "wizard", "king", "shadow_person"] # Keep every non-peasant conversational class under one additive contract.
-const CLASS_ROLES: Dictionary[String, String] = {"orc": "traveller", "ghost": "night_ghost", "wizard": "wizard", "king": "king", "shadow_person": "traveller"} # Exercise representative production roles without changing base identity.
+const FLAVOURED_CLASSES: Array[String] = ["orc", "ghost", "wizard", "knight", "king", "shadow_person"] # Keep every non-peasant conversational class under one additive contract.
+const CLASS_ROLES: Dictionary[String, String] = {"orc": "traveller", "ghost": "night_ghost", "wizard": "wizard", "knight": "city_knight", "king": "king", "shadow_person": "traveller"} # Exercise representative production roles without changing base identity.
 
 func _initialize() -> void: # Wait for autoload initialization.
     run.call_deferred() # Exercise prewritten content and path selection in a live tree.
@@ -20,7 +20,7 @@ func run() -> void: # Verify graph reachability, human-base normalization, addit
         "res://actors/npcs/villagers/models/orc.glb": "orc", # Orc keeps its class flavour separately.
         "res://actors/npcs/villagers/models/ghost.glb": "ghost", # Ghost keeps its class flavour separately.
         "res://actors/npcs/villagers/models/wizard.glb": "wizard", # Wizard keeps its class flavour separately.
-        "res://actors/npcs/villagers/models/knight.glb": "knight", # Existing knights retain their historical human base dialogue without an additive class pool.
+        "res://actors/npcs/villagers/models/knight.glb": "knight", # Knight keeps its class flavour separately over the human base.
         "res://actors/npcs/villagers/models/king.glb": "king", # King is distinguished from ordinary human models only for class flavour.
         "res://actors/npcs/villagers/models/shadow_person.glb": "shadow_person", # Shadow ninja keeps its class flavour separately.
     }
@@ -63,7 +63,7 @@ func run() -> void: # Verify graph reachability, human-base normalization, addit
         for role: String in ["camper", "traveller", "city_knight", "resident"]: # Exercise every occupation-specific shared work branch.
             var work_context: Dictionary = class_context.duplicate() # Preserve class identity while varying factual occupation.
             work_context["role"] = role # Select one real contextual shared work pool.
-            _assert_human_base_plus_class("work", work_context, dialogue_class) # Require class flavour even when an older class catalogue only has generic work lines.
+            _assert_human_base_plus_class("work", work_context, dialogue_class) # Require class flavour for every factual occupation branch.
 
         var picker: DialogueReplyPicker = DialogueReplyPicker.new() # Exercise production shuffled selection over one mixed pool per class.
         picker._rng.seed = 8453 + FLAVOURED_CLASSES.find(dialogue_class) # Keep each class cycle deterministic but independent.
@@ -78,7 +78,7 @@ func run() -> void: # Verify graph reachability, human-base normalization, addit
 
     var total: int = 0 # Count concrete prewritten replies rather than derived composite pools.
     var pools: Dictionary[String, bool] = {} # Detect accidental duplicate authored source identifiers.
-    for catalogue: Dictionary in [DialoguePhrases.LINES, DialogueGhost.LINES, DialogueWizard.LINES, DialogueKing.LINES, DialogueOrc.LINES, DialogueShadow.LINES, DialogueEveryday.LINES, DialogueRoadside.LINES, DialogueReflections.LINES]: # Inspect every authored source catalogue.
+    for catalogue: Dictionary in [DialoguePhrases.LINES, DialogueGhost.LINES, DialogueWizard.LINES, DialogueKing.LINES, DialogueKnight.LINES, DialogueOrc.LINES, DialogueShadow.LINES, DialogueEveryday.LINES, DialogueRoadside.LINES, DialogueReflections.LINES]: # Inspect every authored source catalogue.
         for key: String in catalogue: # Validate all stored content identifiers.
             assert(not pools.has(key)) # Keep source pool names unambiguous.
             pools[key] = true # Record this authored source pool.
@@ -88,7 +88,7 @@ func run() -> void: # Verify graph reachability, human-base normalization, addit
             for text: String in alternatives: # Inspect every authored response.
                 assert(not text.strip_edges().is_empty() and not unique.has(text)) # Require distinct nonempty content.
                 unique[text] = true # Record the reply for this pool.
-    assert(total == 1140) # Preserve the complete authored catalogue while changing only composition semantics.
+    assert(total == 1290) # Preserve the complete authored catalogue including the new knight additions.
     assert(DialoguePaths.choices("invalid_topic").is_empty()) # Reject unsupported paths without exposing new choices.
     print("PASS human-base dialogue: ", total, " authored replies, ", reachable.size(), " reachable questions, all special classes additive") # Report the clarified architecture.
     quit() # Complete the bounded content regression.
