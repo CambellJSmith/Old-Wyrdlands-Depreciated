@@ -10,6 +10,8 @@ var _message: Label
 var _prompt: Label
 var _lists: Array[ItemList] = []
 var _revision: Vector2i = Vector2i(-1,-1)
+var _pickup_notice: String = "" # Retain brief collection feedback without opening the loot menu.
+var _pickup_notice_until: int = 0 # Expire collection feedback using elapsed real time.
 func _ready():
     layer = 30
     _prompt = Label.new()
@@ -63,7 +65,15 @@ func _unhandled_input(event: InputEvent):
     if not event.is_action_pressed("Interact") or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: return
     var target = _ray_target()
     if target != null:
-        open_loot(target)
+        if target is WeaponPickup: # Collect a loose weapon directly through the shared interaction input.
+            var pickup: WeaponPickup = target as WeaponPickup # Resolve the typed persistent pickup contract.
+            var title: String = pickup.get_loot_title() # Retain the item name before removing the visible world target.
+            _pickup_notice = "Taken " + title if pickup.try_take(_inventory) else "Cannot Take " + title + ". Check Your Carry Weight." # Report success or preserved stock after a capacity failure.
+            _pickup_notice_until = Time.get_ticks_msec() + 2000 # Keep feedback visible briefly after the weapon disappears.
+            _prompt.text = _pickup_notice # Show immediate collection feedback through the existing native prompt.
+            _prompt.show() # Present feedback even when no subsequent world target remains.
+        else: # Keep containers and corpses on their existing search-menu interaction.
+            open_loot(target) # Open the ordinary two-sided inventory menu for a searchable container.
         get_viewport().set_input_as_handled()
 func _process(_delta):
     # Timing scopes are inactive until a console recording begins.
@@ -86,8 +96,14 @@ func _profile__process(_delta):
         _prompt.hide()
     else:
         var target = _ray_target() if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _player.is_physics_processing() else null
-        _prompt.visible = target != null
-        if target != null: _prompt.text = "[E / X] Search "+target.get_loot_title()
+        var notice_active: bool = Time.get_ticks_msec() < _pickup_notice_until # Resolve brief direct-pickup feedback without timers or extra nodes.
+        _prompt.visible = target != null or notice_active # Keep a successful pickup confirmation visible after collection.
+        if notice_active: # Prioritize collection feedback until its short expiry.
+            _prompt.text = _pickup_notice # Display the last pickup result through the existing prompt control.
+        elif target is WeaponPickup: # Distinguish loose weapons from containers in interaction wording.
+            _prompt.text = "[E / X] Take " + target.get_loot_title() # Describe the direct collection action for the existing interaction binding.
+        elif target != null: # Retain the ordinary container interaction prompt.
+            _prompt.text = "[E / X] Search " + target.get_loot_title() # Describe the unchanged container search action.
 func _ray_target() -> Node3D:
     if not _player.is_physics_processing(): return null
     var camera = _player.get_view_camera()

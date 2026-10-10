@@ -1,6 +1,8 @@
 extends RefCounted
 class_name CampGeometry
 
+const AXE_MODEL: PackedScene = preload("res://items/equipment/models/woodsman_axe.tscn") # Share the existing equippable axe appearance with camp pickups.
+
 var _wood: StandardMaterial3D = _material(Color(0.25, 0.13, 0.06))
 var _cut_wood: StandardMaterial3D = _material(Color(0.65, 0.43, 0.23))
 var _stone: StandardMaterial3D = _material(Color(0.32, 0.33, 0.35))
@@ -49,14 +51,12 @@ func build(sampler: CampSampler, centre: Vector2, yaw: float, seed_value: int) -
         stump.name = "ChoppingStump%d" % index
         _mesh(stump, _cylinder(0.46, 0.7), _wood, Vector3(0.0, 0.35, 0.0), true)
         _mesh(stump, _cylinder(0.45, 0.035), _cut_wood, Vector3(0.0, 0.707, 0.0))
-        var axe: Node3D = Node3D.new()
-        axe.name = "Axe"
-        axe.position = Vector3(0.0, 0.70, 0.0)
-        axe.rotation.z = -0.3
-        stump.add_child(axe)
-        _mesh(axe, _cylinder(0.035, 0.85), _cut_wood, Vector3(0.0, 0.32, 0.0))
-        _mesh(axe, _box(Vector3(0.36, 0.22, 0.07)), _metal, Vector3(0.10, 0.06, 0.0))
-        _mesh(axe, _box(Vector3(0.035, 0.24, 0.075)), _stone, Vector3(0.28, 0.06, 0.0))
+        var axe: WeaponPickup = WeaponPickup.new() # Replace decorative axe meshes with a real persistent weapon pickup.
+        axe.name = "Axe" # Preserve the existing stump child name for camp inspection.
+        axe.configure("camp-axe:%s:%d:%d" % [centre, seed_value, index], EquipmentCatalog.WOODSMAN_AXE, AXE_MODEL) # Give each camp stump independent saved weapon stock.
+        axe.position = Vector3(0.0, 1.32, 0.0) # Embed the existing model's axe head into the grounded stump top.
+        axe.rotation.z = PI - 0.3 # Point the blade into the log while exposing its handle for collection.
+        stump.add_child(axe) # Keep pickup placement under the stump's terrain-aware camp transform.
     return camp
 
 func _anchor(camp: Node3D, sampler: CampSampler, centre: Vector2, offset: Vector2, yaw: float) -> Node3D:
