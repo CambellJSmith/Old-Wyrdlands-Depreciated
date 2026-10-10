@@ -6,7 +6,7 @@ const LIBRARY_PATHS = ["res://actors/npcs/villagers/animations/humble_pilgrim.re
 const CLIPS = {"idle":"Idle_Loop","walk":"Walk_Loop","run":"Jog_Fwd_Loop","punch":"Punch_Jab","kick":"Kick","weapon_slash":"WeaponSlash","weapon_chop":"WeaponChop","weapon_stab":"WeaponStab"}
 var _loot_record: Dictionary = {}
 const SPECIES = ["human","human","orc","demon","ghost","zombie","fish_man","wizard","werewolf","knight","vampire","human","shadow_person"]
-const DIALOGUE_SPECIES: Array[String] = ["human", "orc", "ghost"] # Define species that can enter the shared conversation system.
+const DIALOGUE_SPECIES: Array[String] = ["human", "orc", "ghost", "shadow_person"] # Define peaceful species that can enter the shared conversation system.
 var affection: AffectionState = AffectionState.new()
 var _damage_source: Node3D
 var equipment: NpcEquipment

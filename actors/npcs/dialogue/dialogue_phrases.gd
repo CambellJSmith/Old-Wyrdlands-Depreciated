@@ -2,6 +2,7 @@ extends RefCounted # Keep authored conversation content independent of UI and wo
 class_name DialoguePhrases # Provide reusable topic definitions and template expansion.
 
 const ORC_ADDITIVE_PREFIX: String = "orc_add:" # Mark composite pools that retain shared chatter and append orc-specific alternatives.
+const SHADOW_ADDITIVE_PREFIX: String = "shadow_add:" # Mark composite pools that retain shared chatter and append shadow-person alternatives.
 const TOPICS: Dictionary = { # Define the player-authored conversation choices.
     "greeting": "Hello.", # Start a friendly exchange.
     "city": "Is There A City Nearby?", # Ask for a real known city.
@@ -60,6 +61,8 @@ static func reply_key(topic: String, context: Dictionary) -> String: # Resolve f
         return species_key # Use the dedicated king response pool.
     if dialogue_species == "orc" and DialogueOrc.LINES.has(species_key): # Orc flavour supplements the ordinary shared pool rather than replacing it.
         return ORC_ADDITIVE_PREFIX + key # Preserve a distinct shuffle bag for the combined shared-and-orc pool.
+    if dialogue_species == "shadow_person" and DialogueShadow.LINES.has(species_key): # Shadow-person flavour also supplements the ordinary shared pool.
+        return SHADOW_ADDITIVE_PREFIX + key # Keep one shuffle bag containing every shared and shadow-specific alternative.
     return key # Retain the context-matched shared pool identifier when no species treatment exists.
 
 static func lines(key: String) -> Array: # Resolve a static authored pool without mutating any source catalogue.
@@ -68,6 +71,11 @@ static func lines(key: String) -> Array: # Resolve a static authored pool withou
         var combined: Array = lines(shared_key).duplicate() # Retain every existing shared line exactly as authored.
         combined.append_array(DialogueOrc.LINES.get("orc_" + shared_key, [])) # Add orc-specific flavour after the shared alternatives.
         return combined # Shuffle all shared and orc additions together for this speaker.
+    if key.begins_with(SHADOW_ADDITIVE_PREFIX): # Materialize an additive shadow-person pool only for that speaker type.
+        var shared_key: String = key.trim_prefix(SHADOW_ADDITIVE_PREFIX) # Recover the unchanged peasant/shared pool identifier.
+        var combined: Array = lines(shared_key).duplicate() # Preserve every ordinary response before adding species flavour.
+        combined.append_array(DialogueShadow.LINES.get("shadow_person_" + shared_key, [])) # Add only the matching authored shadow-person alternatives.
+        return combined # Shuffle shared and shadow-person replies together without altering either source catalogue.
     if LINES.has(key): # Preserve existing contextual replies.
         return LINES[key] # Read the established shared phrase array.
     if DialogueGhost.LINES.has(key): # Resolve ghost-specific contextual and casual conversations.
