@@ -6,6 +6,7 @@ const LIBRARY_PATHS = ["res://actors/npcs/villagers/animations/humble_pilgrim.re
 const CLIPS = {"idle":"Idle_Loop","walk":"Walk_Loop","run":"Jog_Fwd_Loop","punch":"Punch_Jab","kick":"Kick","weapon_slash":"WeaponSlash","weapon_chop":"WeaponChop","weapon_stab":"WeaponStab"}
 var _loot_record: Dictionary = {}
 const SPECIES = ["human","human","orc","demon","ghost","zombie","fish_man","wizard","werewolf","knight","vampire","human","shadow_person"]
+const DIALOGUE_SPECIES: Array[String] = ["human", "orc", "ghost"] # Define species that can enter the shared conversation system.
 var affection: AffectionState = AffectionState.new()
 var _damage_source: Node3D
 var equipment: NpcEquipment
@@ -715,7 +716,7 @@ func _exit_tree() -> void:
     if _space == null: persist_journey()
 
 func can_talk() -> bool: # Expose eligibility without leaking actor implementation to the dialogue UI.
-    return is_inside_tree() and is_visible_in_tree() and can_process() and health != null and not health.is_dead() and get_relationship_species() in ["human", "orc"] and not is_in_combat() and not is_instance_valid(ferry_riding) # Restrict conversations to living peaceful humanoids.
+    return is_inside_tree() and is_visible_in_tree() and can_process() and health != null and not health.is_dead() and get_relationship_species() in DIALOGUE_SPECIES and not is_in_combat() and not is_instance_valid(ferry_riding) # Restrict conversations to living peaceful dialogue-capable species.
 
 func begin_dialogue(owner: Node) -> bool: # Reserve this speaker for one live conversation owner.
     if not can_talk() or (_dialogue_owner != null and _dialogue_owner.get_ref() != null): # Reject unavailable or already occupied actors.

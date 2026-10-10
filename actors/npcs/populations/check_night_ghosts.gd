@@ -52,6 +52,9 @@ func run():
     var npc := Villager.new()
     npc.configure(terrain,{"route":route,"model":4,"role":"night_ghost","seed":1945,"start":0})
     world.add_child(npc)
+    assert(npc.can_talk() and npc.get_relationship_species()=="ghost" and npc.role=="night_ghost") # Require spawned night ghosts to enter the shared dialogue eligibility path.
+    assert(npc.begin_dialogue(game)) # Require the normal conversation reservation lifecycle to accept a peaceful ghost.
+    npc.end_dialogue(game) # Release the test conversation so population activation remains authoritative.
     npc.set_active(false)
     var materials: Array[BaseMaterial3D] = []
     ghosts._materials(npc._visual,materials)
@@ -77,5 +80,5 @@ func run():
     player.set_physics_process(false)
     game.queue_free()
     await process_frame
-    print("PASS shared night schedule, random safe roaming, affection 25, independent transparent materials and gradual sunrise removal")
+    print("PASS shared night schedule, random safe roaming, dialogue eligibility, affection 25, independent transparent materials and gradual sunrise removal")
     quit()
