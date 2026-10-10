@@ -1,6 +1,8 @@
 extends RefCounted
 class_name CampGeometry
 
+const FLAME_SHADER: Shader = preload("res://world/camps/camp_flame.gdshader") # Share renderer-driven flame movement and glow across every camp.
+
 const AXE_MODEL: PackedScene = preload("res://items/equipment/models/woodsman_axe.tscn") # Share the existing equippable axe appearance with camp pickups.
 
 var _wood: StandardMaterial3D = _material(Color(0.25, 0.13, 0.06))
@@ -22,16 +24,31 @@ func build(sampler: CampSampler, centre: Vector2, yaw: float, seed_value: int) -
     for index: int in range(3):
         var log_node: MeshInstance3D = _mesh(fire, _cylinder(0.12, 1.25), _wood, Vector3(0.0, 0.18 + index * 0.07, 0.0))
         log_node.rotation = Vector3(PI / 2.0, float(index) * PI / 3.0, 0.0)
-    var flame_material: StandardMaterial3D = _material(Color(1.0, 0.36, 0.025))
-    flame_material.emission_enabled = true
-    flame_material.emission = Color(1.0, 0.20, 0.01)
-    flame_material.emission_energy_multiplier = 3.0
-    for index: int in range(3):
-        var flame: CylinderMesh = CylinderMesh.new()
-        flame.bottom_radius = 0.22
-        flame.top_radius = 0.0
-        flame.height = 0.65 + float(index) * 0.14
-        _mesh(fire, flame, flame_material, Vector3(float(index - 1) * 0.19, 0.60, 0.0))
+    var flame_material: ShaderMaterial = ShaderMaterial.new() # Reuse one animated material across the camp's flame tongues.
+    flame_material.shader = FLAME_SHADER # Animate flame shape and brightness through the renderer clock.
+    for index: int in range(3): # Compose distinct low-cost tongues above the actual camp logs.
+        var flame: CylinderMesh = CylinderMesh.new() # Build a normalized tapered flame for anchored vertex animation.
+        flame.bottom_radius = 0.22 # Keep the flame base inside the existing fire ring.
+        flame.top_radius = 0.0 # Taper the moving flame toward its tip.
+        flame.height = 1.0 # Normalize geometry so shader height remains independent from visual scale.
+        flame.radial_segments = 10 # Bound curved flame geometry for streamed camps.
+        flame.rings = 4 # Add enough vertical segments for visible bending along the flame body.
+        flame.cap_top = false # Avoid unused geometry at the tapered flame tip.
+        flame.cap_bottom = false # Avoid hidden geometry beneath the logs.
+        var phase: float = float(posmod(seed_value, 997)) / 997.0 + float(index) / 3.0 # Give camps and flame tongues independent stable motion without changing population randomness.
+        var colours: PackedColorArray = PackedColorArray() # Encode per-flame timing directly in existing mesh vertices.
+        var arrays: Array = flame.surface_get_arrays(0) # Preserve the generated flame's actual geometry and normals.
+        var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX] # Resolve the existing normalized vertex collection.
+        colours.resize(vertices.size()) # Allocate timing metadata only during camp construction.
+        colours.fill(Color(fposmod(phase, 1.0), 0.0, 0.0, 1.0)) # Store stable timing without per-frame uniforms or material duplication.
+        arrays[Mesh.ARRAY_COLOR] = colours # Supply the shader's authored per-flame phase input.
+        var animated_mesh: ArrayMesh = ArrayMesh.new() # Retain static flame geometry with authored phase metadata.
+        animated_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays) # Upload phase-bearing flame geometry once.
+        var height: float = 0.65 + float(index) * 0.14 # Preserve varied flame tongue proportions.
+        var visual: MeshInstance3D = _mesh(fire, animated_mesh, flame_material, Vector3(float(index - 1) * 0.19, 0.32 + height * 0.5, 0.0)) # Anchor every flame base directly above the logs.
+        visual.scale.y = height # Scale the normalized animated flame without changing shader anchoring.
+        visual.extra_cull_margin = 0.3 # Keep swaying and stretched vertices within visibility bounds.
+        visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # Keep emissive fire from casting solid cone-shaped shadows.
     var light: OmniLight3D = OmniLight3D.new()
     light.position.y = 1.1
     light.light_color = Color(1.0, 0.48, 0.16)
