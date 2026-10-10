@@ -15,12 +15,18 @@ var _speaker: Villager # Retain the current live conversation target.
 var _target: Villager # Cache the prompt target between bounded raycasts.
 var _elapsed: float = 0.0 # Track the next prompt refresh.
 var _context: Dictionary = {} # Retain one factual world snapshot per conversation.
-var _turns: Dictionary[String, int] = {} # Rotate alternatives separately for each topic.
+const SPEAKER_CACHE_LIMIT: int = 128 # Bound retained variation state during unbounded world travel.
+var _reply_pickers: Dictionary[String, DialogueReplyPicker] = {} # Preserve each recent speaker's shuffled choices across conversation openings.
+var _picker: DialogueReplyPicker # Own the active speaker's random reply pools.
+var _path: Array[String] = [] # Retain the current authored casual conversation branch.
+var _path_responses: Array[String] = [] # Restore previously read replies when navigating backward.
+var _opening_line: String = "" # Restore the opening reply when returning to root subjects.
 var _cycle: DayNightCycle # Read the clock without repeatedly searching groups.
 
 func _ready() -> void: # Connect presentation to conversation state once.
     _cycle = get_tree().get_first_node_in_group(DayNightCycle.GROUP_NAME) as DayNightCycle # Resolve the optional world clock.
     _menu.topic_selected.connect(_speak) # Handle player-authored topic choices.
+    _menu.branch_back_requested.connect(_back_subject) # Restore a previous casual subject without closing dialogue.
     _menu.encounter_selected.connect(_resolve_encounter) # Handle explicit consent through one authoritative state transition.
     _menu.close_requested.connect(close_dialogue) # Centralize conversation cleanup.
     _prompt.hide() # Hide interaction hints until a valid target is found.
@@ -54,7 +60,10 @@ func _input(event: InputEvent) -> void: # Handle conversation-only controls befo
     if _context.is_empty() or (event is InputEventKey and event.echo): # Ignore input outside an active conversation or from repetition.
         return # Leave ordinary gameplay input routing unchanged.
     if event.is_action_pressed("ui_cancel") or event.is_action_pressed("Button_B") or event.is_action_pressed("Interact") or event.is_action_pressed("Inventory"): # Support the mapped conversation exit controls.
-        close_dialogue() # Release input and speaker ownership together.
+        if (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and not _path.is_empty() and _encounter_definition.is_empty(): # Let back controls navigate casual branches before leaving the conversation.
+            _back_subject() # Restore the preceding subject without releasing the speaker.
+        else: # Keep explicit interaction, inventory and encounter cancellation as ordinary exits.
+            close_dialogue() # Release input and speaker ownership together.
         get_viewport().set_input_as_handled() # Prevent the closing press from reopening another menu.
     elif event.is_action_pressed("Button_A"): # Support the project's controller confirmation action.
         var focus: Control = get_viewport().gui_get_focus_owner() # Resolve the currently highlighted topic.
@@ -76,9 +85,16 @@ func open_dialogue(npc: Villager) -> bool: # Open a conversation only during act
         return false # Respect dead, hostile and otherwise unavailable speakers.
     _speaker = npc # Retain the accepted speaker for lifecycle checks.
     _context = DialogueContext.build(npc, _terrain, _cycle) # Resolve factual substitutions once rather than per frame.
-    _turns.clear() # Restart topic variation for the new exchange.
+    var identity: String = str(npc.get_social_record().get("npc_id", npc.get_instance_id())) # Separate each generated speaker's recent conversation history.
+    if not _reply_pickers.has(identity): # Allocate variation only when meeting an uncached speaker.
+        CacheEviction.make_room(_reply_pickers, SPEAKER_CACHE_LIMIT) # Bound retained speaker history without per-frame maintenance.
+        _reply_pickers[identity] = DialogueReplyPicker.new() # Start an independent shuffled reply sequence.
+    _picker = _reply_pickers[identity] # Resume unused replies for returning speakers.
+    _path.clear() # Begin at the authored root subjects.
+    _path_responses.clear() # Release previous conversation navigation text.
+    _opening_line = _line("greeting") # Select one contextual shuffled greeting for the new conversation.
     _player.set_gameplay_input_enabled(false) # Give the conversation exclusive player input.
-    _menu.present((npc.get_relationship_species() + " " + npc.role.trim_prefix("radiant_").replace("_", " ")).capitalize(), _line("greeting")) # Present the actual speaker and contextual opening line.
+    _menu.present((npc.get_relationship_species() + " " + npc.role.trim_prefix("radiant_").replace("_", " ")).capitalize(), _opening_line) # Present the actual speaker and contextual opening line.
     _prompt.hide() # Remove the interaction hint immediately.
     return true # Confirm successful menu ownership.
 
@@ -94,6 +110,10 @@ func close_dialogue() -> void: # Restore gameplay after every conversation exit 
         _speaker.end_dialogue(self) # Resume ordinary wandering without resetting its route.
     _speaker = null # Drop the actor reference after release.
     _context.clear() # Release the conversation's factual snapshot.
+    _path.clear() # Release the closed conversation branch.
+    _path_responses.clear() # Release previously displayed branch replies.
+    _opening_line = "" # Release the closed conversation's greeting.
+    _picker = null # Retain recent variation only in the bounded speaker cache.
     _menu.dismiss() # Hide the menu and its focus controls.
     if is_instance_valid(_player): # Restore controls only while the player still exists.
         _player.set_gameplay_input_enabled(true) # Return mouse capture and gameplay input.
@@ -104,13 +124,34 @@ func _speak(topic: String) -> void: # Respond to a selected authored player phra
     if not _speaker_valid(): # Revalidate after an actor dies or unloads between frames.
         close_dialogue() # Release ownership instead of displaying a stale response.
         return # Stop the invalid conversation.
-    if DialoguePhrases.TOPICS.has(topic): # Accept only authored topics.
-        _menu.show_response(_line(topic)) # Expand and display the next contextual phrase.
+    if not _encounter_definition.is_empty(): # Keep radiant decisions isolated from stale casual controls.
+        return # Preserve the pending offer or completed confirmation.
+    var current: String = _path.back() if not _path.is_empty() else "" # Resolve the actual current authored branch.
+    if not DialoguePaths.choices(current).has(topic): # Accept only an option reachable from the current conversation path.
+        return # Reject stale page or unrelated follow-up requests.
+    var response: String = _line(topic) # Choose one unused authored reply for this speaker and contextual topic.
+    if current == topic: # Continue the current subject without growing navigation history.
+        _path_responses[_path_responses.size() - 1] = response # Remember the most recently displayed reply at this depth.
+    else: # Enter an explicitly selected follow-up branch.
+        _path.append(topic) # Retain the selected subject in the conversation path.
+        _path_responses.append(response) # Preserve its displayed reply for back navigation.
+    _menu.show_response(response) # Display the prewritten contextual reply.
+    _menu.present_choices(DialoguePaths.choices(topic), true, str(DialoguePaths.LABELS.get(topic, DialoguePhrases.TOPICS.get(topic, "Conversation")))) # Present related follow-up questions through native reusable buttons.
 
-func _line(topic: String) -> String: # Rotate topic alternatives using a stable per-speaker starting point.
-    var turn: int = _turns.get(topic, 0) # Read this topic's current variation count.
-    _turns[topic] = turn + 1 # Advance without affecting other topics.
-    return DialoguePhrases.response(topic, _context, posmod(hash(str(_speaker.get_social_record().get("npc_id", _speaker.name)) + topic), 100000) + turn) # Vary speakers and repeated questions predictably.
+func _back_subject() -> void: # Restore a previously selected casual subject without rerolling its reply.
+    if _path.is_empty() or not _encounter_definition.is_empty(): # Ignore parent navigation outside an ordinary conversation branch.
+        return # Keep radiant consent and closed conversations unchanged.
+    if not _speaker_valid(): # Respect death, combat, distance and streaming during navigation.
+        close_dialogue() # Release unavailable participant ownership.
+        return # Avoid displaying stale actor context.
+    _path.pop_back() # Return to the preceding authored subject.
+    _path_responses.pop_back() # Release the departed branch's displayed reply.
+    var topic: String = _path.back() if not _path.is_empty() else "" # Resolve the preceding subject or root page.
+    _menu.show_response(_path_responses.back() if not _path_responses.is_empty() else _opening_line) # Restore the actual previously displayed reply.
+    _menu.present_choices(DialoguePaths.choices(topic), not _path.is_empty(), str(DialoguePaths.LABELS.get(topic, DialoguePhrases.TOPICS.get(topic, "Conversation Topics")))) # Restore parent choices without querying world geography again.
+
+func _line(topic: String) -> String: # Choose a shuffled prewritten reply from the active speaker's bounded pools.
+    return _picker.response(topic, _context) # Expand only the existing factual conversation snapshot.
 
 func _speaker_valid() -> bool: # Guard every live actor access against streaming and death.
     return is_instance_valid(_speaker) and _speaker.can_talk() and _player.is_physics_processing() and not _player.get_health_state().is_dead() and _player.global_position.distance_to(_speaker.global_position) <= 4.5 # Close when either participant becomes unavailable.
