@@ -155,6 +155,7 @@ func _refresh_inventory() -> void: # Rebuilds category counts, filtered rows, eq
         visible_stack_count += 1 # Records one visible stack in the active category.
         var item_id: StringName = stack.get_item_id() # Reads the stable item identifier used for equipment lookup and row metadata.
         var row_item: TreeItem = _item_tree.create_item(root_item) # Creates one table row under the hidden root.
+        row_item.set_tooltip_text(0, FantasyItemCatalogue.get_description(item_id)) # Show authored flavour text for ordinary fantasy belongings.
         row_item.set_metadata(0, item_id) # Stores the stable identifier for activation behavior.
         row_item.set_text(0, stack.get_display_name()) # Shows the human-readable item name.
         row_item.set_text(1, str(stack.get_quantity())) # Shows the number of held units in this stack.

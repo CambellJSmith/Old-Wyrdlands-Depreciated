@@ -9,6 +9,9 @@ static func item(id: StringName) -> InventoryStack: # Resolve known existing goo
             return InventoryStack.new(id, "Linen Cloth", 0.15, 1, InventoryCategory.Type.MISC) # Preserve existing cloth metadata.
         &"coins": # Describe the existing inventory currency.
             return InventoryStack.new(id, "Coins", 0.01, 1, InventoryCategory.Type.MISC) # Preserve the existing coin weight and classification.
+    var ordinary: FantasyItemDefinition = FantasyItemCatalogue.get_definition(id) # Resolve future encounter goods from canonical fantasy item metadata.
+    if ordinary != null: # Detect an authored ordinary reward or trade item.
+        return ordinary.create_stack() # Share exact weights, names and categories with random loot.
     var equipment: EquipmentDefinition = EquipmentCatalog.get_definition(id) # Resolve tools and weapons from their authoritative definitions.
     if equipment == null: # Reject unknown or unimplemented equipment.
         return null # Keep unsupported goods out of offers.
