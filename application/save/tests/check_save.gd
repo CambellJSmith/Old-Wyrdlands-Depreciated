@@ -66,6 +66,12 @@ func run():
     assert(LootSession.records["test-npc"].affection.get_score() == 6.5)
     assert(LootSession.records["test-npc"].inventory.stacks[0].get_quantity() == 17)
     assert(WayshrineRegistry.is_activated(Vector2i(1,2)))
+    var camp_axe: WeaponPickup = WeaponPickup.new() # Exercise a real persistent loose weapon before saving the active cave.
+    camp_axe.configure("save-test-camp-axe", EquipmentCatalog.WOODSMAN_AXE, CampGeometry.AXE_MODEL) # Reuse the exact camp weapon definition and model.
+    game.add_child(camp_axe) # Initialize its saved single-weapon source stock.
+    vitals.set_maximum_stamina(100.0) # Allow the collected weapon to enter the real player inventory.
+    assert(camp_axe.try_take(inventory)) # Persist a successful world weapon withdrawal before saving.
+    vitals.set_maximum_stamina(1.0) # Restore the original overweight save regression after accepting the weapon.
     # Enter a genuine streamed cave; preserve both its pair and interior position.
     var dungeon = game.get_node("DungeonSystem")
     for i in range(3): await physics_frame
@@ -87,6 +93,12 @@ func run():
     game = await spawn()
     dungeon = game.get_node("DungeonSystem")
     player = game.get_node("DynamicEntities/Player")
+    assert(LootSession.records["save-test-camp-axe"].inventory.get_stack_count() == 0) # Preserve a removed camp axe through a complete save and load.
+    camp_axe = WeaponPickup.new() # Reconstruct the original loose weapon after restoring the session.
+    camp_axe.configure("save-test-camp-axe", EquipmentCatalog.WOODSMAN_AXE, CampGeometry.AXE_MODEL) # Reuse its stable saved pickup identity.
+    game.add_child(camp_axe) # Apply restored absence before allocating weapon graphics or collision.
+    assert(not camp_axe.is_visible_in_tree() and camp_axe.get_loot_inventory() == null) # Keep the collected weapon absent after loading.
+    assert(player.get_node("PlayerEquipment").equip_item(&"woodsman_axe")) # Keep the collected axe owned and equippable after restoring inventory.
     assert(LootSession.records[cave_chest_key].inventory.get_stack_at(0).get_quantity() == cave_coins - 1) # Preserve changed cave reward contents through a full save and load.
     assert(dungeon._active_pair.pair_id == pair.pair_id)
     assert(dungeon._active_pair.dungeon_seed == pair.dungeon_seed)
@@ -119,7 +131,7 @@ func run():
     await process_frame
     game = current_scene
     while not game.get_node("SaveSystem").ready_to_save: await physics_frame
-    assert(game.get_node("DynamicEntities/Player/PlayerInventory").get_stack_count() == 2)
+    assert(game.get_node("DynamicEntities/Player/PlayerInventory").get_stack_count() == 3) # Preserve the collected camp weapon alongside the original saved stacks.
     assert(LootSession.records["test-npc"].health.is_dead())
     # Reject an incompatible slot without mutating the restored session.
     var bad = FileAccess.open(folder.path_join("quick.json"),FileAccess.WRITE)
@@ -133,5 +145,5 @@ func run():
     game.free()
     for name in ["current.json","current.json.bak","current.json.tmp","quick.json","quick.json.bak"]: DirAccess.remove_absolute(folder.path_join(name))
     DirAccess.remove_absolute(folder)
-    print("PASS save round trip, inventory capacity, equipment, vitals, facing, corpse loot, fractional affection, wayshrines, backup recovery, cave chest withdrawals, cave identity/location and paired exit")
+    print("PASS save round trip, inventory capacity, equipment, vitals, facing, corpse loot, fractional affection, wayshrines, backup recovery, camp axe collection, cave chest withdrawals, cave identity/location and paired exit")
     quit()

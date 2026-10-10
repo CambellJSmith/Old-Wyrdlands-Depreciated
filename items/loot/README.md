@@ -17,3 +17,5 @@ Caves contain seeded groups of one to four chests, placed in connected chambers 
 Run `godot --headless --path . --script world/dungeons/tests/check_cave_loot.gd` for varied layout safety, grounding, stable revisits and reward identity checks. `application/save/tests/check_save.gd` also checks cave reward withdrawals across a complete save/load.
 
 New chest and NPC loot records also draw from the [192-item fantasy goods catalogue](../mundane/README.md). Existing records retain their saved contents; new goods include food, herbs, materials, household clutter, travel supplies, curios and books. The inventory and loot lists share descriptive item tooltips.
+
+Camp chopping-stump axes are now [persistent weapon pickups](../pickups/README.md). Their Take action directly transfers the real Woodsman Axe into inventory; taken axes disappear and remain absent across camp reloads and saves. Chest and corpse interactions continue to use the search menu.

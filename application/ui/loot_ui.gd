@@ -66,15 +66,17 @@ func _unhandled_input(event: InputEvent):
     var target = _ray_target()
     if target != null:
         if target is WeaponPickup: # Collect a loose weapon directly through the shared interaction input.
-            var pickup: WeaponPickup = target as WeaponPickup # Resolve the typed persistent pickup contract.
-            var title: String = pickup.get_loot_title() # Retain the item name before removing the visible world target.
-            _pickup_notice = "Taken " + title if pickup.try_take(_inventory) else "Cannot Take " + title + ". Check Your Carry Weight." # Report success or preserved stock after a capacity failure.
-            _pickup_notice_until = Time.get_ticks_msec() + 2000 # Keep feedback visible briefly after the weapon disappears.
-            _prompt.text = _pickup_notice # Show immediate collection feedback through the existing native prompt.
-            _prompt.show() # Present feedback even when no subsequent world target remains.
+            _collect_weapon(target as WeaponPickup) # Route the targeted loose weapon into direct collection and feedback.
         else: # Keep containers and corpses on their existing search-menu interaction.
             open_loot(target) # Open the ordinary two-sided inventory menu for a searchable container.
         get_viewport().set_input_as_handled()
+func _collect_weapon(pickup: WeaponPickup) -> void: # Apply direct collection and feedback through the shared loot interaction owner.
+    var title: String = pickup.get_loot_title() # Retain the item title before disabling the collected world target.
+    _pickup_notice = "Taken " + title if pickup.try_take(_inventory) else "Cannot Take " + title + ". Check Your Carry Weight." # Report actual collection success or preserved stock after rejection.
+    _pickup_notice_until = Time.get_ticks_msec() + 2000 # Retain brief feedback after the weapon disappears.
+    _prompt.text = _pickup_notice # Present immediate collection feedback through the existing native control.
+    _prompt.show() # Show feedback without opening a container menu.
+
 func _process(_delta):
     # Timing scopes are inactive until a console recording begins.
     if not RuntimeProfiler.recording:
