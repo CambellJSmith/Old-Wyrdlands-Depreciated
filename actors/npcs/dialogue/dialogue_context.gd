@@ -1,9 +1,11 @@
 extends RefCounted # Isolate world facts from authored phrases and interface state.
 class_name DialogueContext # Build a factual snapshot only when a conversation starts.
 
+const HUMAN_BASE_DIALOGUE_CLASSES: Array[String] = ["human", "orc", "ghost", "wizard", "king", "shadow_person"] # Treat these visible classes as human for the shared dialogue layer.
+
 static func build(npc: Villager, terrain: InfiniteTerrain, cycle: DayNightCycle) -> Dictionary: # Resolve shared context for every dialogue-capable NPC in populated spaces.
-    var model_species: String = dialogue_species_for_model(npc.model_index) # Preserve visible authored identity separately from relationship grouping.
-    var context: Dictionary = {"species": npc.get_relationship_species(), "dialogue_species": model_species, "role": npc.role, "occupation": npc.role.trim_prefix("radiant_").replace("_", " "), "affection": npc.get_affection(), "time_of_day": "day"} # Keep social identity stable while allowing authored species-specific chatter.
+    var dialogue_class: String = dialogue_class_for_model(npc.model_index) # Preserve visible authored class separately from relationship grouping and base dialogue species.
+    var context: Dictionary = {"species": base_dialogue_species_for_class(dialogue_class), "relationship_species": npc.get_relationship_species(), "dialogue_class": dialogue_class, "dialogue_species": dialogue_class, "role": npc.role, "occupation": npc.role.trim_prefix("radiant_").replace("_", " "), "affection": npc.get_affection(), "time_of_day": "day"} # Keep the shared layer human while retaining social identity and class flavour independently.
     if cycle != null: # Use the actual world clock when present.
         var hour: float = cycle.get_time_of_day_hours() # Resolve the current world hour.
         context["clock_time"] = cycle.get_formatted_time() # Preserve the game's time display format.
@@ -31,13 +33,22 @@ static func build(npc: Villager, terrain: InfiniteTerrain, cycle: DayNightCycle)
         context["city_distance"] = "%.1f km" % (offset.length() / 1000.0) if offset.length() >= 1000.0 else "%d metres" % roundi(offset.length()) # Format truthful approximate travel distance.
     return context # Keep the snapshot bounded to one conversation.
 
-static func dialogue_species_for_model(model_index: int) -> String: # Resolve authored identity without changing relationship species contracts.
+static func dialogue_class_for_model(model_index: int) -> String: # Resolve authored class identity without changing relationship species contracts.
     if model_index < 0 or model_index >= Villager.SPECIES.size() or model_index >= Villager.MODEL_PATHS.size(): # Reject invalid model identifiers safely.
         return "human" # Preserve a harmless shared-dialogue fallback for malformed callers.
     var species: String = str(Villager.SPECIES[model_index]) # Start from the established visible species classification.
     if species == "human" and str(Villager.MODEL_PATHS[model_index]).get_file().get_basename() == "king": # Distinguish the royal human model for authored conversation only.
         return "king" # Route royal chatter without altering affection, hostility or relationship grouping.
-    return species # Preserve ordinary human, orc, ghost, wizard and other model identities.
+    return species # Preserve ordinary human, orc, ghost, wizard and shadow-person class identities.
+
+static func dialogue_species_for_model(model_index: int) -> String: # Preserve the earlier API while class terminology replaces species terminology inside dialogue routing.
+    return dialogue_class_for_model(model_index) # Keep older tests and callers source-compatible.
+
+static func base_dialogue_species_for_model(model_index: int) -> String: # Resolve the identity seen by ordinary shared/peasant dialogue.
+    return base_dialogue_species_for_class(dialogue_class_for_model(model_index)) # Derive the base from the same visible class mapping used for flavour.
+
+static func base_dialogue_species_for_class(dialogue_class: String) -> String: # Normalize all currently conversational humanoid classes onto the human shared dialogue layer.
+    return "human" if dialogue_class in HUMAN_BASE_DIALOGUE_CLASSES else dialogue_class # Keep unsupported future classes explicit instead of silently humanizing them.
 
 static func direction(offset: Vector2) -> String: # Match world compass north to decreasing world Z.
     var directions: Array[String] = ["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"] # Order direction labels around the horizontal plane.
