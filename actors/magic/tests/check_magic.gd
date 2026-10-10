@@ -3,6 +3,7 @@ const GAME: PackedScene = preload("res://application/game/game.tscn") # Resolve 
 
 class FixtureActor extends CharacterBody3D: # Keep real actor collision and health without unrelated patrol or animation work.
     var vitality: HealthState = HealthState.new() # Retain real authoritative damage and protection rules.
+    var combat: NpcCombat # Supply the optional directed retaliation contract without unrelated combat simulation.
     var last_source: Node3D # Observe actual hit attribution rather than intended targeting.
     var species: String = "wizard" # Supply a known magic-capable NPC identity.
     var record: Dictionary = {"npc_id": "magic-fixture"} # Reuse the actual NPC-style persistence contract.
@@ -12,6 +13,10 @@ class FixtureActor extends CharacterBody3D: # Keep real actor collision and heal
         return species # Keep authored species independent from visual models.
     func get_social_record() -> Dictionary: # Supply existing actor persistence ownership.
         return record # Keep the fixture's NPC-style record stable across snapshots.
+    func get_social_space() -> Object: # Expose actual physical identity for directed relationship initialization.
+        return get_world_3d() # Keep controlled actors in their actual shared physics space.
+    func get_default_affection() -> float: # Supply supported initial directed NPC relationships.
+        return 100.0 # Keep fixture hostility independent from player affinity.
     func receive_equipment_hit(hit: EquipmentHit) -> void: # Observe the actual caster and apply normal protected damage.
         last_source = hit.source # Retain actual hit attribution for collision interception checks.
         vitality.apply_damage(hit.damage) # Reuse actor-local wards, resistance and developer protection.
@@ -39,9 +44,9 @@ func actor(scene: Node3D, point: Vector3, id: String) -> FixtureActor: # Compose
     scene.add_child(body) # Register the composed actor and collision in the real physics world.
     return body # Supply the actual actor fixture to tests.
 
-func reset(caster: MagicCaster) -> void: # Reset only mutable actor magic between independent gameplay scenarios.
+func reset(caster: MagicCaster, mana: float = 100.0) -> void: # Reset only mutable actor magic between independent gameplay scenarios.
     var data: Dictionary = caster.snapshot() # Keep canonical learned spell identities and slot validation.
-    data.mana = 100.0 # Restore ordinary finite fixture resources.
+    data.mana = mana # Restore ordinary finite fixture resources.
     data.cooldown = 0.0 # Remove previous scenario recovery timing.
     data.regen_delay = 0.0 # Remove previous scenario resource delay.
     data.effects = {} # Remove previous scenario timed effects.
@@ -49,7 +54,7 @@ func reset(caster: MagicCaster) -> void: # Reset only mutable actor magic betwee
     caster.set_physics_process(false) # Keep explicit test advances deterministic between real collision waits.
 
 func run() -> void: # Verify actual spell mechanics rather than only authored catalogue values.
-    assert(SpellCatalogue.get_ids().size() == 16) # Require the complete authored personal and travelling spell collection.
+    assert(SpellCatalogue.get_ids().size() == 30) # Require the complete authored personal and travelling spell collection.
     for id: StringName in SpellCatalogue.get_ids(): # Verify every canonical ability has coherent shared rule metadata.
         var spell: SpellDefinition = SpellCatalogue.get_spell(id) # Resolve the cached immutable definition.
         assert(spell != null and spell.get_cost() > 0.0 and spell.get_cast_time() > 0.0 and spell.get_cooldown() > 0.0) # Require finite actual casting restrictions.

@@ -1,6 +1,7 @@
 extends RefCounted # Resolve bounded secondary spell impacts independently from individual actor effects.
 class_name MagicArea # Share cover-aware area and chain delivery without creating persistent sensors.
 const MAX_TARGETS: int = 12 # Bound secondary impacts for one delivered area spell.
+const MAX_QUERIES: int = 24 # Bound physical cover queries even when a crowded area is fully obstructed.
 const MAX_JUMPS: int = 2 # Bound additional contacts for one delivered chain spell.
 
 static func eligible(actor: Node3D, source: Node3D) -> bool: # Reject unrelated spaces, suspended actors and corpses before collision queries.
@@ -22,29 +23,38 @@ static func visible(source: Node3D, origin: Vector3, target: Node3D, excluded: N
     return contact.is_empty() or MagicImpact.actor_from(contact.collider) == target # Accept only empty paths or the intended physically contacted actor.
 
 static func burst(spell: SpellDefinition, source: Node3D, point: Vector3, primary: Node3D = null) -> void: # Deliver a caster-safe distance-fading burst after one actual spell impact.
+    if not is_instance_valid(source) or not source.is_inside_tree(): return # Reject departed sources before querying scene services.
     var radius: float = spell.get_power() # Resolve authored area reach.
     var count: int = 0 # Bound actual secondary impacts independently from nearby population size.
+    var queried: int = 0 # Bound cover work separately from successful contacts.
     for actor: Node3D in NearbyActorIndex.nearby(source.get_tree(), point - Vector3.UP, radius): # Reuse the frame's spatial actor index instead of scanning every population.
-        if count >= MAX_TARGETS: break # End delivery when its bounded impact budget is exhausted.
+        if count >= MAX_TARGETS or queried >= MAX_QUERIES: break # End delivery when its bounded impact budget is exhausted.
         if actor == primary or not eligible(actor, source): continue # Avoid duplicate direct damage and unrelated recipients.
         var distance: float = point.distance_to(actor.global_position + Vector3.UP) # Measure falloff at actual actor casting height.
-        if distance > radius or not visible(source, point, actor, primary): continue # Respect radius and actual intervening scenery or actors.
+        if distance > radius: continue # Reject out-of-radius candidates before any physical cover query.
+        queried += 1 # Consume a cover query budget even when the actor is obstructed.
+        if not visible(source, point, actor, primary): continue # Respect actual intervening scenery or actors.
         var strength: float = spell.get_damage() * (1.0 - 0.75 * distance / radius) # Fade damage with distance while retaining an edge effect.
         MagicImpact.damage(actor, source, strength, actor.global_position + Vector3.UP) # Reuse ordinary wards, resistance, offensive modifiers and attacker attribution.
         feedback(source, actor.global_position + Vector3.UP, spell.get_colour()) # Show bounded actual affected actor feedback.
         count += 1 # Consume one actual secondary impact slot.
 
 static func chain(spell: SpellDefinition, source: Node3D, primary: Node3D) -> void: # Jump lightning to nearby visible actors without repeats or recursive propagation.
+    if not is_instance_valid(source) or not is_instance_valid(primary) or not source.is_inside_tree(): return # Reject invalid propagation ownership before querying scene services.
     var struck: Array[Node3D] = [source, primary] # Exclude the caster and already contacted actor from later jumps.
     var previous: Node3D = primary # Begin propagation at the actual physically struck actor.
     var strength: float = spell.get_damage() # Retain fading contact strength independently from authored metadata.
     for jump: int in range(MAX_JUMPS): # Bound successive additional lightning contacts.
         var next: Node3D # Retain the closest eligible visible next recipient.
         var nearest: float = INF # Compare squared distances without unnecessary square roots.
+        var queried: int = 0 # Bound physical query work for this actual hop.
         for candidate: Node3D in NearbyActorIndex.nearby(source.get_tree(), previous.global_position, spell.get_power()): # Reuse local indexed candidates for this hop.
+            if queried >= MAX_QUERIES: break # Stop inspecting cover when this hop exhausts its bounded query budget.
             if candidate in struck or not eligible(candidate, source): continue # Prevent repeat damage, self hits and unrelated-space propagation.
             var distance: float = previous.global_position.distance_squared_to(candidate.global_position) # Measure actual next-hop proximity.
-            if distance < nearest and visible(source, previous.global_position + Vector3.UP, candidate, previous): # Require a closer physically unobstructed recipient.
+            if distance >= nearest: continue # Avoid physical queries for candidates that cannot improve the chosen contact.
+            queried += 1 # Bound cover work independently from whether the candidate is visible.
+            if visible(source, previous.global_position + Vector3.UP, candidate, previous): # Require a closer physically unobstructed recipient.
                 next = candidate # Select this actual eligible recipient.
                 nearest = distance # Retain its comparison distance.
         if next == null: break # Stop when cover or spacing prevents another hop.

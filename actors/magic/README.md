@@ -1,6 +1,6 @@
 # Shared Magic
 
-Players and NPCs use `MagicCaster`, `MagicEffects`, the same immutable spell catalogue, and the same impact rules. Physical weapons remain independently equipped.
+The catalogue contains thirty learnable spells. Players and NPCs use `MagicCaster`, `MagicEffects`, the same immutable spell catalogue, and the same impact rules. Physical weapons remain independently equipped.
 
 ## Player Controls
 
@@ -34,16 +34,31 @@ A new player knows Fire Bolt and Mend as abilities. Physical starting inventory 
 | Second Wind | Self | 15 | Restore 45 Player Stamina |
 | Focus | Self | 20 | Bonus 5 Mana/Second For 10 Seconds |
 
+| Entangling Seed | Projectile | 18 | Root Movement For 3 Seconds; 3 Impact Damage |
+| Withering Hex | Projectile | 20 | Reduce Weapon And Spell Damage By 45% For 9 Seconds |
+| Brittle Curse | Projectile | 22 | Increase Damage Taken By 40% For 8 Seconds |
+| Null Orb | Projectile | 24 | Remove Beneficial Magic; Keep Harmful Curses |
+| Mage Leech | Projectile | 20 | 8 Damage; Transfer Up To 25 Actual Target Mana |
+| Renewal Orb | Projectile | 22 | Grant Recipient 5 Health/Second For 8 Seconds |
+| Aegis Orb | Projectile | 24 | Grant Recipient 40 Absorption For 12 Seconds |
+| Cleansing Orb | Projectile | 18 | Remove Harmful Magic From Recipient, Including Silence |
+| Chain Lightning | Projectile | 32 | 20 Damage; Up To Two Nearby Jumps With Fading Damage |
+| Starburst | Projectile | 30 | 22 Direct Damage; Nearby Explosion With Distance Falloff |
+| Thunderclap | Self | 28 | Caster-Safe Nearby Damage With Distance Falloff |
+| Battle Trance | Self | 24 | Increase Weapon And Spell Damage By 35% For 12 Seconds |
+| Blood Pact | Self | 8 | Pay 20 Health To Restore 35 Mana Before Cast Cost |
+| Leeching Mark | Projectile | 26 | Drain 4 Health/Second For 8 Seconds; Heal From Actual Damage |
+
 Costs are charged only when preparation completes and delivery succeeds. One prepared spell and one shared recovery timer belong to each actor. Preparation is interrupted by silence, death, menus, suspension or travel. Silence prevents all casting, including Purify. Mana recovers at 6/second after a 2-second delay following expenditure or hostile resource loss. Focus obeys that delay and its actual remaining duration. Player developer protections remain authoritative.
 
 ## NPC Behaviour
 
 Actual NPC fantasy forms determine innate loadouts independently from dialogue's human compatibility classification:
 
-- Wizards: Fire Bolt, Frost Shard, Arc Spark, Mend, Ward, Focus.
-- Demons: Fire Bolt, Venom Dart, Ward.
-- Ghosts and shadow people: Frost Shard, Hush Bolt, Ward.
-- Vampires: Siphon Orb, Mend.
+- Wizards: Fire Bolt, Frost Shard, Arc Spark, Mend, Ward, Focus, Null Orb, Entangling Seed, Chain Lightning, Brittle Curse.
+- Demons: Fire Bolt, Venom Dart, Ward, Withering Hex, Starburst.
+- Ghosts and shadow people: Frost Shard, Hush Bolt, Ward, Entangling Seed, Null Orb.
+- Vampires: Siphon Orb, Mend, Leeching Mark, Blood Pact.
 - Ordinary humans and orcs: Mend.
 
 NPCs make spell decisions through existing hostile-target selection and combat cadence. They heal meaningful missing health, apply an absent ward, use Focus when mana is low, and choose an affordable ranged attack. Their mana is finite; exhaustion or silence returns them to physical combat. `learn()` and `request_cast()` support authored NPC abilities, including explicitly targeted friendly Mending Orbs. Second Wind requires the player's existing stamina resource; NPCs have no separate invented stamina pool.
@@ -63,3 +78,15 @@ Idle full-resource casters disable physics processing. NPC decisions reuse exist
 `tests/check_magic.gd` covers cast timing, resources, status rules, real swept interception/cover, protection, life theft and primitive persistence. `tests/check_magic_npc.gd` covers actual NPC combat decisions, resource fallback, pacification, friendly projectile healing, immediate silence interruption, delivery caps and travel isolation. `tests/check_magic_game.gd` covers the actual game, native spellbook and inventory learning, seeded tome reachability, player/NPC effects, save/load, streaming and weapon coexistence.
 
 Headless tests exercise actual native scene layout and handlers. Rendered appearance, gamepad hardware interaction and balance still need playtesting.
+
+## Tactical Interactions
+
+Rooting stops voluntary movement without pausing gravity, health effects, attacks or casting. Empowerment and weakness combine multiplicatively and affect actual weapon, spell and periodic damage once. Vulnerability increases incoming damage before Stone Skin and Ward. Personal Purify removes all harmful statuses but cannot be prepared while silenced; another actor can remove silence with Cleansing Orb. Hostile Null Orb strips beneficial effects without curing poison or curses.
+
+Mana theft transfers only resources actually removed from an unprotected target. Life drain heals from actual health loss after shielding. Blood Pact pays health directly so a ward cannot erase its price, refuses lethal sacrifices, and is unavailable with infinite-health protection. Its restored mana is capped before ordinary mana cost is charged.
+
+Chain Lightning starts at the actual struck actor, chooses nearby unobstructed contacts without repeats, fades each jump, and excludes its caster. Starburst also explodes on scenery on the exposed side of the contact surface; area rays respect walls and intervening actors. Thunderclap excludes its caster. These area attacks can hit nearby peaceful actors and provoke them; they do not automatically identify allies. Area impacts and physical cover queries have separate budgets, including crowded fully obstructed scenes.
+
+New NPCs receive their species' expanded innate loadout. Previously saved learned ability sets remain intact; authored ability grants and physical tomes use the same canonical catalogue. Tactical decisions counter wards and empowerment with dispelling, root distant targets, establish absent weakening/draining statuses, and reserve chaining for nearby clusters. Spell learning does not add physical starting items.
+
+`tests/check_magic_variety.gd` exercises the new control, support, curse, resource, periodic drain and real chain/area cover interactions. Existing full-game tests verify every new spell tome can be generated and the expanded catalogue appears in the native spellbook.

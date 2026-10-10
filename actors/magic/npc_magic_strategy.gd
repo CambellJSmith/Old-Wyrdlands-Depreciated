@@ -37,6 +37,7 @@ static func try_cast(caster: MagicCaster, target: Node3D) -> bool: # Choose a pe
     if health.get_health_ratio() <= 0.65 and caster.can_afford(&"mend"): id = &"mend" # Recover meaningful missing health rather than repeatedly healing a full actor.
     elif health.get_health_ratio() <= 0.8 and not caster.get_effects().has_effect(&"ward") and caster.can_afford(&"ward"): id = &"ward" # Protect a threatened actor without stacking identical barriers.
     elif caster.get_mana() <= 25.0 and not caster.get_effects().has_effect(&"focus") and caster.can_afford(&"focus"): id = &"focus" # Recover resources only when an actor actually needs concentration.
+    elif caster.get_mana() <= 25.0 and health.get_health_ratio() > 0.65 and caster.can_afford(&"blood_pact"): id = &"blood_pact" # Let healthy vampires pay a real health sacrifice instead of conjuring free mana.
     elif actor.global_position.distance_to(target.global_position) <= 18.0: id = ranged_spell(caster, target) # Preserve existing bounded NPC ranged engagement distance.
     if id.is_empty(): return false # Leave ordinary melee movement and attacks available without affordable magic.
     if actor.has_method("perform_action") and not actor.perform_action("punch"): return false # Respect existing action ownership before reserving a cast.
