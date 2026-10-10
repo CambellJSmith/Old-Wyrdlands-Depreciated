@@ -73,18 +73,25 @@ func _refresh(point: Vector2):
 			var definitions = _sampler.travellers(cell)
 			if not definitions.is_empty(): _spawn("trail:%s"%cell,definitions,point)
 
+func _villager_children() -> Array[Villager]:
+	var villagers: Array[Villager] = []
+	for child in get_children():
+		if child is Villager: villagers.append(child as Villager)
+	return villagers
+
 func _spawn(key: String, definitions: Array[Dictionary], point: Vector2):
 	if definitions.is_empty(): return
 	var group: Array[Villager] = []
 	group.assign(_groups.get(key,[]))
 	for definition in definitions:
+		var villagers: Array[Villager] = _villager_children()
 		var exists := false
-		for existing in get_children():
+		for existing in villagers:
 			if existing.get_meta("spawn_seed",0) == definition.seed: exists = true; break
 		if exists: continue
-		if get_child_count() >= MAX_NPCS: break
+		if villagers.size() >= MAX_NPCS: break
 		var role_count := 0
-		for existing in get_children():
+		for existing in villagers:
 			if (existing.role=="traveller") == (definition.role=="traveller"): role_count+=1
 		if role_count >= (TRAVELLER_LIMIT if definition.role=="traveller" else RESIDENT_LIMIT): continue
 		var start: Vector2 = definition.route[definition.start%definition.route.size()]
@@ -111,7 +118,7 @@ func _spawn(key: String, definitions: Array[Dictionary], point: Vector2):
 func perform_nearby(action: String) -> bool:
 	var closest: Villager
 	var distance: float = 20.0
-	for child in get_children():
+	for child: Villager in _villager_children():
 		var candidate: float = child.global_position.distance_to(_player.global_position)
 		if candidate < distance: closest = child; distance = candidate
 	return closest != null and closest.perform_action(action)
@@ -122,13 +129,14 @@ func _spawn_incremental(key: String, definitions: Array[Dictionary], point: Vect
 	group.assign(_groups.get(key,[]))
 	for definition in definitions:
 		if not await scheduler.checkpoint(): return
+		var villagers: Array[Villager] = _villager_children()
 		var exists := false
-		for existing in get_children():
+		for existing in villagers:
 			if existing.get_meta("spawn_seed",0) == definition.seed: exists = true; break
 		if exists: continue
-		if get_child_count() >= MAX_NPCS: break
+		if villagers.size() >= MAX_NPCS: break
 		var role_count := 0
-		for existing in get_children():
+		for existing in villagers:
 			if (existing.role=="traveller") == (definition.role=="traveller"): role_count+=1
 		if role_count >= (TRAVELLER_LIMIT if definition.role=="traveller" else RESIDENT_LIMIT): continue
 		var start: Vector2 = definition.route[definition.start%definition.route.size()]
