@@ -162,4 +162,6 @@ func _set_mana_internal(value: float) -> void: # Applies one mana mutation witho
     if is_equal_approx(next_value, _mana): # Detects a no-op assignment.
         return # Avoids unnecessary interface refreshes.
     _mana = next_value # Stores the validated mana value.
+    var caster: Node = get_parent().get_node_or_null("MagicCaster") if get_parent() != null else null # Resolve optional actor-local mana recovery.
+    if caster != null and _mana < _maximum_mana: caster.wake() # Resume bounded magic regeneration after any genuine mana depletion.
     _revision += 1 # Marks the resource model as changed.

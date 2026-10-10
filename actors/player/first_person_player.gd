@@ -258,6 +258,8 @@ func _apply_horizontal_movement(delta: float) -> void:
     var sprint_requested: bool = _gameplay_input_enabled and not movement_input.is_zero_approx() and Input.is_action_pressed("StickLeft_Click")
     if sprint_requested and _consume_stamina(SPRINT_STAMINA_DRAIN_PER_SECOND, delta):
         movement_speed = SPRINT_SPEED
+    var magic: MagicCaster = get_node_or_null("MagicCaster") as MagicCaster # Resolve actor-local movement effects without changing base movement constants.
+    if magic != null: movement_speed *= magic.get_effects().movement_multiplier() # Apply temporary haste and slowing through shared magic rules.
     var target_velocity: Vector3 = world_direction * movement_speed
     var acceleration: float = GROUND_ACCELERATION if is_on_floor() else AIR_ACCELERATION
     velocity.x = move_toward(velocity.x, target_velocity.x, acceleration * delta)
@@ -286,6 +288,8 @@ func _apply_swim_movement(delta: float) -> void:
         movement_speed = SWIM_SPRINT_SPEED
     elif player_directed_swimming:
         _consume_stamina(SWIM_STAMINA_DRAIN_PER_SECOND, delta)
+    var magic: MagicCaster = get_node_or_null("MagicCaster") as MagicCaster # Resolve actor-local movement effects without changing base movement constants.
+    if magic != null: movement_speed *= magic.get_effects().movement_multiplier() # Apply temporary haste and slowing through shared magic rules.
     var target_velocity: Vector3 = world_direction * movement_speed
     if is_zero_approx(vertical_input):
         var player_world_position: Vector3 = _terrain.local_to_world_position(global_position)
@@ -338,6 +342,8 @@ func _apply_fly_movement(delta: float) -> void:
     var movement_speed: float = FLY_SPEED
     if _gameplay_input_enabled and Input.is_action_pressed("StickLeft_Click"):
         movement_speed = FLY_SPRINT_SPEED
+    var magic: MagicCaster = get_node_or_null("MagicCaster") as MagicCaster # Resolve actor-local movement effects without changing base movement constants.
+    if magic != null: movement_speed *= magic.get_effects().movement_multiplier() # Apply temporary haste and slowing through shared magic rules.
     var target_velocity: Vector3 = world_direction * movement_speed
     velocity = velocity.move_toward(target_velocity, FLY_ACCELERATION * delta)
 
@@ -356,3 +362,6 @@ func get_health_state() -> HealthState: return _vitals.get_health_state()
 
 func can_receive_radiant_encounter(terrain: InfiniteTerrain) -> bool: # Report suitable outdoor gameplay through a public player capability.
     return _terrain == terrain and _gameplay_input_enabled and is_physics_processing() and not get_health_state().is_dead() and is_on_floor() and not _swimming_enabled and not _fly_mode_enabled and not _climbing_enabled and not is_instance_valid(water_transport) # Avoid encounters during menus, loading, interiors and special movement modes.
+
+func receive_equipment_hit(hit: EquipmentHit) -> void: # Route weapon and spell impacts through player vitals and actor-local protection.
+    if hit != null: _vitals.apply_damage(hit.damage) # Preserve shared health modifiers and ordinary regeneration delay.

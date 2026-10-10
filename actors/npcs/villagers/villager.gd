@@ -14,6 +14,7 @@ var combat: NpcCombat
 var _was_in_combat: bool = false
 var _combat_path: Array[Vector2] = []
 var _combat_path_timer: float = 0.0
+var magic: MagicCaster # Compose the same spell and lasting effect rules used by the player.
 var health: DamageableHealth
 var _corpse_collider: CollisionShape3D
 var _dialogue_owner: WeakRef # Keep conversation ownership from retaining UI nodes.
@@ -191,6 +192,9 @@ func _profile__ready() -> void:
     health.died.connect(_on_death)
     health.health_changed.connect(_on_health_changed)
     add_child(health)
+    magic = MagicCaster.new() # Compose shared magic after authoritative persistent health is ready.
+    magic.name = "MagicCaster" # Match shared spell impact and NPC decision component lookup.
+    add_child(magic) # Restore actor magic through existing loot-record persistence.
     combat = NpcCombat.new()
     combat.name = "Combat"
     add_child(combat)
@@ -413,6 +417,7 @@ func _profile__physics_process(delta: float) -> void:
         var direction = (target-point).normalized()
         var speed: float = 3.6 if _state == "run" else 1.65
         if following and point.distance_to(target)>4: speed *= 1.2
+        speed *= magic.get_effects().movement_multiplier() # Apply temporary movement effects to actual patrol travel.
         var next = point+direction*speed*delta
         if point.distance_to(target) < .65:
             velocity.x = 0
@@ -612,7 +617,7 @@ func _fight_movement(delta: float):
     var target_point = Vector2(player_point.x,player_point.z)
     var facing = (target_point-point).normalized()
     rotation.y = lerp_angle(rotation.y,atan2(facing.x,facing.y),minf(1,delta*8))
-    if combat.attacking or _action_remaining > 0: return
+    if combat.attacking or magic.is_casting() or _action_remaining > 0: return # Hold combat movement during real spell preparation as well as physical attacks.
     if global_position.distance_to(combat.target.global_position) <= combat.get_attack_reach()*.85:
         _play("idle")
         return
@@ -620,8 +625,9 @@ func _fight_movement(delta: float):
     if direction.is_zero_approx():
         _play("idle")
         return
-    velocity.x = direction.x*3.0
-    velocity.z = direction.y*3.0
+    var speed: float = 3.0 * magic.get_effects().movement_multiplier() # Apply timed movement effects to collision-backed combat pursuit.
+    velocity.x = direction.x * speed # Use the shared magic-adjusted chase speed.
+    velocity.z = direction.y * speed # Keep both horizontal chase axes under the same timed effect.
     _play("run")
 
 func _combat_chase_direction(target: Vector2, delta: float) -> Vector2:

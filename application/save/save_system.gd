@@ -73,6 +73,7 @@ func _notification(what):
         get_tree().quit()
 
 func snapshot() -> Dictionary:
+    for caster: Node in get_tree().get_nodes_in_group("magic_caster"): caster.persist() # Freeze exact elapsed NPC mana and statuses before the worker snapshot.
     for npc in get_tree().get_nodes_in_group("npc"):
         if npc is Villager and npc._space == null: npc.persist_journey()
     var game = get_parent()
@@ -87,7 +88,8 @@ func snapshot() -> Dictionary:
     var cities: CityTravel = game.get_node_or_null("CityTravel")
     var city_state: Dictionary = cities.snapshot() if cities != null else {}
     var exploration: ExplorationTracker = game.get_node("ExplorationMap") # Capture only visited terrain and independently supplied marker facts.
-    return {"exploration":exploration.snapshot(),"city":city_state,"position":city_state.return_position if not city_state.is_empty() else player.global_position if dungeon._active_dungeon != null else player.water_transport.save_position(player) if is_instance_valid(player.water_transport) else terrain.local_to_world_position(player.global_position),"yaw":player.rotation.y,"pitch":player._pitch,"inventory":stacks,"equipment":String(player.get_node("PlayerEquipment").get_equipped_item_id()),"vitals":[vitals.get_health(),vitals.get_maximum_health(),vitals.get_stamina(),vitals.get_maximum_stamina(),vitals.get_mana(),vitals.get_maximum_mana(),vitals.get_experience()],"time":clock.get_time_of_day_hours(),"time_speed":clock.get_speed_multiplier(),"loot":LootSession.records,"shrines":WayshrineRegistry.activated,"starting_pair":dungeon._starting_pair,"active_pair":dungeon._active_pair} # Include detached exploration knowledge in the existing save snapshot.
+    var magic: MagicCaster = player.get_node("MagicCaster") # Capture selected, learned and active player magic through actor-local composition.
+    return {"magic":magic.snapshot(),"exploration":exploration.snapshot(),"city":city_state,"position":city_state.return_position if not city_state.is_empty() else player.global_position if dungeon._active_dungeon != null else player.water_transport.save_position(player) if is_instance_valid(player.water_transport) else terrain.local_to_world_position(player.global_position),"yaw":player.rotation.y,"pitch":player._pitch,"inventory":stacks,"equipment":String(player.get_node("PlayerEquipment").get_equipped_item_id()),"vitals":[vitals.get_health(),vitals.get_maximum_health(),vitals.get_stamina(),vitals.get_maximum_stamina(),vitals.get_mana(),vitals.get_maximum_mana(),vitals.get_experience()],"time":clock.get_time_of_day_hours(),"time_speed":clock.get_speed_multiplier(),"loot":LootSession.records,"shrines":WayshrineRegistry.activated,"starting_pair":dungeon._starting_pair,"active_pair":dungeon._active_pair} # Include detached exploration knowledge in the existing save snapshot.
 
 func _can_save(slot: String) -> bool: # Share readiness checks between synchronous and background saves.
     if slot not in ["current", "quick"]: return _fail("Use current or quick as the save slot.") # Reject unsupported destinations.
@@ -187,6 +189,7 @@ func restore_player():
     player.get_node("PlayerInventory").restore_stacks(startup.inventory)
     player.get_node("PlayerEquipment").unequip()
     if not startup.equipment.is_empty(): player.get_node("PlayerEquipment").equip_item(StringName(startup.equipment))
+    player.get_node("MagicCaster").restore(startup.get("magic", {})) # Restore magic after authoritative player vitals without replaying casts.
     player.rotation.y = startup.yaw
     player._pitch = clampf(startup.pitch,FirstPersonPlayer.MINIMUM_PITCH,FirstPersonPlayer.MAXIMUM_PITCH)
     player.get_node("Head").rotation.x = player._pitch

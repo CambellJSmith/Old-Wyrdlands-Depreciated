@@ -7,6 +7,7 @@ const MINIMUM_MAXIMUM: float = .001
 var _maximum: float = DEFAULT_MAXIMUM
 var _current: float = DEFAULT_MAXIMUM
 var _invulnerable: bool = false
+var _damage_filter: Callable = Callable() # Allow actor-local protective effects to adjust every damage path.
 var _revision: int = 0
 func get_health() -> float: return _current
 func get_maximum_health() -> float: return _maximum
@@ -34,6 +35,7 @@ func set_maximum_health(value: float):
     _notify(not is_dead())
 func apply_damage(amount: float) -> float:
     if not is_finite(amount) or amount <= 0 or _invulnerable or is_dead(): return 0
+    if _damage_filter.is_valid(): amount = maxf(float(_damage_filter.call(amount)), 0.0) # Apply composed shielding and resistance before removing actual health.
     var previous = _current
     set_health(_current-amount)
     return previous-_current
@@ -47,3 +49,8 @@ func set_infinite_health_enabled(enabled: bool):
     if enabled == _invulnerable: return
     _invulnerable = enabled
     if enabled: restore_full_health()
+
+func set_damage_filter(filter: Callable) -> void: # Bind the active actor's protective effects without creating another health model.
+    _damage_filter = filter # Retain only the current composed protection callback.
+func clear_damage_filter(filter: Callable) -> void: # Release departed actor callbacks without clearing a newer replacement's protection.
+    if _damage_filter == filter: _damage_filter = Callable() # Remove only the binding owned by this actor component.
