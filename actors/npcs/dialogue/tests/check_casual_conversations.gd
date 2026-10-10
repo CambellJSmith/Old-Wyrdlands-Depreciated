@@ -55,9 +55,28 @@ func run() -> void: # Verify complete graph reachability, contextual expansion a
     var current_city_wizard: Dictionary = wizard_context.duplicate() # Exercise a wizard in an authoritative city context.
     current_city_wizard["in_city"] = true # Mark the wizard as already inside the referenced city.
     assert(DialoguePhrases.reply_key("city", current_city_wizard) == "wizard_current_city") # Keep wizard city-local phrasing factual.
+    var king_model_index: int = Villager.MODEL_PATHS.find("res://actors/npcs/villagers/models/king.glb") # Resolve the authored royal model without embedding its numeric index in dialogue logic.
+    assert(king_model_index >= 0 and Villager.SPECIES[king_model_index] == "human") # Preserve the existing human relationship classification for kings.
+    assert(DialogueContext.dialogue_species_for_model(king_model_index) == "king") # Require the visible royal model to select king-authored chatter.
+    var king_context: Dictionary = {"species": "human", "dialogue_species": "king", "role": "king", "affection": 100.0, "clock_time": "11:15", "time_of_day": "morning", "city_name": "Ravenhold", "city_direction": "south", "city_distance": "1.4 km"} # Preserve human relationship grouping while selecting royal authored identity.
+    for topic: String in reachable: # Require every reachable conversation node to have a king-authored perspective.
+        var king_key: String = DialoguePhrases.reply_key(topic, king_context) # Resolve production species and context selection.
+        assert(king_key.begins_with("king_") and DialogueKing.LINES.has(king_key)) # Reject accidental fallback to generic human chatter.
+    var reserved_king: Dictionary = king_context.duplicate() # Exercise low-affection royal greetings independently.
+    reserved_king["affection"] = 40.0 # Represent a king who distrusts the player.
+    assert(DialoguePhrases.reply_key("greeting", reserved_king) == "king_reserved") # Preserve relationship-aware royal tone.
+    var friendly_king: Dictionary = king_context.duplicate() # Exercise high-affection royal greetings independently.
+    friendly_king["affection"] = 150.0 # Represent a strongly positive royal relationship.
+    assert(DialoguePhrases.reply_key("greeting", friendly_king) == "king_friendly") # Preserve familiar royal recognition.
+    var unknown_king: Dictionary = {"species": "human", "dialogue_species": "king", "role": "king", "affection": 100.0, "time_of_day": "evening"} # Deliberately omit optional geography and clock facts.
+    assert(DialoguePhrases.reply_key("city", unknown_king) == "king_unknown_city") # Require an honest royal geography fallback.
+    assert(DialoguePhrases.reply_key("time", unknown_king) == "king_unknown_time") # Require an honest royal clock fallback.
+    var current_city_king: Dictionary = king_context.duplicate() # Exercise a king in an authoritative city context.
+    current_city_king["in_city"] = true # Mark the king as already inside the referenced city.
+    assert(DialoguePhrases.reply_key("city", current_city_king) == "king_current_city") # Keep royal city-local phrasing factual.
     var total: int = 0 # Count the concrete prewritten replies rather than combinatorial claims.
     var pools: Dictionary = {} # Combine pool references only inside this content regression.
-    for catalogue: Dictionary in [DialoguePhrases.LINES, DialogueGhost.LINES, DialogueWizard.LINES, DialogueEveryday.LINES, DialogueRoadside.LINES, DialogueReflections.LINES]: # Inspect every authored shared and species-specific pool.
+    for catalogue: Dictionary in [DialoguePhrases.LINES, DialogueGhost.LINES, DialogueWizard.LINES, DialogueKing.LINES, DialogueEveryday.LINES, DialogueRoadside.LINES, DialogueReflections.LINES]: # Inspect every authored shared and species-specific pool.
         for key: String in catalogue: # Validate all static content identifiers.
             assert(not pools.has(key)) # Reject ambiguous duplicate pool names.
             pools[key] = catalogue[key] # Retain this pool for exhaustive checks.
@@ -66,8 +85,8 @@ func run() -> void: # Verify complete graph reachability, contextual expansion a
             for text: String in catalogue[key]: # Inspect every stored prewritten response.
                 assert(not text.strip_edges().is_empty() and not unique.has(text)) # Require distinct nonempty authored replies.
                 unique[text] = true # Record the reply for this pool.
-    assert(total >= 690) # Require both species-specific catalogues to remain part of the substantial authored conversation library.
-    var contexts: Array[Dictionary] = [{}, {"species": "human", "role": "camper", "affection": 100.0, "time_of_day": "morning"}, {"species": "orc", "role": "traveller", "affection": 150.0, "clock_time": "22:00", "time_of_day": "night", "city_name": "Stonewatch", "city_direction": "east", "city_distance": "2.0 km"}, {"species": "orc", "role": "city_knight", "affection": 40.0, "in_city": true, "city_name": "Ravenhold", "time_of_day": "evening"}, unknown_ghost, ghost_context, current_city_ghost, reserved_ghost, friendly_ghost, unknown_wizard, wizard_context, current_city_wizard, reserved_wizard, friendly_wizard] # Cover shared speakers plus complete ghost and wizard contextual variants.
+    assert(total >= 825) # Require all three species-specific catalogues to remain part of the substantial authored conversation library.
+    var contexts: Array[Dictionary] = [{}, {"species": "human", "role": "camper", "affection": 100.0, "time_of_day": "morning"}, {"species": "orc", "role": "traveller", "affection": 150.0, "clock_time": "22:00", "time_of_day": "night", "city_name": "Stonewatch", "city_direction": "east", "city_distance": "2.0 km"}, {"species": "orc", "role": "city_knight", "affection": 40.0, "in_city": true, "city_name": "Ravenhold", "time_of_day": "evening"}, unknown_ghost, ghost_context, current_city_ghost, reserved_ghost, friendly_ghost, unknown_wizard, wizard_context, current_city_wizard, reserved_wizard, friendly_wizard, unknown_king, king_context, current_city_king, reserved_king, friendly_king] # Cover shared speakers plus complete ghost, wizard and king contextual variants.
     for context: Dictionary in contexts: # Exercise every path in each supported context.
         var picker: DialogueReplyPicker = DialogueReplyPicker.new() # Use a genuine independent speaker reply sequence.
         picker._rng.seed = 8453 # Keep coverage assertions reproducible.
@@ -84,5 +103,5 @@ func run() -> void: # Verify complete graph reachability, contextual expansion a
                     previous = reply # Preserve the preceding response at the cycle boundary.
                 assert(seen.size() == size) # Require complete prewritten pool coverage before refilling.
     assert(DialoguePaths.choices("invalid_topic").is_empty()) # Reject unsupported paths without exposing new choices.
-    print("PASS casual catalogue: ", total, " authored replies including ", DialogueGhost.LINES.size(), " ghost pools and ", DialogueWizard.LINES.size(), " wizard pools, ", reachable.size(), " reachable questions, contextual expansion and complete shuffled cycles") # Report verified concrete content and species-specific coverage.
+    print("PASS casual catalogue: ", total, " authored replies including ", DialogueGhost.LINES.size(), " ghost pools, ", DialogueWizard.LINES.size(), " wizard pools and ", DialogueKing.LINES.size(), " king pools, ", reachable.size(), " reachable questions, contextual expansion and complete shuffled cycles") # Report verified concrete content and species-specific coverage.
     quit() # Complete the bounded content regression.
