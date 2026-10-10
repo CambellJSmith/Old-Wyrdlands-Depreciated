@@ -37,7 +37,7 @@ const LINES: Dictionary = { # Store authored phrases with named world-context su
     "advice": ["Watch your footing near water. A shoreline can hide deep ground.", "A bedroll at a camp can give you a proper rest.", "Discover wayshrines as you travel. Once awakened, they can help you return.", "Keep an eye on what you carry. Too much weight makes travel harder.", "Keep away from lava. No destination is worth walking through it."], # Offer mechanics that actually exist in the game.
 } # Finish the authored phrase library.
 
-static func reply_key(topic: String, context: Dictionary) -> String: # Resolve factual and relationship variants before selecting an authored reply.
+static func reply_key(topic: String, context: Dictionary) -> String: # Resolve factual, relationship and species variants before selecting an authored reply.
     var key: String = topic # Begin with the requested topic.
     if topic == "greeting": # Tailor the greeting to existing affection.
         var affection: float = float(context.get("affection", AffectionState.NEUTRAL)) # Read the speaker's relationship context.
@@ -49,11 +49,17 @@ static func reply_key(topic: String, context: Dictionary) -> String: # Resolve f
         key = "camper" if role == "camper" else "traveller" if role == "traveller" else "guard" if "knight" in role else "resident" if "resident" in role or role == "homesteader" else "work" # Match authored lines to actual behavior.
     elif topic == "time" and not context.has("clock_time"): # Handle scenes with no clock.
         key = "unknown_time" # Select an honest fallback.
-    return key # Retain the context-matched pool identifier.
+    if str(context.get("species", "")) == "ghost": # Prefer authored spectral perspectives for supported ghost conversations.
+        var ghost_key: String = "ghost_" + key # Keep ghost pools separate from living-speaker shuffle history.
+        if DialogueGhost.LINES.has(ghost_key): # Require a complete authored ghost alternative before selecting it.
+            return ghost_key # Use the dedicated ghost response pool for this contextual topic.
+    return key # Retain the context-matched shared pool identifier when no species override exists.
 
 static func lines(key: String) -> Array: # Resolve a static authored pool without merging or copying the complete catalogue.
     if LINES.has(key): # Preserve existing contextual replies.
         return LINES[key] # Read the established shared phrase array.
+    if DialogueGhost.LINES.has(key): # Resolve ghost-specific contextual and casual conversations.
+        return DialogueGhost.LINES[key] # Reuse the dedicated spectral authored content.
     if DialogueEveryday.LINES.has(key): # Resolve domestic and everyday conversations.
         return DialogueEveryday.LINES[key] # Reuse the authored static content.
     if DialogueRoadside.LINES.has(key): # Resolve travel, scenery, tales and luck conversations.
