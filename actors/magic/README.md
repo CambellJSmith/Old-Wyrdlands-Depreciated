@@ -13,6 +13,8 @@ The catalogue contains thirty learnable spells. Players and NPCs use `MagicCaste
 
 A new player knows Fire Bolt and Mend as abilities. Physical starting inventory still contains only the mysterious locket. The spellbook shows all supported spells, their actual costs and timing, owned tomes, and learned/selected abilities. Learn from an owned tome in the spellbook or activate its Books inventory row. Learning consumes one tome; already known spells never consume duplicate books. New loot records can include one deterministic spell tome; previously saved loot is not rerolled.
 
+Peaceful wizard conversations provide a second acquisition route without inventing another spell state. An individual wizard can offer one canonical spell the player does not yet know for an explicit coin price. The advertised spell and fee remain stable for that wizard until learned, declined offers can be reconsidered, insufficient funds never remove coins, and acquiring the advertised spell elsewhere refreshes the offer rather than charging for duplicate knowledge. A successful paid lesson calls `MagicCaster.learn()` directly, so learned-state persistence, spellbook visibility and selection behavior are identical to tome learning. Wizard lessons do not create or consume physical tomes.
+
 ## Spells
 
 | Spell | Delivery | Mana | Effect |
@@ -75,7 +77,7 @@ Idle full-resource casters disable physics processing. NPC decisions reuse exist
 
 ## Verification
 
-`tests/check_magic.gd` covers cast timing, resources, status rules, real swept interception/cover, protection, life theft and primitive persistence. `tests/check_magic_npc.gd` covers actual NPC combat decisions, resource fallback, pacification, friendly projectile healing, immediate silence interruption, delivery caps and travel isolation. `tests/check_magic_game.gd` covers the actual game, native spellbook and inventory learning, seeded tome reachability, player/NPC effects, save/load, streaming and weapon coexistence.
+`tests/check_magic.gd` covers cast timing, resources, status rules, real swept interception/cover, protection, life theft and primitive persistence. `tests/check_magic_npc.gd` covers actual NPC combat decisions, resource fallback, pacification, friendly projectile healing, immediate silence interruption, delivery caps and travel isolation. `tests/check_magic_game.gd` covers the actual game, native spellbook and inventory learning, seeded tome reachability, player/NPC effects, save/load, streaming and weapon coexistence. `../npcs/dialogue/tests/check_wizard_lesson.gd` covers paid wizard teaching against the same canonical player caster and physical coin inventory, including exact-price settlement and duplicate-learning protection.
 
 Headless tests exercise actual native scene layout and handlers. Rendered appearance, gamepad hardware interaction and balance still need playtesting.
 
@@ -87,6 +89,6 @@ Mana theft transfers only resources actually removed from an unprotected target.
 
 Chain Lightning starts at the actual struck actor, chooses nearby unobstructed contacts without repeats, fades each jump, and excludes its caster. Starburst also explodes on scenery on the exposed side of the contact surface; area rays respect walls and intervening actors. Thunderclap excludes its caster. These area attacks can hit nearby peaceful actors and provoke them; they do not automatically identify allies. Area impacts and physical cover queries have separate budgets, including crowded fully obstructed scenes.
 
-New NPCs receive their species' expanded innate loadout. Previously saved learned ability sets remain intact; authored ability grants and physical tomes use the same canonical catalogue. Tactical decisions counter wards and empowerment with dispelling, root distant targets, establish absent weakening/draining statuses, and reserve chaining for nearby clusters. Spell learning does not add physical starting items.
+New NPCs receive their species' expanded innate loadout. Previously saved learned ability sets remain intact; authored ability grants, paid wizard lessons and physical tomes use the same canonical catalogue. Tactical decisions counter wards and empowerment with dispelling, root distant targets, establish absent weakening/draining statuses, and reserve chaining for nearby clusters. Spell learning does not add physical starting items.
 
 `tests/check_magic_variety.gd` exercises the new control, support, curse, resource, periodic drain and real chain/area cover interactions. Existing full-game tests verify every new spell tome can be generated and the expanded catalogue appears in the native spellbook.
