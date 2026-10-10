@@ -21,7 +21,7 @@ func run() -> void: # Verify stable offers, safe payment failure, permanent lear
     var wizard: Villager = _wizard(space, 480731) # Compose the first real wizard teacher.
     assert(DialogueContext.dialogue_class_for_model(wizard.model_index) == "wizard") # Require the visible wizard model to own the teaching action.
     assert(DialogueContext.base_dialogue_species_for_model(wizard.model_index) == "human") # Keep ordinary wizard chatter on the established human base.
-    assert(WizardLessonService.can_offer(wizard, caster)) # Offer teaching while at least one canonical spell remains unknown.
+    assert(WizardLessonService.can_offer(wizard, caster)) # Offer teaching while this wizard knows at least one canonical spell the player lacks.
 
     var quote: Dictionary = WizardLessonService.prepare(wizard, caster) # Prepare one stable persistent lesson for this teacher.
     assert(not quote.is_empty()) # Require a concrete teachable spell and price.
@@ -29,7 +29,7 @@ func run() -> void: # Verify stable offers, safe payment failure, permanent lear
     assert(repeated == quote) # Keep exact spell and price stable across retries from the same wizard.
     var spell_id: StringName = StringName(quote.spell_id) # Resolve the canonical offered ability.
     var spell: SpellDefinition = SpellCatalogue.get_spell(spell_id) # Read its actual authored title and rules.
-    assert(spell != null and not caster.knows(spell_id)) # Never advertise unsupported or already-known magic.
+    assert(spell != null and wizard.magic.knows(spell_id) and not caster.knows(spell_id)) # Never advertise unsupported, teacher-unknown or player-known magic.
     var price: int = int(quote.price) # Preserve the exact advertised cost for settlement checks.
     assert(price == WizardLessonService.price_for(spell) and price >= WizardLessonService.MINIMUM_PRICE) # Require deterministic economy pricing.
     var rendered: Dictionary = WizardLessonService.render(quote) # Expand the actual conversation text shown to the player.
@@ -49,7 +49,7 @@ func run() -> void: # Verify stable offers, safe payment failure, permanent lear
     assert(_count(inventory, &"coins") == before_coins - price) # Remove exactly the quoted payment and no more.
     assert(wizard.get_social_record().get("wizard_lesson_completed", false)) # Persist this individual teacher's completed lesson state.
     assert(not wizard.get_social_record().has("wizard_lesson_offer")) # Release consumed quote terms after successful teaching.
-    assert(wizard.get_affection() == before_affection + 3.0) # Reflect the successful peaceful exchange through existing social state.
+    assert(is_equal_approx(wizard.get_affection(), before_affection + 3.0)) # Reflect the successful peaceful exchange through existing social state.
     assert(not WizardLessonService.can_offer(wizard, caster)) # Prevent one wizard from becoming an unlimited spell vending machine.
 
     var paid_balance: int = _count(inventory, &"coins") # Preserve money after the completed lesson.
@@ -57,18 +57,20 @@ func run() -> void: # Verify stable offers, safe payment failure, permanent lear
     assert(not duplicate.success and _count(inventory, &"coins") == paid_balance) # Never charge twice or re-grant the same lesson.
 
     var second_wizard: Villager = _wizard(space, 480732) # Compose another independent wizard with its own persistent teaching identity.
-    assert(WizardLessonService.can_offer(second_wizard, caster)) # Let another wizard teach while canonical unknown spells remain.
+    assert(WizardLessonService.can_offer(second_wizard, caster)) # Let another wizard teach while teacher-owned unknown spells remain.
     var second_quote: Dictionary = WizardLessonService.prepare(second_wizard, caster) # Resolve its independent specialty.
-    assert(not second_quote.is_empty() and not caster.knows(StringName(second_quote.spell_id))) # Keep every teacher offer constrained to currently unknown magic.
+    var second_id: StringName = StringName(second_quote.get("spell_id", "")) # Resolve the second teacher's actual offered knowledge.
+    assert(not second_quote.is_empty() and second_wizard.magic.knows(second_id) and not caster.knows(second_id)) # Keep every offer constrained to real teacher knowledge the player lacks.
 
-    var stale_id: StringName = StringName(second_quote.spell_id) # Preserve the advertised spell before learning it elsewhere.
+    var stale_id: StringName = second_id # Preserve the advertised spell before learning it elsewhere.
     assert(caster.learn(stale_id)) # Simulate acquiring the promised spell through a tome or another authored source before payment.
     var stale_balance: int = _count(inventory, &"coins") # Snapshot money before stale-offer handling.
     var refreshed: Dictionary = WizardLessonService.accept(second_wizard, caster, inventory) # Attempt the now-obsolete stored quote.
     assert(not refreshed.success and refreshed.get("refresh", false)) # Tell the dialogue controller to replace the stale lesson rather than complete it.
     assert(_count(inventory, &"coins") == stale_balance) # Never charge for knowledge the player already owns.
     var replacement: Dictionary = WizardLessonService.prepare(second_wizard, caster) # Prepare a fresh lesson immediately for the same wizard.
-    assert(not replacement.is_empty() and StringName(replacement.spell_id) != stale_id and not caster.knows(StringName(replacement.spell_id))) # Replace stale terms with a genuinely new ability.
+    var replacement_id: StringName = StringName(replacement.get("spell_id", "")) # Resolve the replacement teaching identity explicitly.
+    assert(not replacement.is_empty() and replacement_id != stale_id and second_wizard.magic.knows(replacement_id) and not caster.knows(replacement_id)) # Replace stale terms with genuinely teacher-owned new knowledge.
 
     var ui_wizard: Villager = _wizard(space, 480733) # Compose a third teacher solely for the production dialogue-control path.
     player.global_position = ui_wizard.global_position # Keep both participants inside the controller's ordinary live conversation distance.
@@ -90,7 +92,7 @@ func run() -> void: # Verify stable offers, safe payment failure, permanent lear
     menu.dismiss() # Hide the test-opened menu before game teardown.
 
     game.free() # Release actual scene, inventory and actor references together.
-    print("PASS wizard lessons: stable unlearned offers, exact coin pricing, safe insufficient funds, permanent learning, one lesson per wizard, duplicate protection, stale-offer refresh and native decline-to-conversation flow") # Report the concrete transaction guarantees.
+    print("PASS wizard lessons: stable teacher-owned offers, exact coin pricing, safe insufficient funds, permanent learning, one lesson per wizard, duplicate protection, stale-offer refresh and native decline-to-conversation flow") # Report the concrete transaction guarantees.
     quit() # Complete the bounded integration regression.
 
 func _wizard(space: Node3D, seed_value: int) -> Villager: # Compose one real wizard using existing actor persistence and magic setup.
