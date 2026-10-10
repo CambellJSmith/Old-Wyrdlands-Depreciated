@@ -1,4 +1,4 @@
-extends SceneTree # Verify wizard spell lessons use real coins and permanent canonical learned-spell state.
+extends SceneTree # Verify wizard spell lessons use real coins, native dialogue controls and permanent canonical learned-spell state.
 
 const GAME: PackedScene = preload("res://application/game/game.tscn") # Require the complete dialogue, inventory and magic composition to compile together.
 var _folder: String = "user://wizard-lesson-test-" + str(Time.get_ticks_usec()) # Isolate save ownership from ordinary player data.
@@ -6,7 +6,7 @@ var _folder: String = "user://wizard-lesson-test-" + str(Time.get_ticks_usec()) 
 func _initialize() -> void: # Start after autoload initialization.
     run.call_deferred() # Exercise the integrated player and wizard composition in a live tree.
 
-func run() -> void: # Verify stable offers, safe payment failure, permanent learning and duplicate protection.
+func run() -> void: # Verify stable offers, safe payment failure, permanent learning, duplicate protection and actual menu flow.
     var game: Node3D = GAME.instantiate() # Instantiate the production game so player inventory and magic use their real ownership.
     (game.get_node("SaveSystem") as SaveSystem).folder = _folder # Keep any persistence activity inside a disposable test slot.
     root.add_child(game) # Execute normal game startup and composed player readiness.
@@ -70,8 +70,27 @@ func run() -> void: # Verify stable offers, safe payment failure, permanent lear
     var replacement: Dictionary = WizardLessonService.prepare(second_wizard, caster) # Prepare a fresh lesson immediately for the same wizard.
     assert(not replacement.is_empty() and StringName(replacement.spell_id) != stale_id and not caster.knows(StringName(replacement.spell_id))) # Replace stale terms with a genuinely new ability.
 
+    var ui_wizard: Villager = _wizard(space, 480733) # Compose a third teacher solely for the production dialogue-control path.
+    player.global_position = ui_wizard.global_position # Keep both participants inside the controller's ordinary live conversation distance.
+    var interaction: DialogueInteraction = game.get_node("Dialogue Interaction") as DialogueInteraction # Resolve the actual scene-authored conversation controller.
+    var terrain: InfiniteTerrain = game.get_node("World/Terrain") as InfiniteTerrain # Supply the controller's actual geography dependency to context building.
+    interaction._speaker = ui_wizard # Install the controlled eligible speaker without depending on dummy-display mouse capture.
+    interaction._context = DialogueContext.build(ui_wizard, terrain, null) # Provide the same production-shaped factual snapshot used by open_dialogue.
+    var root_choices: Dictionary = interaction._choices_for() # Compose actual ordinary topics plus speaker-specific actions.
+    assert(root_choices.get(WizardLessonService.TOPIC_ID, "") == WizardLessonService.TOPIC_LABEL) # Expose teaching only through the wizard's root conversation choices.
+    interaction._open_wizard_lesson() # Enter the production teaching submenu through the real controller.
+    var menu: DialogueMenu = interaction.get_node("Menu") as DialogueMenu # Inspect the native authored decision controls.
+    assert(not interaction._wizard_lesson_definition.is_empty() and menu._encounter.visible and not menu._topics.visible) # Replace casual controls with an explicit spell-and-price consent screen.
+    assert(menu._accept.text.contains("Coins") and menu._accept.text.contains("Learn")) # Show concrete paid learning terms on the actual native accept button.
+    menu._decline.pressed.emit() # Refuse through the production scene-authored control signal.
+    assert(interaction._wizard_lesson_definition.is_empty() and menu._topics.visible and not menu._encounter.visible) # Return to ordinary wizard conversation instead of closing it.
+    assert(menu._choices.has(WizardLessonService.TOPIC_ID)) # Keep the same uncompleted stable lesson available after a peaceful decline.
+    interaction._speaker = null # Release the controlled test-only speaker reference without disturbing its actor state.
+    interaction._context.clear() # Return the controller to its closed-state context contract.
+    menu.dismiss() # Hide the test-opened menu before game teardown.
+
     game.free() # Release actual scene, inventory and actor references together.
-    print("PASS wizard lessons: stable unlearned offers, exact coin pricing, safe insufficient funds, permanent learning, one lesson per wizard, duplicate protection and stale-offer refresh") # Report the concrete transaction guarantees.
+    print("PASS wizard lessons: stable unlearned offers, exact coin pricing, safe insufficient funds, permanent learning, one lesson per wizard, duplicate protection, stale-offer refresh and native decline-to-conversation flow") # Report the concrete transaction guarantees.
     quit() # Complete the bounded integration regression.
 
 func _wizard(space: Node3D, seed_value: int) -> Villager: # Compose one real wizard using existing actor persistence and magic setup.
