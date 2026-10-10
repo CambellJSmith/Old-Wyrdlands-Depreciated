@@ -20,6 +20,7 @@ func run() -> void: # Verify graph reachability, human-base normalization, addit
         "res://actors/npcs/villagers/models/orc.glb": "orc", # Orc keeps its class flavour separately.
         "res://actors/npcs/villagers/models/ghost.glb": "ghost", # Ghost keeps its class flavour separately.
         "res://actors/npcs/villagers/models/wizard.glb": "wizard", # Wizard keeps its class flavour separately.
+        "res://actors/npcs/villagers/models/knight.glb": "knight", # Existing knights retain their historical human base dialogue without an additive class pool.
         "res://actors/npcs/villagers/models/king.glb": "king", # King is distinguished from ordinary human models only for class flavour.
         "res://actors/npcs/villagers/models/shadow_person.glb": "shadow_person", # Shadow ninja keeps its class flavour separately.
     }
