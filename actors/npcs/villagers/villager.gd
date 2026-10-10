@@ -34,7 +34,7 @@ var _terrain: InfiniteTerrain
 var _sampler: SettlementSampler
 var _rng = RandomNumberGenerator.new()
 var _visual: Node3D
-var _ragdoll: RigidBody3D
+var _ragdoll: RagdollCorpse # Owns the connected physical corpse while the actor retains persistent gameplay state.
 var _animation: AnimationPlayer
 var _rig: Skeleton3D
 var _feet: Array[int] = []
@@ -256,6 +256,10 @@ func _profile__process(delta: float) -> void:
     if delta <= 0.0: # Keep the preceding pose between scheduled evaluations.
         return # Avoid bone and equipment updates on skipped frames.
     if _loot_record.health.is_dead():
+        if is_instance_valid(_ragdoll): # Keep loot reach and streaming anchored to the moving corpse.
+            global_position = _ragdoll.get_body_position() # Follow the simulated pelvis without moving its sibling visual container.
+            world_position = _to_world(global_position) # Preserve the corpse's current absolute position.
+            _loot_record.position = world_position # Persist falls and dragging through streaming and saves.
         equipment.update_pose()
         return
     _animation.advance(delta)
@@ -507,6 +511,8 @@ func _play(state: String) -> void:
 func _synchronize_world_position() -> void: # Keep absolute actor state aligned after explicit moves and origin shifts.
     var expected: Vector3 = _to_local(world_position) # Resolve the current local position from authoritative world state.
     if not global_position.is_equal_approx(expected): # Avoid sending an unchanged transform through the scene and physics servers.
+        if is_instance_valid(_ragdoll): # Rebase the independent physical bodies alongside the retained actor.
+            _ragdoll.shift_origin(expected - global_position) # Preserve the corpse pose across floating-origin changes.
         global_position = expected # Apply only an actual position correction.
 
 func set_active(active: bool) -> void:
@@ -516,8 +522,8 @@ func set_active(active: bool) -> void:
     if not active and combat != null: combat.cancel()
     set_physics_process(active)
     set_process(active)
-    collision_layer = 4 if active else 0
-    collision_mask = 1|4 if active and not is_instance_valid(ferry_riding) else 0
+    collision_layer = 4 if active and not health.is_dead() else 0 # Never restore the standing collision body beneath a corpse.
+    collision_mask = 1|4 if active and not health.is_dead() and not is_instance_valid(ferry_riding) else 0 # Leave dead-body contacts to physical bones.
 
 func _prepare_mesh(node: Node) -> void:
     if node is MeshInstance3D: node.custom_aabb = AABB(Vector3(-2,-1,-2),Vector3(4,4,4))
@@ -540,6 +546,18 @@ func _on_death():
         if vitals != null: vitals.add_experience(25.0)
     _show_corpse()
 func _on_health_changed():
+    if not health.is_dead() and is_instance_valid(_ragdoll): # Reclaim the imported visual when persistent health revives the actor.
+        _ragdoll.stop_ragdoll() # Stop physics before animation resumes ownership of the skeleton.
+        _visual.reparent(self) # Return the original visual without creating another character model.
+        _ragdoll.queue_free() # Release the now-empty corpse container.
+        _ragdoll = null # Permit a later death to create a fresh ragdoll.
+        _visual.transform = Transform3D.IDENTITY # Restore the live actor's local visual frame.
+        collision_layer = 4 # Restore the living actor's ordinary collision membership.
+        collision_mask = 1 | 4 # Restore the living actor's world contacts.
+        _corpse_collider.set_deferred("disabled", false) # Restore the standing shape outside collision callbacks.
+        _play("idle") # Resume the existing animation library.
+        _animation.advance(0.0) # Apply the live pose before grounding it.
+        _ground_feet() # Restore the existing foot-grounding convention.
     if health.is_dead() or _visual == null or is_zero_approx(_visual.rotation.z): return
     _visual.rotation = Vector3.ZERO
     var shape = CapsuleShape3D.new()
@@ -551,33 +569,27 @@ func _on_health_changed():
     _animation.advance(0)
     _ground_feet()
 
-func _show_corpse():
-    velocity = Vector3.ZERO
-    _animation.stop()
-    # Preserve the last position and let the complete imported skeleton tumble
-    # as one physics body instead of snapping into a fixed death animation.
-    _ragdoll = RigidBody3D.new()
-    _ragdoll.set_script(load("res://actors/combat/ragdoll_corpse.gd"))
-    _ragdoll.name = "RagdollCorpse"
-    _ragdoll.collision_layer = 4
-    _ragdoll.collision_mask = 1 | 4
-    _ragdoll.set_meta("loot_target", self)
-    _ragdoll.global_transform = global_transform
-    get_parent().add_child(_ragdoll)
-    remove_child(_visual)
-    _ragdoll.add_child(_visual)
-    _visual.position = Vector3.ZERO
-    _visual.rotation = Vector3.ZERO
-    var collider := CollisionShape3D.new()
-    var shape := CapsuleShape3D.new()
-    shape.radius = .30
-    shape.height = 1.7
-    collider.shape = shape
-    collider.position.y = .82
-    _ragdoll.add_child(collider)
-    _corpse_collider.set_deferred("disabled", true)
-    _ragdoll.apply_central_impulse(Vector3(_rng.randf_range(-.8,.8), .8, _rng.randf_range(-.8,.8)))
-    _ragdoll.apply_torque_impulse(Vector3(_rng.randf_range(-1.2,1.2), _rng.randf_range(-.7,.7), _rng.randf_range(-1.2,1.2)))
+func _show_corpse() -> void: # Transfers the current pose and motion into an articulated corpse once per death.
+    if is_instance_valid(_ragdoll): # Prevents duplicate bodies when restoring an already-dead actor.
+        return # Keeps the existing corpse intact.
+    var motion: Vector3 = velocity # Preserves walking and falling momentum before stopping actor movement.
+    velocity = Vector3.ZERO # Stops the living controller from moving after death.
+    _animation.pause() # Preserves the last evaluated pose instead of resetting animation playback.
+    _ragdoll = RagdollCorpse.new() # Composes the corpse controller with its bounded physical skeleton.
+    _ragdoll.name = "RagdollCorpse" # Provides a stable scene-tree inspection name.
+    _ragdoll.freeze = true # Prevents the temporary container from moving before its physical bones are ready.
+    _ragdoll.collision_layer = 0 # Removes the enclosing body from collision from the start.
+    _ragdoll.collision_mask = 0 # Allows the articulated limbs to collapse freely.
+    _ragdoll.set_meta("loot_target", self) # Retains the existing persistent inventory owner.
+    _ragdoll.set_terrain(_terrain) # Supplies occupied-water and current queries for overworld corpses.
+    get_parent().add_child(_ragdoll) # Keeps the corpse independent from the stationary character controller.
+    _ragdoll.global_transform = global_transform # Assigns world coordinates only after the corpse has a parent.
+    _visual.reparent(_ragdoll, true) # Preserves imported scale, facing, grounding offset and the exact current pose.
+    collision_layer = 0 # Stops the dead standing body from colliding with its own ragdoll.
+    collision_mask = 0 # Leaves corpse movement entirely to the physical skeleton.
+    _corpse_collider.set_deferred("disabled", true) # Removes the standing capsule safely after the current callback.
+    _ragdoll.linear_velocity = motion + global_basis.z * 0.35 # Supplies a small directional fall even from a balanced idle stance.
+    _ragdoll.angular_velocity = global_basis.x * 0.8 # Starts a gentle topple that gravity and passive joints can continue.
 
 func get_loot_inventory() -> LootStorage:
     return _loot_record.inventory if _loot_record.health.is_dead() else null
@@ -718,6 +730,8 @@ func trail_target(gap: float, follower: Vector2 = Vector2(INF,INF)) -> Vector2:
     return goal
 
 func _exit_tree() -> void:
+    if is_instance_valid(_ragdoll): # Keep sibling corpse lifetime tied to the persistent actor's streaming lifetime.
+        _ragdoll.queue_free() # Prevent orphaned ragdoll bodies after unloading an NPC.
     NearbyActorIndex.invalidate() # Force subsequent perception queries to release this actor.
     if _space == null: persist_journey()
 
