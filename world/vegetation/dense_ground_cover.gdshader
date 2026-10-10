@@ -1,7 +1,9 @@
 shader_type spatial;
-render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+render_mode cull_disabled, diffuse_burley, specular_disabled;
 
+uniform sampler2D grass_atlas : source_color, filter_linear_mipmap, repeat_disable; // Share a mipmapped silhouette only in the cutout shader variant.
 uniform sampler2D terrain_map : filter_nearest, repeat_disable;
+uniform vec2 grass_world_origin = vec2(0.0); // Restore absolute roots from rebased instance transforms.
 uniform vec2 carpet_world_origin = vec2(0.0);
 uniform vec2 terrain_map_world_origin = vec2(0.0);
 uniform vec2 player_world_position = vec2(0.0);
@@ -9,8 +11,8 @@ uniform float carpet_size = 320.0;
 uniform float patch_spacing = 3.2;
 uniform float terrain_vertex_spacing = 8.0;
 uniform float root_embed_depth = 0.035;
-uniform vec3 dry_colour = vec3(0.27, 0.34, 0.08);
-uniform vec3 lush_colour = vec3(0.075, 0.42, 0.055);
+uniform vec3 dry_colour = vec3(0.36, 0.36, 0.12);
+uniform vec3 lush_colour = vec3(0.18, 0.32, 0.08);
 uniform float wind_strength : hint_range(0.0, 0.4) = 0.13;
 uniform float wind_speed : hint_range(0.0, 4.0) = 0.95;
 uniform float wind_scale : hint_range(0.001, 0.2) = 0.052;
@@ -20,7 +22,11 @@ varying float patch_visible;
 varying vec3 grass_colour;
 
 float hash_2d(vec2 coordinate) {
-    return fract(sin(dot(coordinate, vec2(127.1, 311.7))) * 43758.5453123);
+    uvec2 cell = uvec2(ivec2(coordinate)); // Preserve signed absolute grid identity through deterministic integer hashing.
+    uint value = cell.x * 1664525u ^ cell.y * 1013904223u; // Mix the stable horizontal cell coordinates.
+    value = (value ^ (value >> 16u)) * 2246822519u; // Spread nearby cells across the full integer range.
+    value = value ^ (value >> 13u); // Remove visible lattice correlation.
+    return float(value & 16777215u) / 16777216.0; // Return a reproducible variation value without large-coordinate sine precision loss.
 }
 
 mat2 rotation_2d(float angle) {
@@ -52,17 +58,21 @@ vec2 sample_rendered_terrain(vec2 world_position) {
 }
 
 void vertex() {
-    vec2 map_uv = INSTANCE_CUSTOM.xy;
-    vec2 absolute_patch_root = carpet_world_origin + map_uv * carpet_size;
-    vec2 patch_terrain_sample = sample_rendered_terrain(absolute_patch_root);
-    vec2 world_cell = floor(absolute_patch_root / patch_spacing + vec2(0.5));
+    vec2 absolute_patch_root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xz + grass_world_origin; // Avoid reduced custom-data precision in Compatibility rendering.
+    vec2 map_uv = (absolute_patch_root - carpet_world_origin) / carpet_size; // Locate the exact instance root in the rolling coverage map.
+
+    vec2 world_cell = floor(absolute_patch_root / patch_spacing);
     float density_random = hash_2d(world_cell + vec2(19.0, 47.0));
     float rotation_random = hash_2d(world_cell + vec2(73.0, 11.0));
     float colour_random = hash_2d(world_cell + vec2(31.0, 89.0));
+    vec2 jitter = (vec2(hash_2d(world_cell + vec2(5.0, 13.0)), hash_2d(world_cell + vec2(17.0, 3.0))) - vec2(0.5)) * patch_spacing * 0.65; // Break up the lattice while retaining absolute-world placement.
+    absolute_patch_root += jitter; // Sample terrain and wind at the actual jittered clump root.
+    vec2 patch_terrain_sample = sample_rendered_terrain(absolute_patch_root); // Read the authoritative shared height and coverage map.
+    float height_scale = mix(0.78, 1.18, hash_2d(world_cell + vec2(43.0, 7.0))); // Vary clump height without modifying CPU instance buffers.
 
     float radial_distance = length(map_uv - vec2(0.5));
     float radial_weight = 1.0 - smoothstep(0.445, 0.5, radial_distance);
-    float distance_weight = 1.0 - smoothstep(60.0, 95.0, distance(absolute_patch_root, player_world_position));
+    float distance_weight = 1.0 - smoothstep(55.0, 70.0, distance(absolute_patch_root, player_world_position));
     float effective_coverage = clamp(patch_terrain_sample.g * radial_weight, 0.0, 1.0);
     float density_threshold = mix(0.02, 0.98, density_random);
     patch_visible = step(density_threshold, effective_coverage) * step(0.001, distance_weight);
@@ -81,8 +91,9 @@ void vertex() {
         float base_grounding_weight = 1.0 - smoothstep(0.0, 0.24, UV.y);
         float grounded_height = mix(root_height, projected_surface_height, base_grounding_weight);
 
-        VERTEX.xz = rotated_vertex_offset;
-        VERTEX.y = VERTEX.y * distance_weight + grounded_height - root_embed_depth;
+        VERTEX.xz = rotated_vertex_offset + jitter; // Keep visible geometry aligned with its jittered terrain samples.
+        NORMAL.xz = patch_rotation * NORMAL.xz; // Rotate lighting normals with the actual clump orientation.
+        VERTEX.y = VERTEX.y * height_scale * distance_weight + grounded_height - root_embed_depth;
 
         float tip_weight = clamp(UV.y, 0.0, 1.0);
         float sway_weight = tip_weight * tip_weight * distance_weight;
@@ -97,7 +108,15 @@ void fragment() {
     if (patch_visible < 0.5) {
         discard;
     }
-    ALBEDO = grass_colour;
+    vec3 tint = grass_colour * mix(0.62, 1.08, UV.y); // Darken rooted stems and softly brighten the upper grass.
+#ifdef TEXTURED_TUFTS
+    vec4 blade = texture(grass_atlas, UV); // Represent several grass blades with each small crossing plane.
+    ALPHA = blade.a; // Supply cutout coverage only in the separate textured shader variant.
+    ALPHA_SCISSOR_THRESHOLD = 0.42; // Reject empty card pixels without ordinary alpha blending.
+    tint *= blade.rgb; // Retain subtle atlas variation between individual blades.
+#endif
+    if (!FRONT_FACING) { NORMAL = -NORMAL; } // Keep both sides of the thin grass lit consistently.
+    ALBEDO = tint; // Use the same landscape palette for both comparison styles.
     ROUGHNESS = 0.98;
     METALLIC = 0.0;
     SPECULAR = 0.12;
