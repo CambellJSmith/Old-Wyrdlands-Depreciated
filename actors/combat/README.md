@@ -29,3 +29,13 @@ Checks: `godot --headless --path . --script actors/combat/tests/check_npc_combat
 Target searches respect their quarter-second interval even when no target exists. Initial search phases are spread across actors. Player-affection changes and direct NPC provocation request an immediate search; dead actors skip perception. A shared spatial index collects actor groups at most once per physics frame and filters by notice distance before social eligibility checks. Spawn, removal and floating-origin shifts invalidate the snapshot.
 
 Regression: `godot --headless --path . --script application/streaming/tests/run_regression.gd -- actors/combat/tests/check_perception_budget.gd`.
+
+## NPC Ragdolls
+
+Death pauses the current animation and preserves the imported visual's world transform, grounding offset and movement. `RagdollCorpse` builds a `PhysicalBoneSimulator3D` with eighteen substantial body parts through `humanoid_ragdoll.gd` and the existing shared anatomy map. Fingers, shoulders and other unsimulated helpers inherit their parent motion without extra physics bodies.
+
+The physical bones are children of their simulator. Passive pin joints connect anatomical pivots after the simulator captures the death pose. The pelvis remains free, with low damping and no angular motors, so gravity collapses the torso and limbs into a loose body. Capsule dimensions use measured world-space bone lengths rather than imported rig units. Self-collision exceptions prevent overlapping parts from fighting their joints; terrain and other actors still provide contacts. The old standing capsule and enclosing corpse body cannot hold the skeleton upright.
+
+Each limb keeps the original loot owner. Equipped weapons follow the final modified hand pose, corpse position follows the pelvis for loot reach and persistence, and visibility bounds follow displaced limbs. Grabbing pulls the aimed body part with a bounded spring while the other limbs dangle. Water forces act on immersed limbs. Origin shifts translate the physical bones, revival returns the visual to animation, and streaming removal releases the sibling corpse.
+
+Regression: `godot --headless --path . --fixed-fps 60 --script application/streaming/tests/run_regression.gd -- actors/combat/tests/check_ragdolls.gd`. This loads all thirteen shipped models and checks real multi-frame collapse, independent limb rotation, joint attachment, floor contacts, visible skinning, loot ownership, origin translation, revival, repeated death and cleanup. Existing equipment and water gameplay checks cover corpse inventory and water compatibility.

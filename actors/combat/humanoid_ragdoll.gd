@@ -28,6 +28,7 @@ static func build(skeleton: Skeleton3D, loot_target: Node3D) -> PhysicalBoneSimu
     for first: int in range(bodies.size()): # Prevents a corpse's overlapping adjacent shapes from fighting its joints.
         for second: int in range(first + 1, bodies.size()): # Adds each within-corpse collision exception once.
             (bodies[first] as PhysicalBone3D).add_collision_exception_with(bodies[second] as PhysicalBone3D) # Retains collisions with terrain and other actors.
+            (bodies[second] as PhysicalBone3D).add_collision_exception_with(bodies[first] as PhysicalBone3D) # Excludes the same pair in both collision directions.
     return simulator # Leaves activation to the corpse after the complete rig exists.
 
 static func _add_body(skeleton: Skeleton3D, simulator: PhysicalBoneSimulator3D, index: int, semantic: StringName, loot_target: Node3D) -> void: # Places each collider between anatomical landmarks in the death pose.
@@ -60,7 +61,11 @@ static func _add_body(skeleton: Skeleton3D, simulator: PhysicalBoneSimulator3D, 
     shape.shape = capsule # Installs the measured collider.
     body.add_child(shape) # Keeps shape and simulated body together.
     simulator.add_child(body) # Registers the physical bone with the active simulator rather than the Skeleton3D directly.
-    if semantic != &"Hips": # Leaves the pelvis free to fall instead of anchoring it to the world.
-        body.joint_type = PhysicalBone3D.JOINT_TYPE_CONE # Keeps limbs connected while allowing passive bending and twisting.
-        body.set("joint_constraints/swing_span", 90.0 if "Arm" in String(semantic) or "Leg" in String(semantic) else 45.0) # Allows broad limb motion with a more restrained torso.
-        body.set("joint_constraints/twist_span", 35.0) # Limits unnatural axial spinning while retaining a limp response.
+
+static func connect_joints(simulator: PhysicalBoneSimulator3D) -> void: # Binds pivots after simulation has copied the final animated pose into its bone cache.
+    for child: Node in simulator.get_children(): # Connects only the bounded physical body selection.
+        var body: PhysicalBone3D = child as PhysicalBone3D # Resolves this anatomical body.
+        if body == null or body.name == &"Ragdoll_Hips": # Leaves the pelvis free and skips non-body helpers.
+            continue # Avoids anchoring the root to an unrelated body.
+        body.joint_type = PhysicalBone3D.JOINT_TYPE_PIN # Keeps anatomical pivots connected while allowing completely passive, floppy rotation.
+        body.set("joint_constraints/damping", 1.0) # Damps pivot separation without adding an angular motor or a standing target pose.

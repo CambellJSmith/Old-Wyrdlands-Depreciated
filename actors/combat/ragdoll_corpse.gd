@@ -9,6 +9,8 @@ var _held_bone: PhysicalBone3D # Pulls the selected limb while leaving the rest 
 var _simulator: PhysicalBoneSimulator3D # Owns the physical skeleton when the visual has a supported rig.
 var _bones: Array[PhysicalBone3D] = [] # Caches substantial body parts without repeated scene searches.
 var _terrain: InfiniteTerrain # Reuses the corpse owner's terrain for occupied-water queries.
+var _meshes: Array[MeshInstance3D] = [] # Retains skinned meshes whose bounds must follow the displaced bones.
+var _bounds_time: float = 0.0 # Limits visibility-bound updates independently of physics simulation.
 
 func _ready() -> void: # Starts simulation after the NPC has transferred its current visual pose.
     _start_full_ragdoll.call_deferred() # Avoids building physics objects during damage collision callbacks.
@@ -20,6 +22,8 @@ func _start_full_ragdoll() -> void: # Hands the imported skeleton to connected p
     if skeletons.is_empty(): # Retains ordinary rigid-body behaviour for visuals without a skeleton.
         return # Leaves the existing fallback collider active.
     var skeleton: Skeleton3D = skeletons[0] as Skeleton3D # Uses the character's imported skinning skeleton.
+    for mesh_node: Node in find_children("*", "MeshInstance3D", true, false): # Caches the imported visual's bounded mesh set once.
+        _meshes.append(mesh_node as MeshInstance3D) # Allows culling bounds to follow a corpse dragged away from its original pose.
     var initial_velocity: Vector3 = linear_velocity # Captures the actor's movement before disabling the container body.
     var initial_spin: Vector3 = angular_velocity # Captures the gentle collapse bias supplied by the NPC.
     var loot_target: Node3D = get_meta("loot_target", null) as Node3D # Resolves the existing inventory owner.
@@ -36,6 +40,7 @@ func _start_full_ragdoll() -> void: # Hands the imported skeleton to connected p
     collision_layer = 0 # Removes the enclosing capsule from actor and loot collisions.
     collision_mask = 0 # Prevents the enclosing capsule from holding the limbs upright.
     _simulator.physical_bones_start_simulation() # Activates the actual children registered with this simulator.
+    RIG_BUILDER.connect_joints(_simulator) # Anchors joints in the actual death pose after the simulator refreshes its cached transforms.
     for bone: PhysicalBone3D in _bones: # Transfers movement only after every connected body is simulating.
         bone.linear_velocity = initial_velocity # Preserves walking, falling and hit momentum across death.
         bone.angular_velocity = initial_spin # Breaks perfectly balanced standing poses into a natural collapse.
@@ -85,6 +90,10 @@ func _unhandled_input(event: InputEvent) -> void: # Selects the actual visible b
     get_viewport().set_input_as_handled() # Prevents another corpse from claiming the same action.
 
 func _physics_process(delta: float) -> void: # Updates interaction and water without moving a frozen skeleton container.
+    _bounds_time -= delta # Advances the low-frequency visibility maintenance cadence.
+    if not _bones.is_empty() and _bounds_time <= 0.0: # Refreshes bounds only for articulated corpses on the scheduled frame.
+        _bounds_time = 0.25 # Restarts the bounded maintenance interval.
+        _update_mesh_bounds() # Keeps fallen or dragged limbs visible outside the old standing box.
     if is_instance_valid(_held_by): # Keeps dragging while the player and gameplay input remain available.
         if not Input.is_action_pressed("Interact") or not _held_by.is_physics_processing() or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: # Releases stale grabs after menus or focus changes.
             _held_by = null # Restores ordinary passive physics.
@@ -115,6 +124,14 @@ func _physics_process(delta: float) -> void: # Updates interaction and water wit
         var lift: float = gravity * (1.0 + minf(float(water.surface_height) - world.y, 1.0)) - bone.linear_velocity.y * 4.0 # Supports immersed bodies with depth-dependent buoyancy and vertical drag.
         var force: Vector3 = Vector3(flow.x - bone.linear_velocity.x, lift, flow.y - bone.linear_velocity.z) * bone.mass # Applies water forces to limbs rather than the frozen container.
         PhysicsServer3D.body_apply_central_force(bone.get_rid(), force) # Lets joints transmit the buoyancy through the corpse.
+
+func _update_mesh_bounds() -> void: # Tracks the moving physics skeleton without teleporting its stationary scene container.
+    var bounds: AABB = AABB(_bones[0].global_position, Vector3.ZERO) # Starts a world-space box around the pelvis.
+    for bone: PhysicalBone3D in _bones: # Encloses the complete bounded body selection.
+        bounds = bounds.expand(bone.global_position) # Includes displaced hands, feet and the head.
+    bounds = bounds.grow(1.0) # Covers collider extents, clothing and movement between scheduled updates.
+    for mesh: MeshInstance3D in _meshes: # Updates each imported skin's local visibility box.
+        mesh.custom_aabb = mesh.global_transform.affine_inverse() * bounds # Converts world bounds into the mesh's imported coordinate space.
 
 func _float_fallback(delta: float) -> void: # Keeps unrigged corpse water behaviour compatible with existing consumers.
     var world: Vector3 = _terrain.local_to_world_position(global_position) # Locates the fallback in absolute terrain coordinates.

@@ -548,6 +548,8 @@ func _on_death():
 func _on_health_changed():
     if not health.is_dead() and is_instance_valid(_ragdoll): # Reclaim the imported visual when persistent health revives the actor.
         _ragdoll.stop_ragdoll() # Stop physics before animation resumes ownership of the skeleton.
+        if _rig.skeleton_updated.is_connected(equipment.update_pose): # Release the corpse-only final-pose equipment callback.
+            _rig.skeleton_updated.disconnect(equipment.update_pose) # Restore ordinary living-animation equipment updates.
         _visual.reparent(self) # Return the original visual without creating another character model.
         _ragdoll.queue_free() # Release the now-empty corpse container.
         _ragdoll = null # Permit a later death to create a fresh ragdoll.
@@ -575,6 +577,7 @@ func _show_corpse() -> void: # Transfers the current pose and motion into an art
     var motion: Vector3 = velocity # Preserves walking and falling momentum before stopping actor movement.
     velocity = Vector3.ZERO # Stops the living controller from moving after death.
     _animation.pause() # Preserves the last evaluated pose instead of resetting animation playback.
+    _rig.skeleton_updated.connect(equipment.update_pose) # Follow the final simulated hand pose after skeleton modifiers finish.
     _ragdoll = RagdollCorpse.new() # Composes the corpse controller with its bounded physical skeleton.
     _ragdoll.name = "RagdollCorpse" # Provides a stable scene-tree inspection name.
     _ragdoll.freeze = true # Prevents the temporary container from moving before its physical bones are ready.
