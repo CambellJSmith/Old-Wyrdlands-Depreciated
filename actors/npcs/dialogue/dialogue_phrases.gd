@@ -55,6 +55,8 @@ static func reply_key(topic: String, context: Dictionary) -> String: # Resolve f
         return species_key # Use the dedicated ghost response pool.
     if DialogueWizard.LINES.has(species_key): # Resolve an authored wizard override when available.
         return species_key # Use the dedicated wizard response pool.
+    if DialogueKing.LINES.has(species_key): # Resolve an authored royal override when available.
+        return species_key # Use the dedicated king response pool.
     return key # Retain the context-matched shared pool identifier when no species override exists.
 
 static func lines(key: String) -> Array: # Resolve a static authored pool without merging or copying the complete catalogue.
@@ -64,6 +66,8 @@ static func lines(key: String) -> Array: # Resolve a static authored pool withou
         return DialogueGhost.LINES[key] # Reuse the dedicated spectral authored content.
     if DialogueWizard.LINES.has(key): # Resolve wizard-specific contextual and casual conversations.
         return DialogueWizard.LINES[key] # Reuse the dedicated arcane authored content.
+    if DialogueKing.LINES.has(key): # Resolve king-specific contextual and casual conversations.
+        return DialogueKing.LINES[key] # Reuse the dedicated royal authored content.
     if DialogueEveryday.LINES.has(key): # Resolve domestic and everyday conversations.
         return DialogueEveryday.LINES[key] # Reuse the authored static content.
     if DialogueRoadside.LINES.has(key): # Resolve travel, scenery, tales and luck conversations.
