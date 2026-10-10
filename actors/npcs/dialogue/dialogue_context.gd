@@ -1,8 +1,9 @@
 extends RefCounted # Isolate world facts from authored phrases and interface state.
 class_name DialogueContext # Build a factual snapshot only when a conversation starts.
 
-static func build(npc: Villager, terrain: InfiniteTerrain, cycle: DayNightCycle) -> Dictionary: # Resolve shared context for humans and orcs in every populated space.
-    var context: Dictionary = {"species": npc.get_relationship_species(), "role": npc.role, "occupation": npc.role.trim_prefix("radiant_").replace("_", " "), "affection": npc.get_affection(), "time_of_day": "day"} # Use the actor's actual social and occupational state.
+static func build(npc: Villager, terrain: InfiniteTerrain, cycle: DayNightCycle) -> Dictionary: # Resolve shared context for every dialogue-capable NPC in populated spaces.
+    var model_species: String = str(Villager.SPECIES[npc.model_index]) # Preserve the visible model identity separately from relationship grouping.
+    var context: Dictionary = {"species": npc.get_relationship_species(), "dialogue_species": model_species, "role": npc.role, "occupation": npc.role.trim_prefix("radiant_").replace("_", " "), "affection": npc.get_affection(), "time_of_day": "day"} # Keep social identity stable while allowing authored species-specific chatter.
     if cycle != null: # Use the actual world clock when present.
         var hour: float = cycle.get_time_of_day_hours() # Resolve the current world hour.
         context["clock_time"] = cycle.get_formatted_time() # Preserve the game's time display format.

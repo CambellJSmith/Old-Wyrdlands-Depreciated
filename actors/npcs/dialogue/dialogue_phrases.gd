@@ -49,10 +49,12 @@ static func reply_key(topic: String, context: Dictionary) -> String: # Resolve f
         key = "camper" if role == "camper" else "traveller" if role == "traveller" else "guard" if "knight" in role else "resident" if "resident" in role or role == "homesteader" else "work" # Match authored lines to actual behavior.
     elif topic == "time" and not context.has("clock_time"): # Handle scenes with no clock.
         key = "unknown_time" # Select an honest fallback.
-    if str(context.get("species", "")) == "ghost": # Prefer authored spectral perspectives for supported ghost conversations.
-        var ghost_key: String = "ghost_" + key # Keep ghost pools separate from living-speaker shuffle history.
-        if DialogueGhost.LINES.has(ghost_key): # Require a complete authored ghost alternative before selecting it.
-            return ghost_key # Use the dedicated ghost response pool for this contextual topic.
+    var dialogue_species: String = str(context.get("dialogue_species", context.get("species", ""))) # Prefer visible model identity while preserving older callers.
+    var species_key: String = dialogue_species + "_" + key # Keep species pools separate from shared shuffle history.
+    if DialogueGhost.LINES.has(species_key): # Resolve an authored spectral override when available.
+        return species_key # Use the dedicated ghost response pool.
+    if DialogueWizard.LINES.has(species_key): # Resolve an authored wizard override when available.
+        return species_key # Use the dedicated wizard response pool.
     return key # Retain the context-matched shared pool identifier when no species override exists.
 
 static func lines(key: String) -> Array: # Resolve a static authored pool without merging or copying the complete catalogue.
@@ -60,6 +62,8 @@ static func lines(key: String) -> Array: # Resolve a static authored pool withou
         return LINES[key] # Read the established shared phrase array.
     if DialogueGhost.LINES.has(key): # Resolve ghost-specific contextual and casual conversations.
         return DialogueGhost.LINES[key] # Reuse the dedicated spectral authored content.
+    if DialogueWizard.LINES.has(key): # Resolve wizard-specific contextual and casual conversations.
+        return DialogueWizard.LINES[key] # Reuse the dedicated arcane authored content.
     if DialogueEveryday.LINES.has(key): # Resolve domestic and everyday conversations.
         return DialogueEveryday.LINES[key] # Reuse the authored static content.
     if DialogueRoadside.LINES.has(key): # Resolve travel, scenery, tales and luck conversations.
