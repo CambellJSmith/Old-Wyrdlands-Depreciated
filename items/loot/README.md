@@ -15,3 +15,5 @@ NPC health uses the same `HealthState` as `PlayerVitals`, exposed through a `Dam
 Caves contain seeded groups of one to four chests, placed in connected chambers away from both entrances and initial NPC patrol cells. Rewards use the existing coins, bread and equipment pool. Chest footprints remain inside their floor cells and are grounded above the authoritative cave floor. Region, cave pair and dungeon seed identify persistent contents, so returning or saving/loading does not refill emptied chests. Placement is generated only when the cave is built, with no per-frame scanning.
 
 Run `godot --headless --path . --script world/dungeons/tests/check_cave_loot.gd` for varied layout safety, grounding, stable revisits and reward identity checks. `application/save/tests/check_save.gd` also checks cave reward withdrawals across a complete save/load.
+
+New chest and NPC loot records also draw from the [192-item fantasy goods catalogue](../mundane/README.md). Existing records retain their saved contents; new goods include food, herbs, materials, household clutter, travel supplies, curios and books. The inventory and loot lists share descriptive item tooltips.
