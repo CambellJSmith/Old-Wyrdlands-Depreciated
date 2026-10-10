@@ -1,8 +1,9 @@
 extends SceneTree
+const GAME: PackedScene = preload("res://application/game/game.tscn") # Resolve integrated scene dependencies before typed cave reward checks.
 var folder = "user://save-test-"+str(Time.get_ticks_usec())
 func _initialize(): run.call_deferred()
 func spawn():
-    var game = load("res://application/game/game.tscn").instantiate()
+    var game: Node3D = GAME.instantiate() # Instantiate the preloaded integrated game composition.
     game.get_node("SaveSystem").folder = folder
     root.add_child(game)
     while not game.get_node("SaveSystem").ready_to_save: await physics_frame
@@ -71,12 +72,22 @@ func run():
     var pair = dungeon._starting_pair
     assert(pair != null)
     assert(dungeon._enter_dungeon(pair.pair_id,DungeonPairDefinition.Endpoint.A))
+    var cave_chest: LootChest = null # Locate an integrated cave reward before saving the active interior.
+    for child: Node in dungeon._active_dungeon.get_children(): # Inspect the cave's owned content.
+        if child is LootChest: # Select a searchable cave reward.
+            cave_chest = child as LootChest # Retain the reward's public inventory interface.
+            break # Test one persistent reward without depending on chest count.
+    assert(cave_chest != null) # Require the real cave build to install random loot chests.
+    var cave_chest_key: String = cave_chest.loot_key # Retain its stable identity across full session restoration.
+    var cave_coins: int = cave_chest.get_loot_inventory().get_stack_at(0).get_quantity() # Snapshot seeded reward contents before withdrawal.
+    assert(cave_chest.get_loot_inventory().remove_item(&"coins", 1) == 1) # Persist a changed reward inventory before saving.
     var cave_position = player.global_position
     assert(game.get_node("SaveSystem").save_slot())
     game.free()
     game = await spawn()
     dungeon = game.get_node("DungeonSystem")
     player = game.get_node("DynamicEntities/Player")
+    assert(LootSession.records[cave_chest_key].inventory.get_stack_at(0).get_quantity() == cave_coins - 1) # Preserve changed cave reward contents through a full save and load.
     assert(dungeon._active_pair.pair_id == pair.pair_id)
     assert(dungeon._active_pair.dungeon_seed == pair.dungeon_seed)
     assert(player.global_position.distance_to(cave_position) < 1)
@@ -122,5 +133,5 @@ func run():
     game.free()
     for name in ["current.json","current.json.bak","current.json.tmp","quick.json","quick.json.bak"]: DirAccess.remove_absolute(folder.path_join(name))
     DirAccess.remove_absolute(folder)
-    print("PASS save round trip, inventory capacity, equipment, vitals, facing, corpse loot, fractional affection, wayshrines, backup recovery, cave identity/location and paired exit")
+    print("PASS save round trip, inventory capacity, equipment, vitals, facing, corpse loot, fractional affection, wayshrines, backup recovery, cave chest withdrawals, cave identity/location and paired exit")
     quit()

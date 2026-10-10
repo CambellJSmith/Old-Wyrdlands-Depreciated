@@ -14,6 +14,9 @@ const READABLE_FOG_DENSITY: float = 0.006 # Reduces the original fog density so 
 
 var _height_field: DungeonHeightField # Stores the authoritative paired floor and ceiling maps shared by rendering, collision, doors, and player spawn grounding.
 
+func get_floor_height(point: Vector2) -> float: # Ground composed cave contents using the same height source as rendering and collision.
+    return _height_field.sample_floor(point.x, point.y, DungeonHeightFieldMeshBuilder.CELL_SIZE) if _height_field != null else super.get_floor_height(point) # Support both completed height maps and defensive pre-build calls.
+
 func get_height_mapped_spawn_position(endpoint: DungeonPairDefinition.Endpoint, distance: float, vertical_clearance: float) -> Vector3: # Returns a global player landing point in front of the exact interior door and grounded to the generated floor map.
     var door: DungeonDoor = _door_b if endpoint == DungeonPairDefinition.Endpoint.B else _door_a # Selects only the physical interior endpoint corresponding to the requested paired side.
     if door == null or _height_field == null: # Detects calls before the generated endpoint and height maps are ready.

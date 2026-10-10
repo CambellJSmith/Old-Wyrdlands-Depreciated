@@ -1,6 +1,6 @@
 extends RefCounted
 class_name CavePopulation
-static func populate(dungeon: ProceduralDungeonWorld):
+static func populate(dungeon: ProceduralDungeonWorld) -> Dictionary: # Return reserved patrol cells for cave reward placement.
     var rng = RandomNumberGenerator.new()
     rng.seed = hash("cave-npcs:%s:%d"%[dungeon._region_coordinate,dungeon._dungeon_seed])
     var layout = dungeon._layout
@@ -24,3 +24,4 @@ static func populate(dungeon: ProceduralDungeonWorld):
         used[cell] = true
         used[neighbour] = true
         count += 1
+    return used # Keep later cave decorations outside initial NPC patrol lanes.

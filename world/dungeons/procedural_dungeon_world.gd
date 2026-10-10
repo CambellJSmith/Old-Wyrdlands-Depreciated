@@ -25,8 +25,18 @@ func build(pair_id: int, dungeon_seed: int, region_coordinate: Vector2i) -> void
     _build_geometry() # Converts validated logical cells into combined procedural visual and collision meshes.
     _build_interior_doors() # Creates the two generated exits that map one-to-one onto the exterior paired doors.
     _build_procedural_lighting() # Adds seeded runtime light fixtures across connected floor cells.
-    CavePopulation.populate(self)
+    var occupied: Dictionary = CavePopulation.populate(self) # Reserve original NPC patrol cells before placing cave rewards.
+    CaveLootPopulation.populate(self, occupied) # Add persistent seeded rewards to safe chamber positions.
     _environment = _create_environment() # Creates the textureless dungeon-specific camera environment used during this world mode.
+
+func get_layout() -> DungeonLayout: # Expose connected topology for composed cave content planners.
+    return _layout # Retain one authoritative floor plan for generated cave contents.
+
+func get_content_identity() -> String: # Identify cave rewards independently of disposable scene nodes.
+    return "%d:%d:%d:%d" % [_region_coordinate.x, _region_coordinate.y, _pair_id, _dungeon_seed] # Distinguish regions, paired caves and regenerated layouts.
+
+func get_floor_height(_point: Vector2) -> float: # Provide the floor grounding contract for composed cave contents.
+    return 0.0 # Match the flat floor of the base dungeon renderer.
 
 func get_environment() -> Environment: # Returns the generated environment resource that should override the overworld while this dungeon is active.
     return _environment # Exposes the runtime resource without introducing a second WorldEnvironment node.
