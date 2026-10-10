@@ -3,6 +3,8 @@ class_name DialogueContext # Build a factual snapshot only when a conversation s
 
 static func build(npc: Villager, terrain: InfiniteTerrain, cycle: DayNightCycle) -> Dictionary: # Resolve shared context for every dialogue-capable NPC in populated spaces.
     var model_species: String = str(Villager.SPECIES[npc.model_index]) # Preserve the visible model identity separately from relationship grouping.
+    if model_species == "human" and str(Villager.MODEL_PATHS[npc.model_index]).ends_with("/king.glb"): # Distinguish the royal model without changing its established human relationship species.
+        model_species = "king" # Route authored royal chatter through the species-specific dialogue catalogue.
     var context: Dictionary = {"species": npc.get_relationship_species(), "dialogue_species": model_species, "role": npc.role, "occupation": npc.role.trim_prefix("radiant_").replace("_", " "), "affection": npc.get_affection(), "time_of_day": "day"} # Keep social identity stable while allowing authored species-specific chatter.
     if cycle != null: # Use the actual world clock when present.
         var hour: float = cycle.get_time_of_day_hours() # Resolve the current world hour.
