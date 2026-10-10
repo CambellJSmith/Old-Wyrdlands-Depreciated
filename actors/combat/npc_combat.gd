@@ -108,6 +108,8 @@ func tick(delta: float) -> bool:
         _selection_timer = PERCEPTION_INTERVAL # Restart the bounded search delay.
     if not eligible(target): # Reuse the availability checks completed before perception.
         cancel()
+        var magic: MagicCaster = actor.get_node_or_null("MagicCaster") as MagicCaster # Release a queued spell when its target is no longer hostile or alive.
+        if magic != null: magic.cancel_cast() # Prevent a pacified combatant from finishing an old preparation.
         return false
     var distance = actor.global_position.distance_to(target.global_position)
     if distance > (DISENGAGE_DISTANCE if active else NOTICE_DISTANCE):

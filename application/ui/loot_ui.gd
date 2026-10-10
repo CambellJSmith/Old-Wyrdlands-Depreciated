@@ -156,7 +156,7 @@ func _refresh():
             var stack: InventoryStack = inventory.get_stack_at(i)
             list.add_item("%s ×%d   (%.2f kg each)"%[stack.get_display_name(),stack.get_quantity(),stack.get_unit_weight()])
             list.set_item_metadata(i,stack.get_item_id())
-            list.set_item_tooltip(i, FantasyItemCatalogue.get_description(stack.get_item_id())) # Show the same item descriptions while searching containers or NPC belongings.
+            list.set_item_tooltip(i, SpellCatalogue.description(stack.get_item_id()) if not SpellCatalogue.spell_from_tome(stack.get_item_id()).is_empty() else FantasyItemCatalogue.get_description(stack.get_item_id())) # Show the same item descriptions while searching containers or NPC belongings.
             if stack.get_item_id() == selected_id: list.select(i)
     _revision = Vector2i(_storage.get_revision(),_inventory.get_revision())
 func _move(side: int,index: int,amount: int):

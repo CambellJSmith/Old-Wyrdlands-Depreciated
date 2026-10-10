@@ -3,6 +3,8 @@ class_name MagicImpact # Share self and travelling spell effects between all cas
 
 static func health_of(actor: Node3D) -> HealthState: # Resolve the actor's existing authoritative health model.
     if not is_instance_valid(actor): return null # Reject a departed target before accessing its component methods.
+    var vitals: PlayerVitals = actor.get_node_or_null("PlayerVitals") as PlayerVitals # Resolve composed player health before its parent ready callback has populated cached references.
+    if vitals != null: return vitals.get_health_state() # Bind child components to authoritative health independently from parent initialization order.
     if actor.has_method("get_health_state"): return actor.get_health_state() as HealthState # Reuse player and compatible actor health.
     if actor.has_method("get_health_component"): # Reuse NPC health composition without another vitality pool.
         var component: DamageableHealth = actor.get_health_component() as DamageableHealth # Resolve the typed health facade.

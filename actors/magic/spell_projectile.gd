@@ -26,7 +26,7 @@ func _physics_process(delta: float) -> void: # Perform collision queries on the 
     if _spent or _spell == null: return # Avoid unconfigured or already consumed delivery work.
     var source: Node3D = _source.get_ref() as Node3D if _source != null else null # Resolve the actual source at the point of collision.
     var magic: MagicCaster = source.get_node_or_null("MagicCaster") as MagicCaster if is_instance_valid(source) else null # Resolve source-space changes through shared composition.
-    if not is_instance_valid(source) or not source.is_inside_tree() or not source.can_process() or not source.is_physics_processing() or (magic != null and magic.get_space() != _space): # Reject departed casters and projectiles crossing travel boundaries.
+    if not is_instance_valid(source) or not source.is_inside_tree() or not source.can_process() or (magic != null and (not source.is_physics_processing() or magic.get_space() != _space)): # Reject departed casters and projectiles crossing travel boundaries.
         _expire() # End disposable delivery before it reaches unrelated scene coordinates.
         return # Avoid any target query in an invalid space.
     var elapsed: float = minf(delta, _remaining) # Never move farther than the projectile's remaining lifetime allows.

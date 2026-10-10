@@ -4,6 +4,7 @@ class_name NpcMagicStrategy # Keep spell decisions separate from shared casting 
 static func default_spells(actor: Node3D) -> Array[StringName]: # Assign coherent innate abilities to existing fantasy actor species.
     var result: Array[StringName] = [] # Retain a caller-owned learned ability collection.
     var species: String = str(actor.get_relationship_species()) if actor.has_method("get_relationship_species") else "" # Read actual actor identity rather than model scene names.
+    if actor is Villager: species = Villager.SPECIES[(actor as Villager).model_index] # Read the actual fantasy form independently from dialogue compatibility.
     match species: # Give existing magic-capable populations coherent shared spell access.
         "wizard": result.assign([&"fire_bolt", &"frost_shard", &"arc_spark", &"mend", &"ward", &"focus"]) # Replace unlimited bespoke wizard fireballs with finite shared magic.
         "demon": result.assign([&"fire_bolt", &"venom_dart", &"ward"]) # Give demons hostile elemental and poison magic.

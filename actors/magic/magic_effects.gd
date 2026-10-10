@@ -25,7 +25,9 @@ func get_power(id: StringName) -> float: # Expose potency without returning the 
 func apply(id: StringName, power: float, duration: float, source: Node3D) -> bool: # Refresh a supported lasting status without multiplying duplicate applications.
     if _health == null or _health.is_dead() or not MagicEffectRules.TITLES.has(id) or not is_finite(power) or not is_finite(duration) or power <= 0.0 or duration <= 0.0: return false # Reject malformed and post-death status application.
     if id in MagicEffectRules.HARMFUL and _health.is_infinite_health_enabled(): return false # Keep developer invulnerability free from hostile status effects.
-    var effect: ActiveMagicEffect = _effects.get(id, ActiveMagicEffect.new()) # Retain existing tick phase when refreshing a status.
+    if not MagicEffectRules.valid({String(id): [power, minf(duration, 60.0), 1.0, ""]}): return false # Keep runtime effect data compatible with persistence validation.
+    if id == &"silence" and get_parent().has_method("cancel_cast"): get_parent().cancel_cast() # Interrupt preparation immediately when silence lands.
+    var effect: ActiveMagicEffect = _effects[id] if _effects.has(id) else ActiveMagicEffect.new() # Retain existing tick phase when refreshing a status.
     if power >= effect.power: # Attribute the strongest refreshed application to its actual caster.
         effect.power = power # Refresh or strengthen without additive stacking.
         effect.source = weakref(source) if is_instance_valid(source) else null # Avoid retaining a departed caster.

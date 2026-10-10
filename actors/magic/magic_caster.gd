@@ -42,7 +42,9 @@ func _ready() -> void: # Bind shared casting to already composed health and play
         return # Leave the unsupported component inert.
     _effects.configure(_actor, _health) # Bind all damage protection and death cleanup to actual health.
     _health.died.connect(_on_death) # Interrupt preparation and retire active casting work on death.
-    var defaults: Array[StringName] = [&"fire_bolt", &"mend"] if _vitals != null else NpcMagicStrategy.default_spells(_actor) # Assign ordinary innate abilities without filling the inventory.
+    var defaults: Array[StringName] = [] # Build typed innate ability ownership without adding physical starting items.
+    if _vitals != null: defaults.assign([&"fire_bolt", &"mend"]) # Assign typed ordinary player abilities independently from inventory stacks.
+    else: defaults = NpcMagicStrategy.default_spells(_actor) # Reuse canonical typed NPC spell loadouts.
     for id: StringName in defaults: learn(id) # Reuse the same learned-ability validation as acquired spells.
     if _actor.has_method("get_social_record"): # Reuse NPC streaming and save ownership.
         _record = _actor.get_social_record() # Retain the actual persistent NPC dictionary by reference.
@@ -105,6 +107,7 @@ func can_afford(id: StringName) -> bool: # Check finite mana availability withou
 func request_cast(id: StringName, target: Node3D = null) -> bool: # Begin one shared interruptible preparation without charging an undelivered spell.
     var spell: SpellDefinition = SpellCatalogue.get_spell(id) # Resolve only authored spells.
     if spell == null or not knows(id): return _reject("Spell Not Learned") # Reject unsupported or unowned abilities before any resource mutation.
+    if spell.get_effect() == &"stamina" and _vitals == null: return _reject("No Stamina Resource") # Reject resource spells when the actor has no existing matching resource.
     if not _available(): return _reject("Cannot Cast Now") # Reject dead, suspended and menu-owned actors.
     if _effects.has_effect(&"silence"): return _reject("Silenced") # Prevent preparation while hostile silence is active.
     if _pending != null or _cooldown > 0.0: return _reject("Magic Is Recovering") # Prevent duplicate preparations and casts during recovery.
@@ -136,9 +139,10 @@ func _physics_process(delta: float) -> void: # Advance only active casting, reso
         cancel_cast() # Cancel preparation rather than carrying it into another scene space.
         return # Freeze resources and effect durations during an actual actor suspension.
     _cooldown = maxf(_cooldown - delta, 0.0) # Recover shared casting availability through simulation time.
+    var focus_elapsed: float = maxf(minf(delta, _effects.get_remaining(&"focus")) - _regen_delay, 0.0) # Count concentration only during its actual overlap with resource recovery.
     var recovering: float = maxf(delta - _regen_delay, 0.0) # Count only time beyond the existing mana recovery delay.
     _regen_delay = maxf(_regen_delay - delta, 0.0) # Advance the resource recovery delay.
-    if recovering > 0.0 and get_mana() < get_maximum_mana(): _set_mana(get_mana() + recovering * (MANA_REGEN_RATE + _effects.get_power(&"focus"))) # Restore actual mana with an optional concentration bonus.
+    if recovering > 0.0 and get_mana() < get_maximum_mana(): _set_mana(get_mana() + recovering * MANA_REGEN_RATE + focus_elapsed * _effects.get_power(&"focus")) # Restore actual mana with an optional concentration bonus.
     _effects.advance(delta) # Apply active periodic effects independently from NPC animation cadence.
     if _pending != null: # Revalidate preparation before delivering its impact.
         if not _available() or _effects.has_effect(&"silence") or get_space() != _cast_space: # Reject death, menus, silence and travel crossing during preparation.
@@ -172,9 +176,9 @@ func _release() -> void: # Deliver a prepared spell atomically after final avail
             var camera: Camera3D = (_actor as FirstPersonPlayer).get_view_camera() # Resolve the actual gameplay view.
             origin = camera.global_position # Prevent a muzzle offset from spawning a spell through nearby cover.
             direction = -camera.global_basis.z # Aim down the actual current view direction at release.
-        elif is_instance_valid(target) and MagicImpact.health_of(target) != null and not MagicImpact.health_of(target).is_dead(): # Recheck a living NPC aim target at release.
+        elif is_instance_valid(target) and MagicImpact.health_of(target) != null and not MagicImpact.health_of(target).is_dead() and (target.get_node_or_null("MagicCaster") == null or (target.get_node("MagicCaster") as MagicCaster).get_space() == get_space()): # Recheck a living NPC aim target at release.
             var combat: NpcCombat = _actor.get_node_or_null("Combat") as NpcCombat # Reuse existing hostility and line-of-sight rules where available.
-            if combat == null or (combat.eligible(target) and combat.line_of_sight_to(target)): direction = (target.global_position + Vector3.UP - origin).normalized() # Cancel pacified, departed and covered targets before launch.
+            if combat == null or ((not spell.is_hostile() or combat.eligible(target)) and combat.line_of_sight_to(target)): direction = (target.global_position + Vector3.UP - origin).normalized() # Cancel pacified, departed and covered targets before launch.
         if not direction.is_zero_approx(): delivered = world.spawn(self, spell, origin, direction) # Accept only a valid bounded travelling delivery.
     if delivered: # Spend resources only after actual delivery succeeds.
         if _vitals == null or not _vitals.is_infinite_mana_enabled(): _set_mana(get_mana() - spell.get_cost()) # Honor player developer protection without granting ordinary free casts.
@@ -184,6 +188,10 @@ func _release() -> void: # Deliver a prepared spell atomically after final avail
     else: _message = "Spell Could Not Be Released" # Explain obstruction, changed targets or a full projectile budget.
     cancel_cast() # Release preparation and target references after either outcome.
     _persist() # Preserve the completed cast's resources and effects immediately.
+
+func mana_changed(previous: float, current: float) -> void: # React to authoritative player mana changes without polling idle full-resource actors.
+    if current < previous: _regen_delay = MANA_REGEN_DELAY # Delay recovery after actual external resource loss as well as casting.
+    if current < get_maximum_mana(): wake() # Resume recovery only for a depleted actual resource pool.
 
 func drain_mana(amount: float) -> float: # Apply hostile resource loss without spending protected player mana.
     if not is_finite(amount) or amount <= 0.0 or (_vitals != null and _vitals.is_infinite_mana_enabled()): return 0.0 # Respect malformed requests and developer protection.
