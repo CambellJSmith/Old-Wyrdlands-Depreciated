@@ -104,6 +104,29 @@ func run() -> void: # Verify hostile casting, interruption, friendly restoration
     mage.space = scene # Move the caster into a different coordinate identity.
     projectile._physics_process(0.5) # Advance actual delivery after the source changes space.
     assert(get_nodes_in_group("magic_projectile").is_empty() and player.get_health_state().get_health() == 72.0) # Expire cross-space delivery before unrelated coordinates can receive impact.
+    mage.space = mage.get_world_3d() # Restore shared physical identity for actual tactical counter decisions.
+    reset(mage.magic) # Supply a finite actual resource pool for a protection counter.
+    var target_magic: MagicCaster = player.get_node("MagicCaster") # Resolve the real hostile player's status component.
+    target_magic.get_effects().apply(&"ward", 40.0, 12.0, player) # Supply actual protection that warrants a tactical dispel.
+    assert(NpcMagicStrategy.ranged_spell(mage.magic, player) == &"null_orb") # Require actual NPC decisions to counter protection rather than blindly dealing damage.
+    mage.affection.set_score(0.0) # Restore explicit hostility before real counter delivery.
+    assert(mage.magic.request_cast(&"null_orb", player)) # Prepare the actual selected tactical counter.
+    mage.magic._physics_process(0.46) # Deliver the counter through finite shared preparation.
+    projectile = get_nodes_in_group("magic_projectile")[0] # Resolve the actual tactical travelling delivery.
+    projectile._physics_process(0.5) # Sweep to the protected player's physical collider.
+    assert(not target_magic.get_effects().has_effect(&"ward") and mage.magic.get_mana() == 76.0) # Strip actual protection with real finite spending and no free NPC counter.
+    mage.magic.learn(&"blood_pact") # Grant an actual authored sacrifice ability through shared knowledge ownership.
+    var sacrifice: Dictionary = mage.magic.snapshot() # Preserve validated actual NPC learned state.
+    sacrifice.known.erase("focus") # Select the real sacrifice decision independently from a wizard's concentration alternative.
+    sacrifice.mana = 20.0 # Supply a genuinely depleted resource pool with a payable preparation cost.
+    sacrifice.cooldown = 0.0 # Remove the preceding tactical counter recovery.
+    sacrifice.regen_delay = 2.0 # Hold ordinary regeneration outside the controlled sacrifice preparation.
+    mage.magic.restore(sacrifice) # Install controlled state through actual production validation.
+    mage.magic.set_physics_process(false) # Advance preparation explicitly without unrelated timing.
+    mage.health.restore_full_health() # Supply actual healthy sacrifice stock.
+    assert(NpcMagicStrategy.try_cast(mage.magic, player)) # Require real NPC decisions to choose an available health-for-mana trade.
+    mage.magic._physics_process(0.51) # Complete the actual shared sacrifice and completed-cast cost.
+    assert(mage.health.get_health() == 80.0 and mage.magic.get_mana() == 47.0) # Pay actual NPC health for finite resources through the shared player/NPC spell rules.
     scene.free() # Release real actor filters and disposable scene ownership.
     print("PASS NPC offensive decisions, finite mana and melee fallback, pacification, immediate silence interruption, friendly projectile healing, shared delivery cap and travel isolation") # Report production behavior covered by actual physics and actor composition.
     quit() # Finish deterministic NPC integration checks.
