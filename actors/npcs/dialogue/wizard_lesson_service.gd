@@ -24,26 +24,22 @@ static func can_offer(npc: Villager, caster: MagicCaster) -> bool: # Check avail
     if not _is_wizard(npc) or caster == null: return false # Restrict this conversation action to real wizard-model speakers and a live player caster.
     var record: Dictionary = npc.get_social_record() # Reuse the NPC's existing persistent record across streaming and saves.
     if record.get("wizard_lesson_completed", false): return false # Allow at most one paid lesson from each individual wizard.
-    for id: StringName in SpellCatalogue.get_ids(): # Search the canonical learnable catalogue in stable order.
-        if not caster.knows(id): return true # Expose the option while at least one real spell remains unlearned.
-    return false # Hide the option when the player already knows every canonical spell.
+    return not _teachable_ids(npc, caster).is_empty() # Expose teaching only while this wizard personally knows a canonical spell the player does not.
 
 static func prepare(npc: Villager, caster: MagicCaster) -> Dictionary: # Create or recover one stable per-wizard lesson quote.
-    if not can_offer(npc, caster): return {} # Avoid quotes from completed, non-wizard or fully exhausted teachers.
+    if not can_offer(npc, caster): return {} # Avoid quotes from completed, non-wizard or exhausted teachers.
     var record: Dictionary = npc.get_social_record() # Own the quote beside the wizard's other persistent social state.
     if record.has("wizard_lesson_offer"): # Preserve the same advertised spell across conversation retries.
         var existing: Dictionary = record.wizard_lesson_offer # Read the actual stored terms rather than rerolling presentation state.
         var existing_id: StringName = StringName(existing.get("spell_id", "")) # Resolve its canonical spell identity.
-        if SpellCatalogue.get_spell(existing_id) != null and not caster.knows(existing_id): return existing.duplicate(true) # Keep an unlearned valid offer unchanged.
-        record.erase("wizard_lesson_offer") # Replace an offer the player learned elsewhere before returning to this wizard.
-    var candidates: Array[StringName] = [] # Collect only spells this player can actually gain.
-    for id: StringName in SpellCatalogue.get_ids(): # Retain canonical catalogue ordering before deterministic selection.
-        if not caster.knows(id): candidates.append(id) # Never charge for an already known ability.
-    if candidates.is_empty(): return {} # Handle a final concurrent learning change safely.
+        if SpellCatalogue.get_spell(existing_id) != null and npc.magic != null and npc.magic.knows(existing_id) and not caster.knows(existing_id): return existing.duplicate(true) # Keep an unlearned valid lesson only while the teacher still knows it.
+        record.erase("wizard_lesson_offer") # Replace an offer learned elsewhere or no longer supported by this teacher.
+    var candidates: Array[StringName] = _teachable_ids(npc, caster) # Collect only real teacher-owned spells the player can actually gain.
+    if candidates.is_empty(): return {} # Handle a final concurrent learning or actor-state change safely.
     var identity: String = str(record.get("npc_id", npc.name)) # Prefer the wizard's stable generated identity over instance lifetime.
     var rng: RandomNumberGenerator = RandomNumberGenerator.new() # Select varied teachers without depending on global random state.
     rng.seed = hash("wizard_lesson:%s" % identity) # Keep each wizard's initial specialty deterministic across reloads.
-    var spell_id: StringName = candidates[rng.randi_range(0, candidates.size() - 1)] # Choose one genuinely unlearned canonical spell.
+    var spell_id: StringName = candidates[rng.randi_range(0, candidates.size() - 1)] # Choose one genuinely teachable canonical spell.
     var spell: SpellDefinition = SpellCatalogue.get_spell(spell_id) # Resolve immutable authored spell rules for pricing.
     var quote: Dictionary = {"spell_id": spell_id, "price": price_for(spell), "variant": posmod(hash("wizard_lesson_text:%s" % identity), OPENINGS.size())} # Store only stable settlement terms and text variation.
     record["wizard_lesson_offer"] = quote.duplicate(true) # Persist the exact advertised lesson with this wizard.
@@ -65,7 +61,9 @@ static func accept(npc: Villager, caster: MagicCaster, inventory: PlayerInventor
     var spell_id: StringName = StringName(quote.get("spell_id", "")) # Resolve the promised canonical ability.
     var spell: SpellDefinition = SpellCatalogue.get_spell(spell_id) # Revalidate catalogue support at settlement time.
     var price: int = int(quote.get("price", 0)) # Charge exactly the amount shown when the quote was prepared.
-    if spell == null or price <= 0: return {"success": false, "message": "This Lesson Is No Longer Available."} # Reject malformed persistent state without charging anything.
+    if spell == null or price <= 0 or npc.magic == null or not npc.magic.knows(spell_id): # Require the teacher to still own the promised knowledge before charging.
+        record.erase("wizard_lesson_offer") # Release invalid teaching terms rather than presenting them repeatedly.
+        return {"success": false, "refresh": true, "message": "I Need To Offer You A Different Lesson."} # Let the controller replace invalid terms without touching player value.
     if caster.knows(spell_id): # Avoid charging for knowledge acquired from a tome or another wizard meanwhile.
         record.erase("wizard_lesson_offer") # Let this wizard immediately prepare a different unlearned spell.
         return {"success": false, "refresh": true, "message": "You Already Know %s. Let Me Think Of Another Lesson." % spell.get_title()} # Tell the controller to replace stale advertised terms without charging anything.
@@ -89,6 +87,13 @@ static func price_for(spell: SpellDefinition) -> int: # Derive a stable readable
     if spell == null: return 0 # Reject unsupported definitions before arithmetic.
     var raw: float = maxf(float(MINIMUM_PRICE), spell.get_cost() * PRICE_MULTIPLIER) # Make higher-cost magic generally more expensive to learn.
     return maxi(MINIMUM_PRICE, ceili(raw / float(PRICE_STEP)) * PRICE_STEP) # Round upward to a small-coin step so displayed prices remain clean.
+
+static func _teachable_ids(npc: Villager, caster: MagicCaster) -> Array[StringName]: # Derive lessons from the teacher's actual persistent magic ownership.
+    var result: Array[StringName] = [] # Return a caller-owned stable list without exposing the caster's internal dictionary.
+    if not _is_wizard(npc) or npc.magic == null or caster == null: return result # Reject incomplete actor composition safely.
+    for id: StringName in npc.magic.get_known(): # Preserve canonical ordering from the teacher's real known-spell API.
+        if SpellCatalogue.get_spell(id) != null and not caster.knows(id): result.append(id) # Teach only supported teacher-owned magic the player lacks.
+    return result # Keep selection bounded to real wizard knowledge.
 
 static func _is_wizard(npc: Villager) -> bool: # Identify the visible teacher class without changing human relationship grouping.
     return is_instance_valid(npc) and DialogueContext.dialogue_class_for_model(npc.model_index) == "wizard" # Reuse dialogue's established model identity contract.
