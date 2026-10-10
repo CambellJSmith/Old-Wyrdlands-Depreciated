@@ -1,7 +1,7 @@
 extends RefCounted # Isolate world facts from authored phrases and interface state.
 class_name DialogueContext # Build a factual snapshot only when a conversation starts.
 
-const HUMAN_BASE_DIALOGUE_CLASSES: Array[String] = ["human", "orc", "ghost", "wizard", "king", "shadow_person"] # Treat these visible classes as human for the shared dialogue layer.
+const HUMAN_BASE_DIALOGUE_CLASSES: Array[String] = ["human", "orc", "ghost", "wizard", "knight", "king", "shadow_person"] # Treat every currently dialogue-capable humanoid class as human for the shared dialogue layer.
 
 static func build(npc: Villager, terrain: InfiniteTerrain, cycle: DayNightCycle) -> Dictionary: # Resolve shared context for every dialogue-capable NPC in populated spaces.
     var dialogue_class: String = dialogue_class_for_model(npc.model_index) # Preserve visible authored class separately from relationship grouping and base dialogue species.
@@ -39,7 +39,7 @@ static func dialogue_class_for_model(model_index: int) -> String: # Resolve auth
     var species: String = str(Villager.SPECIES[model_index]) # Start from the established visible species classification.
     if species == "human" and str(Villager.MODEL_PATHS[model_index]).get_file().get_basename() == "king": # Distinguish the royal human model for authored conversation only.
         return "king" # Route royal chatter without altering affection, hostility or relationship grouping.
-    return species # Preserve ordinary human, orc, ghost, wizard and shadow-person class identities.
+    return species # Preserve ordinary human, orc, ghost, wizard, knight and shadow-person class identities.
 
 static func dialogue_species_for_model(model_index: int) -> String: # Preserve the earlier API while class terminology replaces species terminology inside dialogue routing.
     return dialogue_class_for_model(model_index) # Keep older tests and callers source-compatible.
