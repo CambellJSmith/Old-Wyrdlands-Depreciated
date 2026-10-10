@@ -47,12 +47,13 @@ func clear() -> void: # Remove all statuses after death or an explicit reset.
     _revision += 1 # Invalidate status presentation without changing permanent health ranges.
 
 func movement_multiplier() -> float: # Combine movement buffs and slows through one bounded actor rule.
+    if has_effect(&"root"): return 0.0 # Stop voluntary movement while retaining gravity, combat and status simulation.
     var value: float = get_power(&"haste") if has_effect(&"haste") else 1.0 # Read a personal movement enhancement when active.
     if has_effect(&"frost"): value *= 1.0 - get_power(&"frost") # Apply hostile slowing independently from haste.
     return clampf(value, 0.25, 2.0) # Keep locomotion finite and bounded under combined effects.
 
 func filter_damage(amount: float) -> float: # Apply resistance and consumable shielding before health is removed.
-    var result: float = amount * (1.0 - get_power(&"stone_skin")) # Apply timed damage reduction without changing maximum health.
+    var result: float = amount * (1.0 + get_power(&"vulnerability")) * (1.0 - get_power(&"stone_skin")) # Apply timed damage reduction without changing maximum health.
     if has_effect(&"ward"): # Consume a protective barrier only when damage reaches it.
         var ward: ActiveMagicEffect = _effects[&"ward"] # Read the actor-owned remaining absorption pool.
         var absorbed: float = minf(result, ward.power) # Absorb only the damage and protection actually available.
@@ -69,12 +70,15 @@ func advance(delta: float) -> void: # Tick only active statuses while respecting
         var effect: ActiveMagicEffect = _effects[id] # Retain this actor-owned status state.
         var elapsed: float = minf(delta, effect.remaining) # Never tick beyond the actual remaining status duration.
         effect.remaining -= elapsed # Advance effect expiry by simulation time alone.
-        if id in [&"burn", &"poison", &"regrowth"]: # Tick only periodic health effects.
+        if id in [&"burn", &"poison", &"regrowth", &"leech"]: # Tick only periodic health effects.
             effect.next_tick -= elapsed # Preserve fractional timing across frames and saves.
             while effect.next_tick <= 0.000001 and not _health.is_dead(): # Apply every elapsed pulse without restarting tick phase on refresh.
                 effect.next_tick += 1.0 # Advance the next periodic pulse.
                 if id == &"regrowth": _health.heal(effect.power) # Restore living health through the shared capped pool.
-                else: MagicImpact.damage(_actor, _resolve_source(effect), effect.power, _actor.global_position) # Attribute burning and poison through the ordinary combat hit path.
+                else: # Route hostile pulses through shared protection and attribution.
+                    var source: Node3D = _resolve_source(effect) # Resolve the actual original caster for this pulse.
+                    var dealt: float = MagicImpact.damage(_actor, source, effect.power, _actor.global_position) # Measure health actually removed after protection.
+                    if id == &"leech": MagicImpact.heal_source(source, dealt * 0.5) # Recover life only from actual periodic health loss.
         if effect.remaining <= 0.0: _effects.erase(id) # Expire modifiers without permanently changing base actor stats.
     _revision += 1 # Refresh status durations only while there are active effects.
 
@@ -118,3 +122,11 @@ func _wake() -> void: # Enable the composed caster's active simulation loop.
 
 func _exit_tree() -> void: # Release the actor-specific filter before its health resource can be reused by streamed replacements.
     if _health != null: _health.clear_damage_filter(filter_damage) # Avoid retaining departed effect components through persistent health state.
+
+func dispel() -> void: # Remove beneficial magic without accidentally curing hostile curses.
+    for id: StringName in _effects.keys(): # Visit only actual actor-local active statuses.
+        if id not in MagicEffectRules.HARMFUL: _effects.erase(id) # Strip protection and buffs while retaining hostile effects.
+    _revision += 1 # Refresh displayed protection and status ownership.
+
+func outgoing_multiplier() -> float: # Combine offensive enhancements and weakening through a bounded shared rule.
+    return (1.0 + get_power(&"empower")) * (1.0 - get_power(&"weakness")) # Apply enhancement and weakening independently without permanent stat mutation.

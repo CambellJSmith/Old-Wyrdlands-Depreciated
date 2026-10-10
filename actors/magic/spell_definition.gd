@@ -39,4 +39,4 @@ func get_description() -> String: # Expose concrete spell behaviour for selectio
 func get_colour() -> Color: # Expose the spell's lightweight visual identity.
     return _data[12] as Color # Read the shared cast and impact colour.
 func is_hostile() -> bool: # Identify impacts that should trigger combat consequences.
-    return get_damage() > 0.0 or get_effect() in [&"burn", &"poison", &"frost", &"silence", &"drain_mana"] # Recognize damaging and disabling effects independently from healing.
+    return get_damage() > 0.0 or get_effect() in [&"burn", &"poison", &"frost", &"silence", &"drain_mana", &"root", &"weakness", &"vulnerability", &"dispel", &"steal_mana", &"leech"] # Recognize damaging and disabling effects independently from healing.

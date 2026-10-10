@@ -259,7 +259,11 @@ func _apply_horizontal_movement(delta: float) -> void:
     if sprint_requested and _consume_stamina(SPRINT_STAMINA_DRAIN_PER_SECOND, delta):
         movement_speed = SPRINT_SPEED
     var magic: MagicCaster = get_node_or_null("MagicCaster") as MagicCaster # Resolve actor-local movement effects without changing base movement constants.
-    if magic != null: movement_speed *= magic.get_effects().movement_multiplier() # Apply temporary haste and slowing through shared magic rules.
+    if magic != null: # Apply actor-local movement magic without suspending physics or gravity.
+        movement_speed *= magic.get_effects().movement_multiplier() # Apply shared voluntary movement modifiers.
+        if magic.get_effects().has_effect(&"root"): # Remove horizontal momentum immediately when rooted.
+            velocity.x = 0.0 # Stop residual sideways motion while preserving vertical physics.
+            velocity.z = 0.0 # Stop residual forward motion while preserving vertical physics.
     var target_velocity: Vector3 = world_direction * movement_speed
     var acceleration: float = GROUND_ACCELERATION if is_on_floor() else AIR_ACCELERATION
     velocity.x = move_toward(velocity.x, target_velocity.x, acceleration * delta)
@@ -289,7 +293,11 @@ func _apply_swim_movement(delta: float) -> void:
     elif player_directed_swimming:
         _consume_stamina(SWIM_STAMINA_DRAIN_PER_SECOND, delta)
     var magic: MagicCaster = get_node_or_null("MagicCaster") as MagicCaster # Resolve actor-local movement effects without changing base movement constants.
-    if magic != null: movement_speed *= magic.get_effects().movement_multiplier() # Apply temporary haste and slowing through shared magic rules.
+    if magic != null: # Apply actor-local movement magic without suspending physics or gravity.
+        movement_speed *= magic.get_effects().movement_multiplier() # Apply shared voluntary movement modifiers.
+        if magic.get_effects().has_effect(&"root"): # Remove horizontal momentum immediately when rooted.
+            velocity.x = 0.0 # Stop residual sideways motion while preserving vertical physics.
+            velocity.z = 0.0 # Stop residual forward motion while preserving vertical physics.
     var target_velocity: Vector3 = world_direction * movement_speed
     if is_zero_approx(vertical_input):
         var player_world_position: Vector3 = _terrain.local_to_world_position(global_position)
@@ -343,7 +351,11 @@ func _apply_fly_movement(delta: float) -> void:
     if _gameplay_input_enabled and Input.is_action_pressed("StickLeft_Click"):
         movement_speed = FLY_SPRINT_SPEED
     var magic: MagicCaster = get_node_or_null("MagicCaster") as MagicCaster # Resolve actor-local movement effects without changing base movement constants.
-    if magic != null: movement_speed *= magic.get_effects().movement_multiplier() # Apply temporary haste and slowing through shared magic rules.
+    if magic != null: # Apply actor-local movement magic without suspending physics or gravity.
+        movement_speed *= magic.get_effects().movement_multiplier() # Apply shared voluntary movement modifiers.
+        if magic.get_effects().has_effect(&"root"): # Remove horizontal momentum immediately when rooted.
+            velocity.x = 0.0 # Stop residual sideways motion while preserving vertical physics.
+            velocity.z = 0.0 # Stop residual forward motion while preserving vertical physics.
     var target_velocity: Vector3 = world_direction * movement_speed
     velocity = velocity.move_toward(target_velocity, FLY_ACCELERATION * delta)
 

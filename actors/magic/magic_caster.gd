@@ -280,3 +280,8 @@ func _unhandled_input(event: InputEvent) -> void: # Route dedicated player spell
 
 func _exit_tree() -> void: # Preserve elapsed NPC state before disposable actor components leave the scene.
     _persist() # Keep streamed replacement actors from receiving fresh mana or status durations.
+
+func restore_mana(amount: float) -> void: # Restore an instant resource transfer through authoritative capped mana ownership.
+    if not is_finite(amount) or amount <= 0.0: return # Reject malformed resource grants before any mutation.
+    _set_mana(get_mana() + amount) # Clamp through the existing player or NPC resource owner.
+    _persist() # Preserve actual transferred resources through streaming ownership.

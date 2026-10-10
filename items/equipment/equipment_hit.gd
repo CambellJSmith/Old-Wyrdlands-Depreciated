@@ -20,7 +20,8 @@ static func create(
     hit.source = source_player
     hit.item_id = definition.item_id
     hit.category = definition.category
-    hit.damage = definition.damage
+    var magic: Node = source_player.get_node_or_null("MagicCaster") # Read optional offensive modifiers without coupling equipment resources to spell delivery classes.
+    hit.damage = definition.damage * float(magic.get_effects().outgoing_multiplier()) if magic != null else definition.damage # Apply shared offensive magic to actual weapon hits.
     hit.tool_power = definition.tool_power
     hit.tool_tags = definition.tool_tags.duplicate()
     hit.position = hit_position

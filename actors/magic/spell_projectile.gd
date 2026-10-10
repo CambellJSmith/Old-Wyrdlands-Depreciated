@@ -57,6 +57,7 @@ func _impact(source: Node3D) -> void: # Resolve the closest physical blocker and
             index = candidate # Retain the actual closest collider result.
     var position: Vector3 = _sweep.get_collision_point(index) # Preserve physical impact coordinates.
     var target: Node3D = MagicImpact.actor_from(_sweep.get_collider(index)) # Resolve a living actor only if the blocker belongs to one.
+    if target == null and _spell.get_effect() == &"blast": MagicArea.burst(_spell, source, position - _direction * 0.15) # Burst on scenery from the exposed side of the actual contact surface.
     if target != null and target != source: MagicImpact.apply(_spell, target, source, position) # Attribute interception and effects to the actor actually struck.
     if get_parent() is MagicProjectileWorld: (get_parent() as MagicProjectileWorld).pulse(position, _spell.get_colour()) # Display bounded impact feedback in the same coordinate space.
     _expire() # Consume delivery even when the blocker is ordinary scenery.

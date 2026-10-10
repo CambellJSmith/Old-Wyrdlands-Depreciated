@@ -1,9 +1,8 @@
 extends RefCounted # Isolate world facts from authored phrases and interface state.
 class_name DialogueContext # Build a factual snapshot only when a conversation starts.
 
-static func build(npc: Villager, terrain: InfiniteTerrain, cycle: DayNightCycle) -> Dictionary: # Resolve shared context for every dialogue-capable NPC in populated spaces.
-    var model_species: String = dialogue_species_for_model(npc.model_index) # Preserve visible authored identity separately from relationship grouping.
-    var context: Dictionary = {"species": npc.get_relationship_species(), "dialogue_species": model_species, "role": npc.role, "occupation": npc.role.trim_prefix("radiant_").replace("_", " "), "affection": npc.get_affection(), "time_of_day": "day"} # Keep social identity stable while allowing authored species-specific chatter.
+static func build(npc: Villager, terrain: InfiniteTerrain, cycle: DayNightCycle) -> Dictionary: # Resolve shared context for humans and orcs in every populated space.
+    var context: Dictionary = {"species": npc.get_relationship_species(), "role": npc.role, "occupation": npc.role.trim_prefix("radiant_").replace("_", " "), "affection": npc.get_affection(), "time_of_day": "day"} # Use the actor's actual social and occupational state.
     if cycle != null: # Use the actual world clock when present.
         var hour: float = cycle.get_time_of_day_hours() # Resolve the current world hour.
         context["clock_time"] = cycle.get_formatted_time() # Preserve the game's time display format.
@@ -30,14 +29,6 @@ static func build(npc: Villager, terrain: InfiniteTerrain, cycle: DayNightCycle)
         context["city_direction"] = direction(offset) # Describe cardinal direction from the speaker.
         context["city_distance"] = "%.1f km" % (offset.length() / 1000.0) if offset.length() >= 1000.0 else "%d metres" % roundi(offset.length()) # Format truthful approximate travel distance.
     return context # Keep the snapshot bounded to one conversation.
-
-static func dialogue_species_for_model(model_index: int) -> String: # Resolve authored identity without changing relationship species contracts.
-    if model_index < 0 or model_index >= Villager.SPECIES.size() or model_index >= Villager.MODEL_PATHS.size(): # Reject invalid model identifiers safely.
-        return "human" # Preserve a harmless shared-dialogue fallback for malformed callers.
-    var species: String = str(Villager.SPECIES[model_index]) # Start from the established visible species classification.
-    if species == "human" and str(Villager.MODEL_PATHS[model_index]).get_file().get_basename() == "king": # Distinguish the royal human model for authored conversation only.
-        return "king" # Route royal chatter without altering affection, hostility or relationship grouping.
-    return species # Preserve ordinary human, orc, ghost, wizard and other model identities.
 
 static func direction(offset: Vector2) -> String: # Match world compass north to decreasing world Z.
     var directions: Array[String] = ["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"] # Order direction labels around the horizontal plane.

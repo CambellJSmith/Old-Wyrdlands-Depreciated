@@ -168,6 +168,6 @@ func is_wizard() -> bool:
 func deal_hit(body: Node3D, damage: float):
     var hit := EquipmentHit.new()
     hit.source = actor
-    hit.damage = damage
+    hit.damage = MagicImpact.outgoing_damage(actor, damage) # Apply shared empowerment and weakening to actual physical NPC attacks.
     if body.has_method("receive_equipment_hit"): body.receive_equipment_hit(hit)
     else: target_health(body).apply_damage(damage)
