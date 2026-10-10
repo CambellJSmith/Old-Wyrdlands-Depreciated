@@ -75,6 +75,7 @@ static func valid_state(s: Variant) -> bool: # Validate a private decoded snapsh
             if not room.is_empty(): # Validate the optional persisted gameplay field.
                 if not room.get("house") is String or not room.house.begins_with("CityHouse_") or "/" in room.house: return false # Reject incompatible or malformed saved state.
                 if not room.get("position") is Vector3 or not room.position.is_finite(): return false # Reject incompatible or malformed saved state.
+    if not ExplorationRecord.valid_snapshot(s.get("exploration", {})): return false # Validate optional map knowledge while accepting legacy saves.
     for stack in s.inventory: # Validate every persisted entry before accepting the snapshot.
         if not stack is InventoryStack: return false # Reject incompatible or malformed saved state.
     for record in s.loot.values(): # Validate every persisted entry before accepting the snapshot.
