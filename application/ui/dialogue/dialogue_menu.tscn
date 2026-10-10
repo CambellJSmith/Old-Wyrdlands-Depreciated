@@ -53,6 +53,7 @@ theme_override_styles/panel = SubResource("PanelStyle")
 [node name="Scroll" type="ScrollContainer" parent="Shade/Margins/Center/Panel"]
 layout_mode = 2
 horizontal_scroll_mode = 0
+follow_focus = true
 
 [node name="Content" type="VBoxContainer" parent="Shade/Margins/Center/Panel/Scroll"]
 layout_mode = 2
@@ -110,6 +111,33 @@ custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 text = "Advice"
 alignment = 0
+
+[node name="Path" type="Label" parent="Shade/Margins/Center/Panel/Scroll/Content"]
+layout_mode = 2
+autowrap_mode = 3
+text = "Conversation Topics"
+
+[node name="Navigation" type="HBoxContainer" parent="Shade/Margins/Center/Panel/Scroll/Content"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Previous" type="Button" parent="Shade/Margins/Center/Panel/Scroll/Content/Navigation"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Previous Topics"
+
+[node name="Next" type="Button" parent="Shade/Margins/Center/Panel/Scroll/Content/Navigation"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "More Topics"
+
+[node name="Back" type="Button" parent="Shade/Margins/Center/Panel/Scroll/Content/Navigation"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Back To Previous Subject"
 
 [node name="Goodbye" type="Button" parent="Shade/Margins/Center/Panel/Scroll/Content"]
 custom_minimum_size = Vector2(0, 34)

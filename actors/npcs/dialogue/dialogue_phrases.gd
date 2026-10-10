@@ -7,6 +7,18 @@ const TOPICS: Dictionary = { # Define the player-authored conversation choices.
     "work": "What Do You Do Here?", # Ask about the speaker's occupation.
     "time": "How Is Your Day Going?", # Ask about the current world time.
     "advice": "Any Advice For A Traveller?", # Ask for practical world guidance.
+    "food": "What Food Do You Like?", # Offer this casual conversation starting point.
+    "home": "What Makes Somewhere Feel Like Home?", # Offer this casual conversation starting point.
+    "hobbies": "What Do You Do For Fun?", # Offer this casual conversation starting point.
+    "annoyances": "Anything Been Annoying You?", # Offer this casual conversation starting point.
+    "travel": "How Do You Feel About Travelling?", # Offer this casual conversation starting point.
+    "nature": "What Do You Notice Around You?", # Offer this casual conversation starting point.
+    "stories": "Tell Me A Little Story.", # Offer this casual conversation starting point.
+    "luck": "Do You Believe In Luck?", # Offer this casual conversation starting point.
+    "dreams": "What Do You Daydream About?", # Offer this casual conversation starting point.
+    "company": "Do You Enjoy Meeting People?", # Offer this casual conversation starting point.
+    "wisdom": "Any Thoughts About Life?", # Offer this casual conversation starting point.
+    "identity": "Tell Me A Little About Yourself.", # Offer this casual conversation starting point.
 } # Finish the topic catalogue.
 const LINES: Dictionary = { # Store authored phrases with named world-context substitutions.
     "greeting": ["Good {time_of_day}, traveller.", "This {species} can always spare a moment for conversation.", "Hello there. What brings you this way?", "Well met. It is good to have someone to talk to."], # Vary ordinary greetings.
@@ -25,7 +37,7 @@ const LINES: Dictionary = { # Store authored phrases with named world-context su
     "advice": ["Watch your footing near water. A shoreline can hide deep ground.", "A bedroll at a camp can give you a proper rest.", "Discover wayshrines as you travel. Once awakened, they can help you return.", "Keep an eye on what you carry. Too much weight makes travel harder.", "Keep away from lava. No destination is worth walking through it."], # Offer mechanics that actually exist in the game.
 } # Finish the authored phrase library.
 
-static func response(topic: String, context: Dictionary, variation: int) -> String: # Select a valid context-aware phrase without evaluating arbitrary code.
+static func reply_key(topic: String, context: Dictionary) -> String: # Resolve factual and relationship variants before selecting an authored reply.
     var key: String = topic # Begin with the requested topic.
     if topic == "greeting": # Tailor the greeting to existing affection.
         var affection: float = float(context.get("affection", AffectionState.NEUTRAL)) # Read the speaker's relationship context.
@@ -37,8 +49,21 @@ static func response(topic: String, context: Dictionary, variation: int) -> Stri
         key = "camper" if role == "camper" else "traveller" if role == "traveller" else "guard" if "knight" in role else "resident" if "resident" in role or role == "homesteader" else "work" # Match authored lines to actual behavior.
     elif topic == "time" and not context.has("clock_time"): # Handle scenes with no clock.
         key = "unknown_time" # Select an honest fallback.
-    if not LINES.has(key): # Reject unsupported topics safely.
+    return key # Retain the context-matched pool identifier.
+
+static func lines(key: String) -> Array: # Resolve a static authored pool without merging or copying the complete catalogue.
+    if LINES.has(key): # Preserve existing contextual replies.
+        return LINES[key] # Read the established shared phrase array.
+    if DialogueEveryday.LINES.has(key): # Resolve domestic and everyday conversations.
+        return DialogueEveryday.LINES[key] # Reuse the authored static content.
+    if DialogueRoadside.LINES.has(key): # Resolve travel, scenery, tales and luck conversations.
+        return DialogueRoadside.LINES[key] # Reuse the authored static content.
+    return DialogueReflections.LINES.get(key, []) # Resolve reflective conversations or reject an unknown identifier.
+
+static func response(topic: String, context: Dictionary, variation: int) -> String: # Expand one fully contextual authored reply.
+    var alternatives: Array = lines(reply_key(topic, context)) # Select a valid pool before substituting optional world facts.
+    if alternatives.is_empty(): # Reject unsupported topics safely.
         return "What Would You Like To Talk About?" # Keep the conversation usable after content changes.
-    var lines: Array = LINES[key] # Read the valid authored alternatives.
-    var template: String = str(lines[posmod(variation, lines.size())]) # Rotate alternatives deterministically.
-    return template.format(context) # Substitute only the supplied named context values.
+    var terms: Dictionary = {"time_of_day": "day", "species": "person", "occupation": "traveller"} # Supply honest generic substitutions when optional context is absent.
+    terms.merge(context, true) # Prefer authoritative available world facts.
+    return str(alternatives[posmod(variation, alternatives.size())]).format(terms) # Substitute only the factual snapshot into the selected prewritten reply.
