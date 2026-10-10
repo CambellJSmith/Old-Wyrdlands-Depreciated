@@ -477,6 +477,7 @@ func _profile__physics_process(delta: float) -> void:
                 _advance_route()
             _blocked = 0
     else: _blocked = 0
+
 func _walkable(point: Vector2) -> bool:
     if is_instance_valid(ferry_route) and ferry_route.deck_height(point)!=null:
         return absf(float(ferry_route.deck_height(point))-world_position.y)<.55
