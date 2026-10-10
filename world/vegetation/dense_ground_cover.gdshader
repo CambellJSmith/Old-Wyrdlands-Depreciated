@@ -3,6 +3,7 @@ render_mode cull_disabled, diffuse_burley, specular_disabled;
 
 uniform sampler2D grass_atlas : source_color, filter_linear_mipmap, repeat_disable; // Share a mipmapped silhouette only in the cutout shader variant.
 uniform sampler2D terrain_map : filter_nearest, repeat_disable;
+uniform vec2 grass_world_origin = vec2(0.0); // Restore absolute roots from rebased instance transforms.
 uniform vec2 carpet_world_origin = vec2(0.0);
 uniform vec2 terrain_map_world_origin = vec2(0.0);
 uniform vec2 player_world_position = vec2(0.0);
@@ -57,10 +58,10 @@ vec2 sample_rendered_terrain(vec2 world_position) {
 }
 
 void vertex() {
-    vec2 map_uv = INSTANCE_CUSTOM.xy;
-    vec2 absolute_patch_root = carpet_world_origin + map_uv * carpet_size;
+    vec2 absolute_patch_root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xz + grass_world_origin; // Avoid reduced custom-data precision in Compatibility rendering.
+    vec2 map_uv = (absolute_patch_root - carpet_world_origin) / carpet_size; // Locate the exact instance root in the rolling coverage map.
 
-    vec2 world_cell = floor(absolute_patch_root / patch_spacing + vec2(0.5));
+    vec2 world_cell = floor(absolute_patch_root / patch_spacing);
     float density_random = hash_2d(world_cell + vec2(19.0, 47.0));
     float rotation_random = hash_2d(world_cell + vec2(73.0, 11.0));
     float colour_random = hash_2d(world_cell + vec2(31.0, 89.0));

@@ -180,6 +180,7 @@ func _reposition_after_origin_change() -> void:
 	_reposition_tiles()
 
 func _reposition_tiles() -> void:
+	_material.set_shader_parameter("grass_world_origin", _terrain._world_origin_offset) # Keep shader roots absolute when tile transforms are rebased.
 	if _tiles.is_empty():
 		return
 	var local_origin: Vector3 = _terrain.world_to_local_position(Vector3(_carpet_world_origin.x, 0.0, _carpet_world_origin.y))
