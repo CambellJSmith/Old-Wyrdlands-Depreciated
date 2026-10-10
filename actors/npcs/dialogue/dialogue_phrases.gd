@@ -6,6 +6,7 @@ const ORC_ADDITIVE_PREFIX: String = "class_add:orc:" # Preserve a stable class-s
 const GHOST_ADDITIVE_PREFIX: String = "class_add:ghost:" # Identify shared-human pools supplemented by spectral alternatives.
 const WIZARD_ADDITIVE_PREFIX: String = "class_add:wizard:" # Identify shared-human pools supplemented by wizard alternatives.
 const KING_ADDITIVE_PREFIX: String = "class_add:king:" # Identify shared-human pools supplemented by royal alternatives.
+const KNIGHT_ADDITIVE_PREFIX: String = "class_add:knight:" # Identify shared-human pools supplemented by knight alternatives.
 const SHADOW_ADDITIVE_PREFIX: String = "class_add:shadow_person:" # Preserve a stable class-specific prefix for shadow-person regression helpers.
 const WORK_CONTEXT_KEYS: Array[String] = ["camper", "traveller", "guard", "resident"] # Let classes with one generic work pool supplement occupation-specific human replies.
 const TOPICS: Dictionary = { # Define the player-authored conversation choices.
@@ -80,6 +81,8 @@ static func lines(key: String) -> Array: # Resolve a static authored or composit
         return DialogueWizard.LINES[key] # Return the dedicated arcane authored source pool.
     if DialogueKing.LINES.has(key): # Keep direct catalogue access available for content validation and tooling.
         return DialogueKing.LINES[key] # Return the dedicated royal authored source pool.
+    if DialogueKnight.LINES.has(key): # Keep direct catalogue access available for knight content validation and tooling.
+        return DialogueKnight.LINES[key] # Return authored knight alternatives without composing them implicitly.
     if DialogueOrc.LINES.has(key): # Keep direct additive-source access available for catalogue regression.
         return DialogueOrc.LINES[key] # Return authored orc alternatives without composing them implicitly.
     if DialogueShadow.LINES.has(key): # Keep direct additive-source access available for catalogue regression.
@@ -97,13 +100,14 @@ static func _class_lines(dialogue_class: String, shared_key: String) -> Array: #
         "ghost": catalogue = DialogueGhost.LINES # Use spectral flavour additions.
         "wizard": catalogue = DialogueWizard.LINES # Use arcane flavour additions.
         "king": catalogue = DialogueKing.LINES # Use royal flavour additions.
+        "knight": catalogue = DialogueKnight.LINES # Use knight flavour additions.
         "shadow_person": catalogue = DialogueShadow.LINES # Use shadow-ninja flavour additions.
         _: return [] # Male and female peasants deliberately have no extra class layer.
     var exact_key: String = dialogue_class + "_" + shared_key # Prefer a contextual class pool matching the selected human base branch.
     if catalogue.has(exact_key): # Use occupation-aware or contextual additions when authored.
         return catalogue[exact_key] # Return the immutable source alternatives.
-    if shared_key in WORK_CONTEXT_KEYS: # Ghost, wizard and king catalogues predate occupation-specific class work pools.
-        var generic_work_key: String = dialogue_class + "_work" # Reuse their genuine class-specific work flavour over the factual human occupation base.
+    if shared_key in WORK_CONTEXT_KEYS: # Older class catalogues may have only one generic work pool.
+        var generic_work_key: String = dialogue_class + "_work" # Reuse genuine class-specific work flavour over the factual human occupation base.
         if catalogue.has(generic_work_key): # Require an actual authored fallback rather than inventing one.
             return catalogue[generic_work_key] # Add generic class work flavour while retaining the specific human occupation lines.
     return [] # Leave the human base untouched when no class addition exists.
