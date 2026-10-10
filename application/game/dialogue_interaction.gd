@@ -129,6 +129,10 @@ func _speak(topic: String) -> void: # Respond to a selected authored player phra
     var current: String = _path.back() if not _path.is_empty() else "" # Resolve the actual current authored branch.
     if not DialoguePaths.choices(current).has(topic): # Accept only an option reachable from the current conversation path.
         return # Reject stale page or unrelated follow-up requests.
+    if topic == "city" and _context.has("city_position"): # Add a truthful city destination only when the player asks for directions.
+        var map: ExplorationTracker = get_node_or_null("../ExplorationMap") # Resolve the optional composed exploration service.
+        var destination: Vector3 = _context.city_position # Use the conversation snapshot rather than regenerating geography.
+        if map != null: map.add_marker("city_hint:%s" % destination, _context.city_name, Vector2(destination.x, destination.z), "city") # Supply an icon without revealing any terrain.
     var response: String = _line(topic) # Choose one unused authored reply for this speaker and contextual topic.
     if current == topic: # Continue the current subject without growing navigation history.
         _path_responses[_path_responses.size() - 1] = response # Remember the most recently displayed reply at this depth.

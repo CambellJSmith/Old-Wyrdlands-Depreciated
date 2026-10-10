@@ -11,6 +11,9 @@ static func build(npc: Villager, terrain: InfiniteTerrain, cycle: DayNightCycle)
     while ancestor != null: # Support actors nested in city containers.
         if ancestor is CitySpace: # Prefer the actual city containing the speaker.
             var city: CitySpace = ancestor as CitySpace # Access the authoritative city definition.
+            if city.definition.get("position") is Vector2: # Keep an actual exterior destination when city-local facts include one.
+                var destination: Vector2 = city.definition.position # Read the enclosing city's canonical world footprint.
+                context["city_position"] = Vector3(destination.x, 0.0, destination.y) # Allow current-city directions to supply an icon without terrain.
             context["city_name"] = CityGeometry.city_name(city.definition.seed) # Match existing generated city naming.
             context["in_city"] = true # Describe the city as the current location.
             return context # Avoid applying exterior coordinates to city-local actors.
@@ -21,6 +24,7 @@ static func build(npc: Villager, terrain: InfiniteTerrain, cycle: DayNightCycle)
     var city: Dictionary = SettlementSampler.for_terrain(terrain).known_nearby_city(point) # Read generated definitions without starting an expensive regional search.
     if not city.is_empty(): # Substitute geography only when a real city is known.
         var offset: Vector2 = (city.position as Vector2) - point # Resolve the city's relative position.
+        context["city_position"] = Vector3(city.position.x, 0.0, city.position.y) # Retain the actual destination for player-requested map hints.
         context["city_name"] = CityGeometry.city_name(city.seed) # Reuse the exact city naming contract.
         context["city_direction"] = direction(offset) # Describe cardinal direction from the speaker.
         context["city_distance"] = "%.1f km" % (offset.length() / 1000.0) if offset.length() >= 1000.0 else "%d metres" % roundi(offset.length()) # Format truthful approximate travel distance.

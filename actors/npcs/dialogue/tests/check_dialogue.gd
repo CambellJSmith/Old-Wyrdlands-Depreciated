@@ -4,6 +4,12 @@ class HeadlessInteraction extends DialogueInteraction: # Adapt only display-serv
     func _gameplay_active() -> bool: # Preserve participant validity while the dummy display lacks mouse capture.
         return is_instance_valid(_player) and _player.is_physics_processing() and not _player.get_health_state().is_dead() # Exercise production eligibility independently of display capabilities.
 
+class HintRecorder extends ExplorationTracker: # Exercise real marker integration without unrelated procedural observation callbacks.
+    func _ready() -> void: # Skip save restoration in this deliberately minimal dialogue composition.
+        pass # Keep the production marker API and storage while omitting absent save dependencies.
+    func _physics_process(_delta: float) -> void: # Omit world exploration in the controlled conversation fixture.
+        pass # Ensure dialogue itself is the only source of map knowledge in this regression.
+
 func _initialize() -> void: # Defer tests until autoloads are available.
     run.call_deferred() # Prepare the scene tree before instantiating actors.
 
@@ -27,6 +33,9 @@ func run() -> void: # Verify factual phrases and actual dialogue interaction.
     var player: FirstPersonPlayer = player_scene.instantiate() as FirstPersonPlayer # Instantiate the real player composition.
     player.name = "Player" # Match the production player path.
     dynamic.add_child(player) # Initialize the player controls and camera.
+    var map: HintRecorder = HintRecorder.new() # Compose the production map marker API with a controlled lifecycle.
+    map.name = "ExplorationMap" # Match the conversation controller's optional exploration service path.
+    game.add_child(map) # Resolve the actual composed player and terrain dependencies.
     var point: Vector2 = Vector2(100, 100) # Anchor the controlled actor near the player.
     var route: Array[Vector2] = [point, point + Vector2.RIGHT * 4.0] # Provide a short ordinary actor route.
     var npc: Villager = Villager.new() # Instantiate a real human camper.
@@ -98,6 +107,12 @@ func run() -> void: # Verify factual phrases and actual dialogue interaction.
     player.set_physics_process(true) # Restore active gameplay eligibility.
     assert(interaction.open_dialogue(npc)) # Open through the production conversation controller.
     assert(not player._gameplay_input_enabled) # Require exclusive menu input and a visible pointer.
+    assert(map.record.get_markers().is_empty()) # Ensure greeting and cached city knowledge do not automatically supply a hint.
+    interaction._speak("city") # Exercise the actual direction-request conversation path.
+    var hints: Dictionary = map.record.get_markers() # Read independent destination facts supplied by dialogue.
+    assert(hints.size() == 1 and hints.values()[0].title == context.city_name) # Require the canonical city name on the actual supplied marker.
+    assert(hints.values()[0].position == context.city_position and map.record.snapshot().tiles.is_empty()) # Require truthful destination coordinates and no revealed geography.
+    interaction._back_subject() # Restore the root conversation before existing pagination coverage.
     assert(not npc.begin_dialogue(game)) # Reject a second conversation owner.
     var menu: DialogueMenu = interaction.get_node("Menu") as DialogueMenu # Access the actual composed menu.
     var topics: VBoxContainer = menu.get_node("Shade/Margins/Center/Panel/Scroll/Content/Topics") as VBoxContainer # Resolve the authored topic controls.

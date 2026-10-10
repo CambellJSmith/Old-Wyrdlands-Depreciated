@@ -35,6 +35,9 @@
 
 [ext_resource type="Script" path="res://actors/npcs/encounters/radiant_event_director.gd" id="39_radiant"]
 
+[ext_resource type="Script" path="res://application/map/exploration_tracker.gd" id="40_map"]
+[ext_resource type="PackedScene" path="res://application/map/map_screen.tscn" id="41_map_ui"]
+
 [node name="Game" type="Node3D" unique_id=1438919531]
 script = ExtResource("1_game")
 
@@ -141,3 +144,8 @@ script = ExtResource("29_save")
 
 [node name="Radiant Events" type="Node3D" parent="."]
 script = ExtResource("39_radiant")
+
+[node name="ExplorationMap" type="Node" parent="."]
+script = ExtResource("40_map")
+
+[node name="MapScreen" parent="." instance=ExtResource("41_map_ui")]
