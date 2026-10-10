@@ -123,6 +123,11 @@ func _on_item_activated() -> void: # Toggles equipment when the activated invent
     if metadata == null: # Detects informational rows such as empty-category messages.
         return # Leaves informational rows inert.
     var item_id: StringName = StringName(str(metadata)) # Converts row metadata back into the stable item identifier type.
+    if not SpellCatalogue.spell_from_tome(item_id).is_empty(): # Let functional books teach actual spells through normal inventory activation.
+        var caster: MagicCaster = _player.get_node("MagicCaster") as MagicCaster # Resolve permanent learned abilities independently from item stacks.
+        SpellLearning.learn_tome(caster, _inventory, item_id) # Consume only an owned unlearned tome through shared validation.
+        _refresh_inventory() # Show remaining physical book stock immediately.
+        return # Keep spell learning separate from equipment assignment.
     if not EquipmentCatalog.is_equippable(item_id): # Rejects rows that are not registered weapon or tool definitions.
         return # Leaves potion, book, ingredient, armour, and miscellaneous rows unaffected.
     if _equipment.get_equipped_item_id() == item_id: # Detects activation of the item currently in hand.
@@ -155,7 +160,8 @@ func _refresh_inventory() -> void: # Rebuilds category counts, filtered rows, eq
         visible_stack_count += 1 # Records one visible stack in the active category.
         var item_id: StringName = stack.get_item_id() # Reads the stable item identifier used for equipment lookup and row metadata.
         var row_item: TreeItem = _item_tree.create_item(root_item) # Creates one table row under the hidden root.
-        row_item.set_tooltip_text(0, FantasyItemCatalogue.get_description(item_id)) # Show authored flavour text for ordinary fantasy belongings.
+        var description: String = SpellCatalogue.description(item_id) # Resolve functional spell book descriptions through canonical magic rules.
+        row_item.set_tooltip_text(0, description if not description.is_empty() else FantasyItemCatalogue.get_description(item_id)) # Show authored flavour text for ordinary fantasy belongings.
         row_item.set_metadata(0, item_id) # Stores the stable identifier for activation behavior.
         row_item.set_text(0, stack.get_display_name()) # Shows the human-readable item name.
         row_item.set_text(1, str(stack.get_quantity())) # Shows the number of held units in this stack.

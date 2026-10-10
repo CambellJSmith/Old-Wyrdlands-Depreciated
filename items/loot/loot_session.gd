@@ -17,6 +17,7 @@ static func get_record(key: String, seed_value: int, person: bool = false) -> Di
         var equipment: EquipmentDefinition = EquipmentCatalog.DEFINITIONS[rng.randi_range(0,EquipmentCatalog.DEFINITIONS.size()-1)]
         inventory.try_add_item(equipment.item_id,equipment.display_name,equipment.unit_weight,1,InventoryCategory.Type.WEAPONS_TOOLS)
     MundaneLoot.populate(inventory, seed_value, person) # Add varied goods only to newly created persistent records.
+    MagicLoot.populate(inventory, seed_value, person) # Add functional spell books only while creating fresh persistent rewards.
     var record = {"inventory":inventory,"health":HealthState.new()}
     if person: record["npc_id"] = key
     records[key] = record

@@ -108,6 +108,8 @@ func tick(delta: float) -> bool:
         _selection_timer = PERCEPTION_INTERVAL # Restart the bounded search delay.
     if not eligible(target): # Reuse the availability checks completed before perception.
         cancel()
+        var magic: MagicCaster = actor.get_node_or_null("MagicCaster") as MagicCaster # Release a queued spell when its target is no longer hostile or alive.
+        if magic != null: magic.cancel_cast() # Prevent a pacified combatant from finishing an old preparation.
         return false
     var distance = actor.global_position.distance_to(target.global_position)
     if distance > (DISENGAGE_DISTANCE if active else NOTICE_DISTANCE):
@@ -118,6 +120,11 @@ func tick(delta: float) -> bool:
         active = true
         combat_started.emit()
     _cooldown = maxf(0,_cooldown-delta)
+    var magic: MagicCaster = actor.get_node_or_null("MagicCaster") as MagicCaster # Resolve the shared actor-local casting component.
+    if magic != null and magic.is_casting(): return true # Keep combat engaged while shared preparation owns this action.
+    if not attacking and _cooldown <= 0.0 and magic != null and has_line_of_sight() and NpcMagicStrategy.try_cast(magic, target): # Choose affordable personal or travelling magic through the current hostile target.
+        _cooldown = 1.0 # Bound spell decisions independently from actor perception and melee preparation.
+        return true # Leave impact timing and mana spending to the shared caster.
     var weapon = get_weapon()
     if attacking and weapon != _pending_weapon:
         # Removing or replacing a weapon cancels the already queued armed hit.
@@ -129,24 +136,16 @@ func tick(delta: float) -> bool:
             attacking = false
             # Recheck contact at the strike, so dodging and cover prevent damage.
             if distance <= _strike_reach and has_line_of_sight():
-                if is_wizard():
-                    var projectile = preload("res://actors/combat/npc_fireball.gd").new()
-                    actor.get_parent().add_child(projectile)
-                    projectile.launch(actor,target.global_position+Vector3.UP,_damage)
-                else:
-                    deal_hit(target,_damage)
+                deal_hit(target, _damage) # Deliver only the actual physical strike through its existing hit contract.
     elif _cooldown <= 0 and distance <= get_attack_reach() and has_line_of_sight():
         var kick = _attack_count%3 == 2
-        var action = "punch" if is_wizard() else (actor.get_weapon_attack_action() if weapon != null else ("kick" if kick else "punch"))
+        var action: String = actor.get_weapon_attack_action() if weapon != null else ("kick" if kick else "punch") # Use physical fallback attacks when shared magic cannot be afforded.
         if not actor.has_method("perform_action") or actor.perform_action(action):
             _attack_count += 1
             _pending_weapon = weapon
             _strike_reach = get_attack_reach()
-            _damage = 20.0 if is_wizard() else (weapon.damage if weapon != null else (12.0 if kick else 8.0))
-            if is_wizard():
-                _windup = .5
-                _cooldown = 2.0
-            elif weapon != null:
+            _damage = weapon.damage if weapon != null else (12.0 if kick else 8.0) # Preserve actual weapon and unarmed fallback damage without free bespoke spell attacks.
+            if weapon != null: # Preserve weapon-specific physical attack timing.
                 _windup = {"weapon_slash":.42,"weapon_chop":.48,"weapon_stab":.38}[action]
                 _cooldown = weapon.primary_cooldown
             else:
@@ -158,7 +157,8 @@ func tick(delta: float) -> bool:
 func get_weapon() -> EquipmentDefinition:
     return actor.get_equipped_weapon() if actor.has_method("get_equipped_weapon") else null
 func get_attack_reach() -> float:
-    if is_wizard(): return 18.0
+    var magic: MagicCaster = actor.get_node_or_null("MagicCaster") as MagicCaster # Resolve affordable shared ranged abilities for movement decisions.
+    if get_weapon() == null and magic != null and is_instance_valid(target) and not NpcMagicStrategy.ranged_spell(magic, target).is_empty() and not magic.get_effects().has_effect(&"silence"): return 18.0 # Approach for physical attacks when mana or silence prevents ranged magic.
     var weapon = get_weapon()
     return weapon.reach if weapon != null else REACH
 

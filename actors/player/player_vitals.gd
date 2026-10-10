@@ -161,5 +161,8 @@ func _set_mana_internal(value: float) -> void: # Applies one mana mutation witho
     var next_value: float = clampf(value, 0.0, _maximum_mana) # Restricts mana to its valid range.
     if is_equal_approx(next_value, _mana): # Detects a no-op assignment.
         return # Avoids unnecessary interface refreshes.
+    var previous_mana: float = _mana # Retain the actual resource change for composed recovery timing.
     _mana = next_value # Stores the validated mana value.
+    var caster: Node = get_parent().get_node_or_null("MagicCaster") if get_parent() != null else null # Resolve optional actor-local mana recovery.
+    if caster != null: caster.mana_changed(previous_mana, _mana) # Resume recovery after depletion without restarting its delay during regeneration.
     _revision += 1 # Marks the resource model as changed.

@@ -1,4 +1,5 @@
 extends SceneTree
+const GAME: PackedScene = preload("res://application/game/game.tscn") # Resolve real gameplay composition before typed actor fixtures load.
 func _initialize(): run.call_deferred()
 func run():
     LootSession.records.clear()
