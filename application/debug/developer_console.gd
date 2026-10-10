@@ -144,6 +144,8 @@ func _execute_command(command: String) -> void: # Parses and executes one comple
             _write_line(saves.status)
         "profile", "profiler":
             _execute_profile_command(arguments)
+        "grass": # Compare live tiled grass styles and their submitted geometry.
+            _write_line(GrassComparisonCommand.execute(get_parent(), arguments)) # Keep comparison logic outside the general console.
         "help": # Lists available commands.
             _write_help() # Writes the compact reference.
         "clear": # Clears output history.
@@ -183,6 +185,7 @@ func _write_help() -> void: # Lists supported commands and syntax.
     _write_line("  profile start|stop|export|status|folder   Record and export performance.")
     _write_line("  profile mark <description>             Label a moment in the recording.") # Starts the reference.
     _write_line("  npc punch|kick                Preview a nearby villager action.")
+    _write_line("  grass [blades|tufts|status]     Compare Tiled Grass Styles.") # Document the live grass comparison entry point.
     _write_line("  help                          Show this command list.") # Documents discovery.
     _write_line("  clear                         Clear console output.") # Documents output clearing.
     _write_line("  fly [on|off]                  Toggle or set fly mode.") # Documents flight control.

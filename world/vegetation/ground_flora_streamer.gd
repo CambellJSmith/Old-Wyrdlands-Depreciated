@@ -164,6 +164,8 @@ func _profile__build_chunk(coordinate: Vector2i) -> void:
     chunk.position = _get_chunk_local_position(coordinate)
     add_child(chunk)
     for species in range(SPECIES_NAMES.size()):
+        if species == Species.GRASS: # Let tiled clumps exclusively own grass while preserving other flora.
+            continue # Avoid duplicate terrain sampling and grass draw batches.
         var transforms: Array[Transform3D] = []
         var colours: Array[Color] = []
         var limits: Array[float] = [] # Retain road acceptance thresholds alongside terrain-valid candidates.
@@ -286,7 +288,7 @@ func _add_batch(parent: Node3D, species: int, transforms: Array[Transform3D], co
 
 func _create_meshes() -> void:
     _meshes.clear()
-    _meshes.append(_create_blade_mesh(0.82, 0.052, 5, 0.12, 0.13))
+    _meshes.append(ArrayMesh.new()) # Keep enum indexing stable without allocating a second grass mesh.
     _meshes.append(_create_shrub_mesh())
     _meshes.append(_create_blade_mesh(0.70, 0.24, 7, 0.20, 0.09))
     _meshes.append(_create_blade_mesh(1.55, 0.045, 6, 0.10, 0.18))
@@ -483,13 +485,15 @@ func _build_incremental(cell: Vector2i, scheduler: GenerationScheduler):
         for x in range(shrine_first.x,shrine_last.x+1):
             await WayshrineSampler.for_terrain(_terrain).sample_cell_incremental(Vector2i(x,z),scheduler)
     var origin = Vector2(cell)*TerrainConfiguration.CHUNK_SIZE
-    var batches = []
+    var batches: Dictionary[int, Array] = {} # Retain only non-grass species candidates.
     for species in range(SPECIES_NAMES.size()):
+        if species == Species.GRASS: # Keep grass out of the independent sparse-flora pipeline.
+            continue # Avoid sampling a duplicate grass layer.
         var transforms: Array[Transform3D] = []
         var colours: Array[Color] = []
         var limits: Array[float] = [] # Retain road-dependent acceptance separately from procedural sampling.
         await _sample_species_incremental(species,origin,transforms,colours,limits,scheduler) # Generate stable terrain-valid candidates once.
-        batches.append([transforms,colours,limits]) # Keep appearance and probability records aligned.
+        batches[species] = [transforms,colours,limits] # Keep appearance and probability records aligned.
     if not is_inside_tree() or not _desired_chunks.has(cell) or _chunks.has(cell):
         _building.erase(cell) # Release stale generation without retrying terrain sampling.
         return # Discard candidates belonging to an obsolete streamed region.
@@ -501,6 +505,8 @@ func _build_incremental(cell: Vector2i, scheduler: GenerationScheduler):
     chunk.position = _get_chunk_local_position(cell)
     add_child(chunk)
     for species in range(SPECIES_NAMES.size()):
+        if species == Species.GRASS: # Allocate only flowers, reeds, ferns and shrubs here.
+            continue # Keep one authoritative grass renderer.
         if not await scheduler.operation_checkpoint(self): # Separate initial batch allocations across rendered frames.
             chunk.queue_free() # Release incomplete visual installation.
             _building.erase(cell) # Allow stale generation to unwind.

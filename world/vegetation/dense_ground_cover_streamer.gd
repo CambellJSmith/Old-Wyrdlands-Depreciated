@@ -5,10 +5,10 @@ const GRASS_SHADER: Shader = preload("res://world/vegetation/dense_ground_cover.
 
 const CARPET_SIZE: float = 320.0
 const HALF_CARPET_SIZE: float = 160.0
-const PATCH_SPACING: float = 3.2
-const GRID_SIZE: int = 100
+const PATCH_SPACING: float = 2.0
+const GRID_SIZE: int = 160
 const TILE_AXIS_COUNT: int = 10
-const TILE_GRID_SIZE: int = 10
+const TILE_GRID_SIZE: int = 16
 const TILE_SIZE: float = 32.0
 const TERRAIN_VERTEX_SPACING: float = 8.0
 const TERRAIN_MAP_BORDER_CELLS: int = 1
@@ -16,8 +16,8 @@ const TERRAIN_MAP_BORDER: float = TERRAIN_VERTEX_SPACING * float(TERRAIN_MAP_BOR
 const TERRAIN_MAP_RESOLUTION: int = 43
 const RECENTER_STEP: float = 32.0
 const REFRESH_INTERVAL: float = 0.12
-const PATCH_BLADE_COUNT: int = 56
-const PATCH_SPREAD_RADIUS: float = 2.35
+const PATCH_BLADE_COUNT: int = 12
+const PATCH_SPREAD_RADIUS: float = 0.85
 const ROOT_EMBED_DEPTH: float = 0.035
 const WATER_SHORE_START: float = 3.0
 const WATER_SHORE_FULL: float = 14.0
@@ -191,7 +191,7 @@ func _reposition_tiles() -> void:
 	_last_local_world_origin = Vector2(local_world_origin.x, local_world_origin.z)
 
 func _create_tiles() -> void:
-	_lod_meshes = [_create_patch_mesh(56),_create_patch_mesh(28),_create_patch_mesh(7)]
+	_prepare_clump_meshes() # Prepare shared style geometry once before installing tiles.
 	var patch_mesh: ArrayMesh = _lod_meshes[0]
 	_tile_lods.clear()
 	# A shared shuffled order distributes each visible prefix across the tile.
@@ -261,16 +261,16 @@ func _profile__update_density_lods() -> void:
 			var bounds = Rect2(_carpet_world_origin+Vector2(x,z)*TILE_SIZE,Vector2.ONE*TILE_SIZE)
 			var closest = point.clamp(bounds.position,bounds.end)
 			var distance = point.distance_to(closest)
-			var lod = 0 if distance < 42 else (1 if distance < 65 else (2 if distance < 95 else 3))
+			var lod = 0 if distance < 25 else (1 if distance < 45 else (2 if distance < 70 else 3))
 			# Hysteresis prevents oscillation when standing at a density boundary.
 			var previous = _tile_lods[index]
 			if previous >= 0 and previous != lod:
-				var boundary: float = [42.0,65.0,95.0][mini(previous,lod)]
+				var boundary: float = [25.0,45.0,70.0][mini(previous,lod)]
 				if absf(distance-boundary) < 5: lod = previous
 			if previous == lod: continue
 			var tile = _tiles[index]
 			tile.visible = lod < 3
-			tile.multimesh.visible_instance_count = [100,50,25,0][lod]
+			tile.multimesh.visible_instance_count = [256,128,64,0][lod]
 			if lod < 3: tile.multimesh.mesh = _lod_meshes[lod]
 			_tile_lods[index] = lod
 
@@ -379,66 +379,8 @@ func _sample_water_level_cached(position: Vector2, cache: Dictionary[Vector2i, f
 	cache[water_cell] = water_level
 	return water_level
 
-func _create_patch_mesh(blade_count: int = PATCH_BLADE_COUNT) -> ArrayMesh:
-	var vertices: PackedVector3Array = PackedVector3Array()
-	var normals: PackedVector3Array = PackedVector3Array()
-	var uvs: PackedVector2Array = PackedVector2Array()
-	var blade_roots: PackedVector2Array = PackedVector2Array()
-	var indices: PackedInt32Array = PackedInt32Array()
-	const GOLDEN_ANGLE: float = 2.39996323
-
-	for ordinal: int in range(blade_count):
-		var blade: int = floori(float(ordinal)*PATCH_BLADE_COUNT/blade_count)
-		var radial_fraction: float = sqrt((float(blade) + 0.5) / float(PATCH_BLADE_COUNT))
-		var radial_angle: float = float(blade) * GOLDEN_ANGLE
-		var base: Vector3 = Vector3(cos(radial_angle), 0.0, sin(radial_angle)) * PATCH_SPREAD_RADIUS * radial_fraction
-		var facing_angle: float = radial_angle * 1.37 + sin(float(blade) * 5.17) * 0.72
-		var right: Vector3 = Vector3(cos(facing_angle), 0.0, sin(facing_angle))
-		var forward: Vector3 = Vector3(-sin(facing_angle), 0.0, cos(facing_angle))
-		var blade_height: float = lerpf(0.56, 1.08, float((blade * 37) % 19) / 18.0)
-		var blade_width: float = lerpf(0.075, 0.14, float((blade * 23) % 17) / 16.0)
-		var lean: float = lerpf(0.06, 0.18, float((blade * 29) % 13) / 12.0)
-		var start: int = vertices.size()
-		vertices.append_array(PackedVector3Array([
-			base - right * blade_width,
-			base + right * blade_width,
-			base + Vector3.UP * blade_height * 0.58 + forward * lean * 0.30 - right * blade_width * 0.58,
-			base + Vector3.UP * blade_height * 0.58 + forward * lean * 0.30 + right * blade_width * 0.58,
-			base + Vector3.UP * blade_height + forward * lean
-		]))
-		for _unused: int in range(5):
-			normals.append(forward)
-			blade_roots.append(Vector2(base.x, base.z))
-		uvs.append_array(PackedVector2Array([
-			Vector2(0.0, 0.0),
-			Vector2(1.0, 0.0),
-			Vector2(0.18, 0.58),
-			Vector2(0.82, 0.58),
-			Vector2(0.5, 1.0)
-		]))
-		indices.append_array(PackedInt32Array([
-			start,
-			start + 1,
-			start + 2,
-			start + 1,
-			start + 3,
-			start + 2,
-			start + 2,
-			start + 3,
-			start + 4
-		]))
-
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_TEX_UV2] = blade_roots
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh: ArrayMesh = ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, _material)
-	return mesh
+func _create_patch_mesh(blade_count: int = PATCH_BLADE_COUNT) -> ArrayMesh: # Retain the existing mesh entry point for streaming and regression fixtures.
+	return GrassClumpGeometry.blades(_material, blade_count) # Delegate geometry to the shared clump factory.
 
 func _sample_noise(noise: FastNoiseLite, position: Vector2) -> float:
 	return clampf((noise.get_noise_2d(position.x, position.y) + 1.0) * 0.5, 0.0, 1.0)
@@ -538,7 +480,7 @@ func _generate_map_incremental(origin: Vector2, scheduler: GenerationScheduler) 
 	return {"image":image,"minimum":minimum_height,"maximum":maximum_height,"heights":heights,"water":water_levels}
 
 func _create_tiles_incremental(scheduler: GenerationScheduler) -> void:
-	_lod_meshes = [_create_patch_mesh(56),_create_patch_mesh(28),_create_patch_mesh(7)]
+	_prepare_clump_meshes() # Prepare shared style geometry once before installing tiles.
 	var patch_mesh: ArrayMesh = _lod_meshes[0]
 	_tile_lods.clear()
 	# A shared shuffled order distributes each visible prefix across the tile.
@@ -619,3 +561,43 @@ func _commit_map_samples(origin: Vector2, heights: PackedFloat32Array, water: Pa
 	_cached_heights = heights # Retain the completed terrain grid.
 	_cached_water = water # Retain the matching water grid.
 	_dirty_mask_areas.clear() # Consume notifications only after a complete current map is installed.
+
+var _grass_style: String = "blades" # Start with opaque geometry until target-hardware comparison supports a different default.
+var _blade_meshes: Array[ArrayMesh] = [] # Retain shared opaque geometry for instant style comparisons.
+var _tuft_meshes: Array[ArrayMesh] = [] # Retain shared cutout geometry without regenerating terrain or transforms.
+var _tuft_shader: Shader # Retain the separately compiled cutout shader variant.
+var _tuft_texture: ImageTexture # Retain the shared silhouette texture across comparison switches.
+
+func _prepare_clump_meshes() -> void: # Build shared near, middle and far geometry once per grass system.
+	if _blade_meshes.is_empty(): # Avoid mesh uploads when switching styles later.
+		_blade_meshes = [GrassClumpGeometry.blades(_material, 12), GrassClumpGeometry.blades(_material, 6), GrassClumpGeometry.blades(_material, 3)] # Keep detailed curved blades as nested subsets.
+		_tuft_meshes = [GrassClumpGeometry.tufts(_material, 3), GrassClumpGeometry.tufts(_material, 2), GrassClumpGeometry.tufts(_material, 1)] # Reduce actual card geometry with distance.
+		_tuft_shader = Shader.new() # Compile cutout rendering independently of the opaque path.
+		_tuft_shader.code = "#define TEXTURED_TUFTS\n" + GRASS_SHADER.code # Keep alpha output out of the opaque variant entirely.
+		_tuft_texture = GrassTuftAtlas.create_texture() # Prepare one shared silhouette outside streaming updates.
+	_lod_meshes = _tuft_meshes if _grass_style == "tufts" else _blade_meshes # Select existing geometry without rebuilding instance buffers.
+	_material.shader = _tuft_shader if _grass_style == "tufts" else GRASS_SHADER # Select the corresponding rendering pipeline.
+	_material.set_shader_parameter("grass_atlas", _tuft_texture) # Keep the silhouette available to the cutout variant.
+
+func set_grass_style(style: String) -> bool: # Switch comparison styles while preserving terrain, masks and instance placement.
+	if style not in ["blades", "tufts"]: # Accept only implemented grass alternatives.
+		return false # Leave the existing style unchanged for invalid input.
+	_grass_style = style # Retain the chosen mode before or after initialization.
+	if _material != null and not _blade_meshes.is_empty(): # Switch only when shared geometry is ready.
+		_prepare_clump_meshes() # Reuse cached material variants and geometry.
+		_tile_lods.fill(-1) # Reapply each visible tile's actual mesh on the next bounded update.
+		_update_density_lods() # Apply the selected style immediately to active tiles.
+	return true # Confirm the requested comparison mode.
+
+func get_grass_statistics() -> Dictionary: # Report actual submitted grass geometry for live comparisons.
+	var instances: int = 0 # Count active instances rather than allocated slots.
+	var triangles: int = 0 # Count submitted mesh triangles before shader coverage rejection.
+	var tiles: int = 0 # Count visible tile batches.
+	for tile: MultiMeshInstance3D in _tiles: # Inspect only the bounded tiled grass collection.
+		if not tile.visible: # Skip distance-culled batches.
+			continue # Exclude undrawn geometry from the report.
+		tiles += 1 # Count this potentially visible batch.
+		var count: int = tile.multimesh.instance_count if tile.multimesh.visible_instance_count < 0 else tile.multimesh.visible_instance_count # Resolve active density before or after its first explicit LOD update.
+		instances += count # Accumulate submitted instances.
+		triangles += count * ((tile.multimesh.mesh as ArrayMesh).surface_get_array_index_len(0) / 3) # Accumulate the selected detail level's actual topology.
+	return {"style": _grass_style, "tiles": tiles, "instances": instances, "triangles": triangles} # Supply concrete geometry diagnostics without claiming GPU performance.

@@ -46,7 +46,7 @@ void fragment() {
         float green = smoothstep(0.025,0.12,base.g-max(base.r,base.b));
         float fallback = green*(1.0-terrain_vertex_colour.a);
         float coverage = grass_coverage(grass_world_position,fallback);
-        float far_weight = smoothstep(42.0,80.0,distance(grass_world_position,grass_player_position));
+        float far_weight = smoothstep(25.0,70.0,distance(grass_world_position,grass_player_position));
         // Broad, stable low-poly patches, with fine detail filtered out before
         // it can shimmer in the distance. No extra geometry or render pass.
         vec2 patch = floor(grass_world_position/12.0);
@@ -54,7 +54,7 @@ void fragment() {
         float tuft = grass_hash(floor(grass_world_position/0.7));
         float footprint = max(length(dFdx(grass_world_position)),length(dFdy(grass_world_position)));
         float detail = (tuft-0.5)*(1.0-smoothstep(0.2,0.8,footprint));
-        vec3 grass_tone = mix(vec3(0.27,0.34,0.08),vec3(0.075,0.42,0.055),clamp(coverage*0.72+variation*0.28,0.0,1.0));
+        vec3 grass_tone = mix(vec3(0.36,0.36,0.12),vec3(0.18,0.32,0.08),clamp(coverage*0.72+variation*0.28,0.0,1.0));
         grass_tone *= 0.94+variation*0.12+detail*0.12;
         ALBEDO = mix(base,grass_tone,clamp(coverage*far_weight*0.32,0.0,0.32));
     }
