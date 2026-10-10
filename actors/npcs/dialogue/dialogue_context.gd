@@ -11,6 +11,9 @@ static func build(npc: Villager, terrain: InfiniteTerrain, cycle: DayNightCycle)
     while ancestor != null: # Support actors nested in city containers.
         if ancestor is CitySpace: # Prefer the actual city containing the speaker.
             var city: CitySpace = ancestor as CitySpace # Access the authoritative city definition.
+            if city.definition.get("position") is Vector2: # Keep an actual exterior destination when city-local facts include one.
+                var destination: Vector2 = city.definition.position # Read the enclosing city's canonical world footprint.
+                context["city_position"] = Vector3(destination.x, 0.0, destination.y) # Allow current-city directions to supply an icon without terrain.
             context["city_name"] = CityGeometry.city_name(city.definition.seed) # Match existing generated city naming.
             context["in_city"] = true # Describe the city as the current location.
             return context # Avoid applying exterior coordinates to city-local actors.

@@ -5,7 +5,7 @@ var tracker: ExplorationTracker # Resolve exploration through the owning interfa
 var centre: Vector2 = Vector2.ZERO # Retain the absolute world point at the middle of the view.
 var zoom: float = 1.5 # Convert world distances into screen pixels.
 var _textures: Dictionary[Vector2i, ImageTexture] = {} # Cache only recently displayed observed tiles.
-var _pixels: Dictionary[Vector2i, Dictionary] = {} # Detect changes before rebuilding a cached tile texture.
+var _tile_revisions: Dictionary[Vector2i, int] = {} # Avoid copying pixel data when cached observations are unchanged.
 var _revision: int = -1 # Invalidate draw commands when exploration changes.
 var _dragging: bool = false # Track pointer panning independently from world input.
 
@@ -68,28 +68,30 @@ func _draw() -> void: # Render only persistent observations and independently kn
         draw_circle(point, 11.0, Color(0.12, 0.13, 0.14)) # Separate the icon from observed ground and blank parchment.
         draw_string(ThemeDB.fallback_font, point + Vector2(-6, 6), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.98, 0.79, 0.40)) # Draw a destination icon without revealing its surroundings.
         draw_string(ThemeDB.fallback_font, point + Vector2(15, 5), marker.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.95, 0.90, 0.77)) # Identify the supplied location clearly.
-    var arrow: Vector2 = screen_point(tracker.player_point) # Place the player at the last legitimate exterior position.
-    var facing: Vector2 = Vector2(-sin(tracker.heading), -cos(tracker.heading)) # Match the first-person forward direction.
-    var side: Vector2 = facing.orthogonal() # Construct a consistent directional arrow.
-    draw_colored_polygon(PackedVector2Array([arrow + facing * 12.0, arrow - facing * 7.0 + side * 7.0, arrow - facing * 7.0 - side * 7.0]), Color(0.92, 0.96, 1.0)) # Show player facing without expanding exploration.
+    if tracker.record.has_visited(tracker.player_point): # Avoid inventing an exterior arrow for legacy saves loaded inside an interior.
+        var arrow: Vector2 = screen_point(tracker.player_point) # Place the player at the last legitimate exterior position.
+        var facing: Vector2 = Vector2(-sin(tracker.heading), -cos(tracker.heading)) # Match the first-person forward direction.
+        var side: Vector2 = facing.orthogonal() # Construct a consistent directional arrow.
+        draw_colored_polygon(PackedVector2Array([arrow + facing * 12.0, arrow - facing * 7.0 + side * 7.0, arrow - facing * 7.0 - side * 7.0]), Color(0.92, 0.96, 1.0)) # Show player facing without expanding exploration.
     draw_string(ThemeDB.fallback_font, Vector2(size.x - 35.0, 28.0), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.95, 0.90, 0.77)) # Identify north consistently with world coordinates.
     var scale_metres: float = 100.0 / zoom # Derive the distance represented by the scale bar.
     draw_line(Vector2(24, size.y - 28), Vector2(124, size.y - 28), Color(0.95, 0.90, 0.77), 2.0) # Provide a readable world distance reference.
     draw_string(ThemeDB.fallback_font, Vector2(24, size.y - 40), "%d m" % roundi(scale_metres), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.95, 0.90, 0.77)) # Label the current scale accurately.
 
 func _texture(tile: Vector2i) -> ImageTexture: # Build textures solely from stored visited pixels.
-    var pixels: Dictionary = tracker.record.get_tile(tile) # Read an immutable snapshot of this observed tile.
-    if pixels.is_empty(): return null # Leave unexplored tiles completely blank.
-    if _textures.has(tile) and _pixels[tile] == pixels: return _textures[tile] # Reuse unchanged tile textures across draw calls.
+    var revision: int = tracker.record.get_tile_revision(tile) # Check observation availability without allocating pixel snapshots.
+    if revision < 0: return null # Leave unexplored tiles completely blank.
+    if _textures.has(tile) and _tile_revisions[tile] == revision: return _textures[tile] # Reuse unchanged tile textures without copying or comparing pixels.
+    var pixels: Dictionary = tracker.record.get_tile(tile) # Copy observed pixels only when a texture must be built.
     if _textures.size() >= 128: # Bound render cache memory independently from exploration history.
         var oldest: Vector2i = _textures.keys()[0] # Choose an existing cached tile for eviction.
         _textures.erase(oldest) # Release the old texture reference.
-        _pixels.erase(oldest) # Release its duplicate comparison data.
+        _tile_revisions.erase(oldest) # Release its cached observation revision.
     var image: Image = Image.create(ExplorationRecord.TILE_CELLS, ExplorationRecord.TILE_CELLS, false, Image.FORMAT_RGBA8) # Allocate one small transparent observation texture.
     image.fill(Color.TRANSPARENT) # Preserve every unvisited pixel as unknown geography.
-    for pixel: int in pixels: image.set_pixel(posmod(pixel, ExplorationRecord.TILE_CELLS), pixel / ExplorationRecord.TILE_CELLS, Color.hex(int(pixels[pixel]))) # Colour only stored visited pixels.
+    for pixel: int in pixels: image.set_pixel(posmod(pixel, ExplorationRecord.TILE_CELLS), floori(float(pixel) / ExplorationRecord.TILE_CELLS), Color.hex(int(pixels[pixel]))) # Colour only stored visited pixels.
     _textures[tile] = ImageTexture.create_from_image(image) # Retain the texture for deferred CanvasItem drawing.
-    _pixels[tile] = pixels # Remember the exact observations represented by this texture.
+    _tile_revisions[tile] = revision # Remember which observation revision this texture represents.
     return _textures[tile] # Supply a retained texture rather than a temporary drawing resource.
 
 func _glyph(kind: String) -> String: # Map marker types to simple font-supported symbols.

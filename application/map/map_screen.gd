@@ -20,7 +20,7 @@ func is_open() -> bool: # Expose overlay state to game composition and tests.
 
 func set_open(enabled: bool) -> void: # Apply map visibility and player input ownership together.
     if enabled == _is_open: return # Avoid repeated state mutations.
-    if enabled and not (get_node("../SaveSystem") as SaveSystem).ready_to_save: return # Reject map opening during startup.
+    if enabled and (not (get_node("../SaveSystem") as SaveSystem).ready_to_save or not _player.is_physics_processing()): return # Reject map opening during startup.
     _is_open = enabled # Store the new explicit overlay state.
     visible = enabled # Apply CanvasLayer visibility.
     _player.set_gameplay_input_enabled(not enabled) # Suspend gameplay while interacting with the map.

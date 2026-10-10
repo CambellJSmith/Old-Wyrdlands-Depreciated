@@ -15,7 +15,11 @@ func _ready() -> void: # Restore exploration after game startup has read its sav
 
 func _restore() -> void: # Apply only saved exploration knowledge.
     var save: SaveSystem = get_node("../SaveSystem") # Read the composed persistence service.
-    record.restore(save.startup.get("exploration", {})) # Leave legacy saves unexplored rather than guessing prior journeys.
+    var data: Dictionary = save.startup.get("exploration", {}) # Read only the persisted exploration component.
+    record.restore(data) # Leave legacy saves unexplored rather than guessing prior journeys.
+    var position: Vector3 = data.get("last_position", Vector3.ZERO) # Retain exterior map coordinates when loading inside an isolated space.
+    player_point = Vector2(position.x, position.z) # Restore the last real exterior footprint without marking it visited.
+    heading = float(data.get("heading", 0.0)) # Restore exterior facing without using interior orientation.
 
 func _physics_process(delta: float) -> void: # Observe footprints without tracing teleport routes or scanning surrounding regions.
     var save: SaveSystem = get_node("../SaveSystem") # Read loading readiness before recording anything.
@@ -46,10 +50,19 @@ func _terrain_colour(point: Vector2) -> Color: # Derive an observed map pixel fr
         if SettlementSampler._segment_distance(point, road.points[0], road.points[1]) <= float(road.core): return Color(0.72, 0.57, 0.35) # Colour only the visited part of an actual road.
     return colour # Preserve the observed ground shade when no road occupies this footprint.
 
+func snapshot() -> Dictionary: # Freeze map observations together with the last legitimate exterior arrow.
+    var data: Dictionary = record.snapshot() # Detach mutable observations and destinations for saving.
+    data["last_position"] = Vector3(player_point.x, 0.0, player_point.y) # Preserve exterior coordinates across saves made in interiors.
+    data["heading"] = heading # Preserve exterior player facing independently from interior transforms.
+    return data # Supply primitive compatible exploration state to the save service.
+
 func add_marker(id: String, title: String, point: Vector2, kind: String = "hint") -> bool: # Allow dialogue, quests or events to supply destination icons without revealing terrain.
     return record.add_marker(id, title, point, kind) # Delegate marker storage without terrain sampling.
 
 func _discover_landmarks() -> void: # Inspect streamed locations without generating or revealing surrounding geography.
+    for shrine: Dictionary in WayshrineRegistry.activated.values(): # Read only explicitly activated wayshrines.
+        var world: Vector3 = shrine.position # Use the actual activated landmark's stable absolute coordinate.
+        record.add_marker("wayshrine:%s" % shrine.id, shrine.title, Vector2(world.x, world.z), "wayshrine") # Preserve activated destination knowledge without revealing surrounding geography.
     _discover_cells(get_node("../EnemyCamps"), "_cells", "camp") # Record visited camp centres.
     _discover_cells(get_node("../World/Settlements"), "_towns", "town") # Record visited settlement centres.
     _discover_cells(get_node("../World/Settlements"), "_homes", "home") # Record visited homestead centres.
