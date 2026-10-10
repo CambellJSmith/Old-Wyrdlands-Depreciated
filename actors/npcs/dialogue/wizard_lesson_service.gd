@@ -67,8 +67,8 @@ static func accept(npc: Villager, caster: MagicCaster, inventory: PlayerInventor
     var price: int = int(quote.get("price", 0)) # Charge exactly the amount shown when the quote was prepared.
     if spell == null or price <= 0: return {"success": false, "message": "This Lesson Is No Longer Available."} # Reject malformed persistent state without charging anything.
     if caster.knows(spell_id): # Avoid charging for knowledge acquired from a tome or another wizard meanwhile.
-        record.erase("wizard_lesson_offer") # Let a later conversation prepare a different unlearned spell.
-        return {"success": false, "message": "You Already Know %s. Ask Me About Another Lesson Next Time." % spell.get_title()} # Explain the safe refusal clearly.
+        record.erase("wizard_lesson_offer") # Let this wizard immediately prepare a different unlearned spell.
+        return {"success": false, "refresh": true, "message": "You Already Know %s. Let Me Think Of Another Lesson." % spell.get_title()} # Tell the controller to replace stale advertised terms without charging anything.
     var coins: InventoryStack = RadiantOfferService.find_item(inventory, CURRENCY_ID) # Read the player's actual physical currency stack.
     if coins == null or coins.get_quantity() < price: return {"success": false, "message": "You Need %d Coins For This Lesson." % price} # Keep the quote pending when payment is insufficient.
     var removed: int = inventory.remove_item(CURRENCY_ID, price) # Withdraw the full advertised fee before granting irreversible knowledge.
