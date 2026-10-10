@@ -1,6 +1,7 @@
 extends RefCounted # Keep authored conversation content independent of UI and world lookup.
 class_name DialoguePhrases # Provide reusable topic definitions and template expansion.
 
+const ORC_ADDITIVE_PREFIX: String = "orc_add:" # Mark composite pools that retain shared chatter and append orc-specific alternatives.
 const TOPICS: Dictionary = { # Define the player-authored conversation choices.
     "greeting": "Hello.", # Start a friendly exchange.
     "city": "Is There A City Nearby?", # Ask for a real known city.
@@ -57,9 +58,16 @@ static func reply_key(topic: String, context: Dictionary) -> String: # Resolve f
         return species_key # Use the dedicated wizard response pool.
     if DialogueKing.LINES.has(species_key): # Resolve an authored royal override when available.
         return species_key # Use the dedicated king response pool.
-    return key # Retain the context-matched shared pool identifier when no species override exists.
+    if dialogue_species == "orc" and DialogueOrc.LINES.has(species_key): # Orc flavour supplements the ordinary shared pool rather than replacing it.
+        return ORC_ADDITIVE_PREFIX + key # Preserve a distinct shuffle bag for the combined shared-and-orc pool.
+    return key # Retain the context-matched shared pool identifier when no species treatment exists.
 
-static func lines(key: String) -> Array: # Resolve a static authored pool without merging or copying the complete catalogue.
+static func lines(key: String) -> Array: # Resolve a static authored pool without mutating any source catalogue.
+    if key.begins_with(ORC_ADDITIVE_PREFIX): # Materialize an additive orc pool only when requested by an orc speaker.
+        var shared_key: String = key.trim_prefix(ORC_ADDITIVE_PREFIX) # Recover the original peasant/shared pool identifier.
+        var combined: Array = lines(shared_key).duplicate() # Retain every existing shared line exactly as authored.
+        combined.append_array(DialogueOrc.LINES.get("orc_" + shared_key, [])) # Add orc-specific flavour after the shared alternatives.
+        return combined # Shuffle all shared and orc additions together for this speaker.
     if LINES.has(key): # Preserve existing contextual replies.
         return LINES[key] # Read the established shared phrase array.
     if DialogueGhost.LINES.has(key): # Resolve ghost-specific contextual and casual conversations.
