@@ -11,3 +11,7 @@ Interaction rays hit walls and terrain first. Opening the interface releases the
 Run `godot --headless --path . --script items/loot/tests/check_loot.gd`. It checks two-way transfers, capacity, quantities, conflicting definitions, UI actions, container reloads, melee death, corpse reloads, interaction rays and wall occlusion. Villager streaming checks cover the composed scene, both NPC models, origin shifts and dungeon suspension.
 
 NPC health uses the same `HealthState` as `PlayerVitals`, exposed through a `DamageableHealth` child named Health. Damage, healing, maximum changes, invulnerability, health ratios and death transitions follow shared rules. Wounds survive streaming. Healing a corpse above zero restores its standing pose and movement and closes corpse-loot access.
+
+Caves contain seeded groups of one to four chests, placed in connected chambers away from both entrances and initial NPC patrol cells. Rewards use the existing coins, bread and equipment pool. Chest footprints remain inside their floor cells and are grounded above the authoritative cave floor. Region, cave pair and dungeon seed identify persistent contents, so returning or saving/loading does not refill emptied chests. Placement is generated only when the cave is built, with no per-frame scanning.
+
+Run `godot --headless --path . --script world/dungeons/tests/check_cave_loot.gd` for varied layout safety, grounding, stable revisits and reward identity checks. `application/save/tests/check_save.gd` also checks cave reward withdrawals across a complete save/load.
