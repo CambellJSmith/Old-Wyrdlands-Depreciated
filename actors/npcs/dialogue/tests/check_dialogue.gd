@@ -101,18 +101,50 @@ func run() -> void: # Verify factual phrases and actual dialogue interaction.
     assert(not npc.begin_dialogue(game)) # Reject a second conversation owner.
     var menu: DialogueMenu = interaction.get_node("Menu") as DialogueMenu # Access the actual composed menu.
     var topics: VBoxContainer = menu.get_node("Shade/Margins/Center/Panel/Scroll/Content/Topics") as VBoxContainer # Resolve the authored topic controls.
+    var visited_topics: Array[String] = [] # Track the complete paginated root catalogue through actual controls.
+    for page: int in range(4): # Visit every available root topic page.
+        visited_topics.append_array(menu._visible_topics) # Record the visible authored identifiers.
+        if menu._next.visible: # Advance only through an available native page control.
+            menu._next.pressed.emit() # Exercise real pagination signal wiring.
+    assert(visited_topics.size() == DialoguePhrases.TOPICS.size()) # Make every casual starting subject reachable in the menu.
+    for topic: String in DialoguePhrases.TOPICS: # Verify root pagination has no omissions.
+        assert(visited_topics.has(topic)) # Require an actual button slot for each authored topic.
+    for page: int in range(3): # Return to the original first page.
+        menu._previous.pressed.emit() # Exercise the native previous-page signal.
     (topics.get_child(1) as Button).pressed.emit() # Select the actual city topic button.
     var response: Label = menu.get_node("Shade/Margins/Center/Panel/Scroll/Content/Response") as Label # Inspect the displayed NPC line.
     assert(response.text.contains(CityGeometry.city_name(3))) # Detect incorrectly captured topic-button closures.
+    assert(menu._visible_topics == ["city", "travel", "home"] and menu._back.visible) # Present real follow-up paths after the city answer.
+    var city_reply: String = response.text # Preserve the factual reply for back navigation.
+    (topics.get_child(1) as Button).pressed.emit() # Follow the displayed travel question.
+    assert(interaction._path == ["city", "travel"]) # Enter the intended authored branch rather than a stale slot topic.
+    (topics.get_child(1) as Button).pressed.emit() # Ask the first travel follow-up through the same reusable slot.
+    assert(interaction._path.back() == "travel_a") # Reach the detailed travel-habit conversation.
+    var leaf_reply: String = response.text # Snapshot the first leaf reply.
+    (topics.get_child(0) as Button).pressed.emit() # Ask for more on this subject.
+    assert(response.text != leaf_reply and interaction._path.size() == 3) # Vary the reply without growing repeat-choice history.
+    var back_event: InputEventAction = InputEventAction.new() # Exercise the project's controller back action.
+    back_event.action = "Button_B" # Use the mapped conversation navigation action.
+    back_event.pressed = true # Model a fresh button press.
+    interaction._input(back_event) # Dispatch controller navigation through the production handler.
+    assert(interaction._path == ["city", "travel"] and not player._gameplay_input_enabled) # Back up one subject while retaining exclusive dialogue ownership.
+    menu._back.pressed.emit() # Return through the scene-authored parent control.
+    assert(interaction._path == ["city"] and response.text == city_reply) # Restore the actual prior answer without rerolling it.
+    interaction._speak("food_a") # Reproduce an unrelated stale follow-up request.
+    assert(interaction._path == ["city"]) # Reject questions outside the current authored path.
+    menu._back.pressed.emit() # Return to all casual root subjects.
+    assert(interaction._path.is_empty() and menu._visible_topics[1] == "city") # Restore root-page selection and normal conversation controls.
     npc.set_physics_process(true) # Exercise the actor's conversation movement hold.
     var before: Vector3 = npc.world_position # Record the speaker's grounded position.
     npc._profile__physics_process(0.1) # Run an actual actor update during conversation.
     assert(npc.world_position.is_equal_approx(before)) # Require route movement to stop while talking.
     npc.set_physics_process(false) # Restore explicit update control.
+    var remembered_picker: DialogueReplyPicker = interaction._picker # Snapshot the actual speaker variation state before closing.
     interaction.close_dialogue() # Release the first conversation.
     assert(player._gameplay_input_enabled) # Require gameplay restoration on goodbye.
     npc.model_index = 2 # Exercise the existing orc relationship species.
     assert(interaction.open_dialogue(npc)) # Require orcs to support the same conversation flow.
+    assert(interaction._picker == remembered_picker) # Resume unused replies when reopening the same speaker.
     npc.combat.active = true # Simulate combat beginning while the menu is open.
     interaction._process(0.2) # Check the live speaker's changed eligibility.
     assert(player._gameplay_input_enabled) # Require combat to close the menu safely.
@@ -165,5 +197,5 @@ func run() -> void: # Verify factual phrases and actual dialogue interaction.
     player.set_physics_process(false) # Stop the player during teardown.
     game.queue_free() # Release the controlled composition and conversation resources.
     await process_frame # Finish deferred scene cleanup before reporting success.
-    print("PASS contextual dialogue, city facts, clock, topic controls, actor idle, species, combat, death and input restoration") # Report verified conversation behavior.
+    print("PASS contextual dialogue, city facts, clock, paged topics, branching follow-ups, repeat replies, controller back, speaker history, offers, actor lifecycle and input restoration") # Report verified conversation behavior.
     quit() # Complete the regression check.
