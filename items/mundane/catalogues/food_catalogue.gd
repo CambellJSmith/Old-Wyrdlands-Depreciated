@@ -36,4 +36,20 @@ const ROWS: Array[Array] = [ # Store stable identity, title, weight, description
     ["peppercorns", "Peppercorns", 0.04, "A tiny pouch of pungent imported black pepper.", 2], # Describe one authored inventory item for this family.
     ["mulled_cider", "Mulled Cider", 0.75, "Spiced apple cider sealed in a stoppered clay bottle.", 4], # Describe one authored inventory item for this family.
     ["heather_mead", "Heather Mead", 0.75, "A honey drink scented with flowers from the upland moors.", 2], # Describe one authored inventory item for this family.
+    ["country_bread", "Country Bread", 0.35, "A crusty round loaf baked in a village oven.", 4], # Adds an edible ingredient to the shared inventory catalogue.
+    ["rye_bread", "Rye Bread", 0.32, "A dark dense loaf sliced for long journeys.", 4], # Adds an edible ingredient to the shared inventory catalogue.
+    ["flatbread", "Flatbread", 0.16, "A soft round bread blistered over hot stones.", 4], # Adds an edible ingredient to the shared inventory catalogue.
+    ["pumpkin_soup", "Pumpkin Soup", 0.55, "A sealed crock of thick spiced pumpkin soup.", 4], # Adds an edible ingredient to the shared inventory catalogue.
+    ["lentil_stew", "Lentil Stew", 0.6, "A hearty bowl of lentils and root vegetables.", 4], # Adds an edible ingredient to the shared inventory catalogue.
+    ["roast_potatoes", "Roast Potatoes", 0.28, "Golden potatoes rubbed with herbs and salt.", 4], # Adds an edible ingredient to the shared inventory catalogue.
+    ["fresh_peach", "Fresh Peach", 0.17, "A soft sun warmed peach with fragrant skin.", 4], # Adds an edible ingredient to the shared inventory catalogue.
+    ["blood_orange", "Blood Orange", 0.19, "A deep red citrus fruit from a distant orchard.", 3], # Adds an edible ingredient to the shared inventory catalogue.
+    ["almond_brittle", "Almond Brittle", 0.09, "Roasted almonds held together with crisp honey.", 3], # Adds an edible ingredient to the shared inventory catalogue.
+    ["spiced_porridge", "Spiced Porridge", 0.4, "Warm oat porridge seasoned with cinnamon.", 4], # Adds an edible ingredient to the shared inventory catalogue.
+    ["herb_omelette", "Herb Omelette", 0.2, "A folded egg omelette speckled with fresh herbs.", 4], # Adds an edible ingredient to the shared inventory catalogue.
+    ["apple_turnover", "Apple Turnover", 0.18, "Flaky pastry wrapped around sweet baked apple.", 4], # Adds an edible ingredient to the shared inventory catalogue.
+    ["pumpkin_seeds", "Pumpkin Seeds", 0.06, "A packet of toasted seeds with a nutty flavour.", 4], # Adds an edible ingredient to the shared inventory catalogue.
+    ["cranberry_jam", "Cranberry Jam", 0.24, "A small jar of tart berry preserve.", 3], # Adds an edible ingredient to the shared inventory catalogue.
+    ["honey_glazed_ham", "Honey Glazed Ham", 0.38, "A thick slice of ham glazed with orchard honey.", 3], # Adds an edible ingredient to the shared inventory catalogue.
+    ["spring_water", "Spring Water", 0.5, "Clear fresh water sealed in a travel flask.", 4], # Adds an edible ingredient to the shared inventory catalogue.
 ] # Complete the reusable authored family without allocating scene resources.
