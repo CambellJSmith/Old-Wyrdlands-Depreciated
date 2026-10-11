@@ -8,6 +8,7 @@ var _rig: Skeleton3D
 var _hand: int = -1
 var _grip_basis: Basis = Basis.IDENTITY
 var _model: Node3D
+var _model_transform: Transform3D = Transform3D.IDENTITY # Preserve authored cutting-plane alignment and model proportions.
 var _revision: int = -1
 
 func configure(body: Node3D, rig: Skeleton3D, storage: LootStorage):
@@ -38,6 +39,7 @@ func sync_inventory():
     # Reuse only the low-poly model, without player input or first-person mounting transforms.
     var held = weapon.held_scene.instantiate()
     _model = held.get_node("Model")
+    _model_transform = _model.transform # Capture model alignment independently from first-person root transforms.
     held.remove_child(_model)
     held.free()
     add_child(_model)
@@ -49,7 +51,7 @@ func update_pose():
     if not is_instance_valid(_model) or _hand < 0: return
     var hand = _rig.global_transform*_rig.get_bone_global_pose(_hand)
     var basis = hand.basis.orthonormalized()*_grip_basis
-    _model.global_transform = Transform3D(basis,hand.origin+basis.y*.08)
+    _model.global_transform = Transform3D(basis,hand.origin+basis.y*.08) * _model_transform # Compose the animated grip with the authored model rotation and scale.
 
 func get_attack_action() -> String:
     if weapon == null: return ""
