@@ -3,7 +3,7 @@ extends Resource
 class_name HouseRecipe
 
 ## A saved recipe produces the same house in the editor and at runtime.
-enum Layout { RANDOM, COTTAGE, LONGHALL, L_SHAPED, CROSS, JETTIED, TOWER }
+enum Layout { RANDOM, COTTAGE, LONGHALL, L_SHAPED, CROSS, JETTIED, TOWER, WIZARD_TOWER }
 enum WallStyle { RANDOM, STONE, BRICK, WOOD, TIMBER_FRAME }
 enum RoofStyle { RANDOM, SLATE, THATCH }
 
@@ -72,7 +72,7 @@ func resolve() -> Dictionary:
             levels = 2
         Layout.JETTIED:
             levels = rng.randi_range(2, 3)
-        Layout.TOWER:
+        Layout.TOWER, Layout.WIZARD_TOWER:
             w = rng.randf_range(4.8, 6.5)
             d = w * rng.randf_range(.92, 1.08)
             levels = 3
@@ -82,10 +82,10 @@ func resolve() -> Dictionary:
     return {
         "seed": seed_value, "layout": shape, "wall": walls, "roof": roof,
         "width": w, "depth": d, "floors": levels,
-        "floor_height": rng.randf_range(2.55, 2.95),
+        "floor_height": 4.4 if shape == Layout.WIZARD_TOWER else rng.randf_range(2.55, 2.95), # Give wizard towers tall storeys while retaining existing ordinary recipe rules.
         "roof_rise": w * rng.randf_range(.38, .55),
-        "hipped": shape == Layout.TOWER or (shape == Layout.COTTAGE and rng.randf() < .40),
+        "hipped": shape in [Layout.TOWER, Layout.WIZARD_TOWER] or (shape == Layout.COTTAGE and rng.randf() < .40),
         "foundation_extension": clampf(foundation_extension,0.0,4.0),
-        "chimney": include_chimney, "porch": include_porch and rng.randf() < .7,
+        "chimney": include_chimney and shape != Layout.WIZARD_TOWER, "porch": include_porch and shape != Layout.WIZARD_TOWER and rng.randf() < .7, # Keep the wizard spire and compact entrance unobstructed.
         "palette": rng.randi_range(0, 3),
     }
