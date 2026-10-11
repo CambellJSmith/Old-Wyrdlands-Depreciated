@@ -76,7 +76,7 @@ static func decode(value):
             state.set_health(v[0])
             return state
         "affection": return AffectionState.new(float(v))
-        "stack": return InventoryStack.new(StringName(v[0]),v[1],v[2],int(v[3]),int(v[4]))
+        "stack": return _decode_stack(v)
         "storage":
             var storage = LootStorage.new()
             for item in v: storage.stacks.append(decode(item))
@@ -97,3 +97,11 @@ static func decode(value):
             pair.endpoint_b_yaw = values[6]
             return pair
     return null
+
+static func _decode_stack(values: Array) -> InventoryStack: # Restores one stack while migrating authored items to their current canonical category.
+    var item_id: StringName = StringName(values[0]) # Resolves the persisted stable item identity before category migration.
+    var category: int = int(values[4]) # Starts with the stored category so legacy or external items retain their original classification.
+    var definition: FantasyItemDefinition = FantasyItemCatalogue.get_definition(item_id) # Resolves canonical ordinary-item metadata when this save entry belongs to the authored catalogue.
+    if definition != null: # Detects authored food, ingredients, books, supplies, curios, or household items whose category may evolve safely.
+        category = definition.get_category() # Migrates the saved stack to the current canonical category without changing its stable identity or quantity.
+    return InventoryStack.new(item_id, values[1], values[2], int(values[3]), category) # Reconstructs the stack using the migrated category and persisted descriptive data.
