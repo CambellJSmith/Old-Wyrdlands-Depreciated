@@ -8,7 +8,7 @@ func _initialize() -> void: # Wait for project autoload initialization.
 func run() -> void: # Check every authored item and important persistent inventory behaviours.
     assert(GAME != null) # Require the integrated game composition to compile.
     var ids: Array[StringName] = FantasyItemCatalogue.get_ids() # Read the public authored collection.
-    assert(ids.size() == 192) # Require the complete promised item expansion.
+    assert(ids.size() == 512) # Require the complete promised item expansion.
     var storage: LootStorage = LootStorage.new() # Exercise canonical metadata through the real storage model.
     var seen: Dictionary[StringName, bool] = {} # Detect collisions between new authored identities.
     var format: RegEx = RegEx.new() # Validate identifiers independently of readable titles.
@@ -27,7 +27,7 @@ func run() -> void: # Check every authored item and important persistent invento
         var encounter: InventoryStack = RadiantItemCatalogue.item(id) # Exercise the canonical encounter metadata adapter.
         assert(encounter.get_unit_weight() == item.get_unit_weight() and encounter.get_category() == item.get_category()) # Prevent random loot and future trades from disagreeing on item metadata.
     ids.clear() # Try mutating the returned public identity collection.
-    assert(FantasyItemCatalogue.get_ids().size() == 192 and FantasyItemCatalogue.get_definition(&"unknown") == null) # Keep cached metadata encapsulated and unknown IDs unsupported.
+    assert(FantasyItemCatalogue.get_ids().size() == 512 and FantasyItemCatalogue.get_definition(&"unknown") == null) # Keep cached metadata encapsulated and unknown IDs unsupported.
     var encoded: Variant = SaveCodec.encode(storage) # Serialize all new items through the actual save codec.
     assert(SaveCodec.valid(encoded)) # Require the expanded collection to produce a valid save payload.
     var restored: LootStorage = SaveCodec.decode(encoded) # Restore typed inventory goods from serialized primitives.
@@ -38,7 +38,7 @@ func run() -> void: # Check every authored item and important persistent invento
     for _draw: int in range(50000): # Cover the entire reward pool with a deterministic large sample.
         var id: StringName = FantasyItemCatalogue.random_definition(rng).get_id() # Use the production constant-time weighted selection.
         draws[id] = int(draws.get(id, 0)) + 1 # Count actual selected goods rather than inferred pool entries.
-    assert(draws.size() == 192 and draws[&"red_apple"] > draws[&"meteorite_chip"] * 4) # Keep every item discoverable while common food remains more frequent than rare curios.
+    assert(draws.size() == 512 and draws[&"red_apple"] > draws[&"meteorite_chip"] * 4) # Keep every item discoverable while common food remains more frequent than rare curios.
     LootSession.records.clear() # Isolate initial loot checks from preceding gameplay records.
     for seed_value: int in range(100): # Exercise both NPC belongings and container stock variation.
         for person: bool in [false, true]: # Validate both persistent record types.
@@ -87,7 +87,7 @@ func _check_interfaces() -> bool: # Validate descriptions and transfers in compo
     game.add_child(ui) # Resolve player and inventory dependencies through ordinary composition.
     ui._category_tabs.current_tab = InventoryCategory.Type.INGREDIENTS # Select the existing category containing food.
     ui._refresh_inventory() # Render the actual inventory row for the selected item.
-    assert(ui._item_tree.get_root().get_first_child().get_tooltip_text(0) == apple.get_description()) # Show canonical flavour text in the native inventory tooltip.
+    assert(ui._item_tree.get_root().get_first_child().get_tooltip_text(0).begins_with(apple.get_description() + "\n\nHealth +")) # Show flavour and the timed effect in the native inventory tooltip.
     var loot_ui: LootUI = LootUI.new() # Use the existing two-sided native loot interface.
     game.add_child(loot_ui) # Resolve its real player inventory dependencies.
     loot_ui.set_process(false) # Keep interaction-ray scanning outside presentation checks.
