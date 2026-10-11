@@ -75,7 +75,8 @@ func eligible(body: Node3D) -> bool:
     var vitality = target_health(body)
     if vitality == null or vitality.is_dead(): return false
     if not body.is_in_group("player"):
-        if not body.can_process() or actor.get_social_space() != body.get_social_space(): return false
+        if not body.can_process(): return false
+        if not is_instance_valid(_protected_actor) and actor.get_social_space() != body.get_social_space(): return false # Ordinary NPCs stay space-isolated while active companions rely on real scene proximity across transition pockets.
     if _threatens_protected_actor(body): return true # Treat an NPC targeting the protected ally as an immediate hostile threat.
     var score = score_for(body)
     if score == null: return false
