@@ -66,7 +66,7 @@ The directed scores live in the existing persistent NPC loot records. `get_npc_a
 
 Road traffic creates two parties of 3–5 travellers per checked settlement road, travelling in opposite directions. Peasants and orcs make up most travellers; every party has a peasant or orc leader, with occasional wizards and knights. Fresh traffic identities are introduced every 180 seconds so a road does not stay empty after its first party leaves. Existing travellers continue their journeys; this does not teleport them back. The 72-NPC local limit remains. Residents and travellers each have their own 48-NPC ceiling, leaving room for both rather than letting either population fill all slots. The three-minute cadence targets a sighting at least every five minutes near a loaded, walkable road, subject to visibility and local combat.
 
-Town and homestead populations refresh independently of road travellers, at higher scheduler priority. A pending regional journey validation cannot hold up a newly entered village. The resident allowance counts residents rather than all NPCs; towns provide six residents and two patrolling guards even when the road-traveller allowance is full. `tests/check_town_priority.gd` covers both starvation cases together.
+Town and homestead populations refresh independently of road travellers, at higher scheduler priority. A pending regional journey validation cannot hold up a newly entered village. The resident allowance counts residents rather than all NPCs; towns provide six ordinary residents, one resident wizard and two patrolling guards even when the road-traveller allowance is full. `tests/check_town_priority.gd` covers both starvation cases together.
 
 ## Runtime Update Cadence
 
@@ -80,3 +80,9 @@ Run the cadence and streaming regressions through the shared scene-first runner:
 
 - `godot --headless --path . --script application/streaming/tests/run_regression.gd -- actors/npcs/villagers/tests/check_update_cadence.gd`
 - `godot --headless --path . --script application/streaming/tests/run_regression.gd -- actors/npcs/villagers/tests/check_streaming.gd`
+
+## Reliable Wizard Encounters
+
+Each walkable village has one persistent wizard on its ordinary town route. Each city has one persistent wizard walking a short circuit of its central square, clear of the fountain and market stalls. These actors use the existing wizard model, neutral affection, dialogue and spell lessons. Their stable identities preserve affection, inventory and death state through normal saves and streaming. Existing residents, guards and road-party probabilities retain their identities and generation order. Road wizards remain rare companions rather than the only way to find a teacher.
+
+Run `godot --headless --path . --script actors/npcs/villagers/tests/check_settlement_wizards.gd` for definition, identity and route regressions. Existing population, town-priority, wizard and city integration checks also cover local wizard availability.

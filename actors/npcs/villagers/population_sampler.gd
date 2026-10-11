@@ -26,6 +26,7 @@ func town(definition: Dictionary) -> Array[Dictionary]:
     var starts = [0,1,4,7,8,12]
     for i in range(6): result.append(_definition(points,"resident",definition.seed+i*113,i%3,starts[i]))
     for i in range(2): result.append(_definition(points,"knight_patrol",definition.seed+7919+i*113,9,starts[2+i*3]))
+    result.append(SettlementWizardPopulation.town_resident(points, int(definition.seed))) # Keep a persistent wizard available independently from rare road traffic.
     return result
 
 func home(definition: Dictionary) -> Array[Dictionary]:
@@ -202,6 +203,7 @@ func town_incremental(definition: Dictionary, scheduler: GenerationScheduler) ->
     var starts = [0,1,4,7,8,12]
     for i in range(6): result.append(_definition(points,"resident",definition.seed+i*113,i%3,starts[i]))
     for i in range(2): result.append(_definition(points,"knight_patrol",definition.seed+7919+i*113,9,starts[2+i*3]))
+    result.append(SettlementWizardPopulation.town_resident(points, int(definition.seed))) # Keep a persistent wizard available independently from rare road traffic.
     return result
 
 func home_incremental(definition: Dictionary, scheduler: GenerationScheduler) -> Array[Dictionary]:
