@@ -8,7 +8,7 @@ var _health: HealthState # Retain authoritative health for casting and death res
 var _vitals: PlayerVitals # Reuse player mana and stamina when the actor has player vitals.
 var _effects: MagicEffects # Compose shared lasting effects as an actor-local child.
 var _known: Dictionary[StringName, bool] = {} # Store learned canonical abilities without physical starting items.
-var _primary: StringName = &"" # Retain the selected travelling spell independently from equipped weapons.
+var _primary: StringName = &"" # Remember travelling spell preferences for compatible saves and NPC selection.
 var _self_spell: StringName = &"" # Retain the selected personal spell independently from travelling spells.
 var _mana: float = MAXIMUM_NPC_MANA # Store NPC mana when no player vitals are present.
 var _cooldown: float = 0.0 # Retain casting recovery independently from weapon attacks.
@@ -91,9 +91,12 @@ func learn(id: StringName) -> bool: # Add a supported innate or learned spell wi
     _persist() # Preserve acquired abilities through NPC streaming.
     return true # Report an actual newly acquired spell.
 
-func select(id: StringName) -> bool: # Assign a learned spell to the slot matching its delivery method.
+func select(id: StringName) -> bool: # Equip a learned player spell or remember the matching NPC delivery preference.
     var spell: SpellDefinition = SpellCatalogue.get_spell(id) # Resolve canonical delivery rules.
     if spell == null or not knows(id): return false # Require actual ability ownership before selection.
+    if _vitals != null: # Let player equipment own the mutually exclusive attack choice.
+        var equipment: PlayerEquipment = _actor.get_node_or_null("PlayerEquipment") as PlayerEquipment # Resolve existing scene composition.
+        if equipment == null or not equipment.equip_spell(id): return false # Require successful replacement before changing remembered selection.
     if spell.get_delivery() == SpellDefinition.Delivery.PROJECTILE: _primary = id # Assign the travelling ability slot.
     else: _self_spell = id # Assign the personal ability slot.
     _revision += 1 # Refresh displayed selected spell labels.
@@ -107,6 +110,9 @@ func can_afford(id: StringName) -> bool: # Check finite mana availability withou
 func request_cast(id: StringName, target: Node3D = null) -> bool: # Begin one shared interruptible preparation without charging an undelivered spell.
     var spell: SpellDefinition = SpellCatalogue.get_spell(id) # Resolve only authored spells.
     if spell == null or not knows(id): return _reject("Spell Not Learned") # Reject unsupported or unowned abilities before any resource mutation.
+    if _vitals != null: # Prevent player casts bypassing the active attack slot.
+        var equipment: PlayerEquipment = _actor.get_node_or_null("PlayerEquipment") as PlayerEquipment # Resolve the exclusive equipment owner.
+        if equipment == null or equipment.get_equipped_spell_id() != id: return _reject("Equip Spell In Spellbook") # Require this spell to replace the held weapon before preparing it.
     if spell.get_effect() == &"stamina" and _vitals == null: return _reject("No Stamina Resource") # Reject resource spells when the actor has no existing matching resource.
     if not _available(): return _reject("Cannot Cast Now") # Reject dead, suspended and menu-owned actors.
     if _effects.has_effect(&"silence"): return _reject("Silenced") # Prevent preparation while hostile silence is active.
@@ -230,7 +236,8 @@ func get_projectile_parent() -> Node3D: # Select actual-space ownership for disp
 func snapshot() -> Dictionary: # Freeze actual magic state into a detached save-compatible actor record.
     var known: Array[String] = [] # Retain only stable primitive learned identities.
     for id: StringName in get_known(): known.append(String(id)) # Detach learned ownership from runtime dictionaries.
-    return {"known": known, "primary": String(_primary), "self": String(_self_spell), "mana": get_mana(), "cooldown": _cooldown, "regen_delay": _regen_delay, "effects": _effects.snapshot() if _effects != null else {}} # Preserve preparation-independent state without serializing live projectiles or scene references.
+    var equipment: PlayerEquipment = _actor.get_node_or_null("PlayerEquipment") as PlayerEquipment if is_instance_valid(_actor) else null # Read player active attack state without duplicating ownership.
+    return {"equipped": String(equipment.get_equipped_spell_id()) if equipment != null else "", "known": known, "primary": String(_primary), "self": String(_self_spell), "mana": get_mana(), "cooldown": _cooldown, "regen_delay": _regen_delay, "effects": _effects.snapshot() if _effects != null else {}} # Preserve preparation-independent state without serializing live projectiles or scene references.
 
 func restore(data: Dictionary) -> void: # Restore validated actor magic without replaying casts or initial impacts.
     if data.is_empty() or not MagicSave.valid(data): return # Preserve innate defaults for legacy saves while rejecting malformed state.
@@ -243,6 +250,12 @@ func restore(data: Dictionary) -> void: # Restore validated actor magic without 
     _cooldown = float(data.cooldown) # Restore recovery without granting duplicate instant casts.
     _regen_delay = float(data.regen_delay) # Preserve resource recovery timing.
     _effects.restore(data.effects) # Restore only remaining statuses without initial damage or healing replay.
+    if _vitals != null: # Restore active player magic only after saved learned ownership is available.
+        var equipment: PlayerEquipment = _actor.get_node_or_null("PlayerEquipment") as PlayerEquipment # Reuse the existing exclusive equipment owner.
+        var equipped: StringName = StringName(data.get("equipped", "")) # Keep older saves in their physical equipment mode.
+        if equipment != null: # Support composed player startup without inventing equipment for NPC actors.
+            if not equipment.get_equipped_spell_id().is_empty(): equipment.unequip() # Clear any active spell left over from the previous state.
+            if not equipped.is_empty(): equipment.equip_spell(equipped) # Replace any physical model with the validated saved ability.
     _revision += 1 # Refresh selection and learned spell interfaces.
     _update_processing() # Resume only actual pending resource or effect work.
 
@@ -267,16 +280,6 @@ func _on_death() -> void: # Interrupt shared casting immediately when authoritat
     cancel_cast() # Discard an unfinished spell without charging its resource cost.
     _persist() # Preserve the dead actor's actual resource and cleared effect state.
     set_physics_process(false) # Retire all active actor magic work on a corpse.
-
-func _unhandled_input(event: InputEvent) -> void: # Route dedicated player spell buttons independently from weapon attacks.
-    if _vitals == null or not _available() or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: return # Respect NPC ownership and all player interface restrictions.
-    if event is InputEventKey and (event as InputEventKey).echo: return # Reject repeated held-key cast attempts.
-    if event.is_action_pressed("Button_R1"): # Use the dedicated travelling-spell input action.
-        request_cast(_primary) # Prepare the actually selected travelling ability.
-        get_viewport().set_input_as_handled() # Keep this spell button out of weapon and lower interface handlers.
-    elif event.is_action_pressed("Button_L1"): # Use the dedicated personal-spell input action.
-        request_cast(_self_spell) # Prepare the actually selected personal ability.
-        get_viewport().set_input_as_handled() # Keep personal casting separate from ordinary equipment use.
 
 func _exit_tree() -> void: # Preserve elapsed NPC state before disposable actor components leave the scene.
     _persist() # Keep streamed replacement actors from receiving fresh mana or status durations.
