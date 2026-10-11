@@ -22,11 +22,9 @@ func configure(actor: Villager, record: Dictionary) -> void: # Bind this behavio
     if is_active() and _actor.health != null and _actor.health.is_dead(): # Reject stale saved membership for an NPC that is already a corpse on load.
         leave(false) # Clear persistence and protection without relocating an already dead actor.
         return # Never restore a dead actor into the player party.
-    if is_active(): # Restore a saved living companion without requiring the recruitment dialogue again.
+    if is_active(): # Restore saved membership without reparenting while the actor's ready callback is still running.
         _resolve_player() # Reconnect to the newly instantiated player when available.
-        _prepare_party_ownership() # Move the active actor under the player's transition-safe dynamic entity root.
-        _sync_travel_context() # Restore the movement frame matching the player's current world space.
-        _set_party_membership(true) # Restore the runtime party group immediately.
+        _set_party_membership(true) # Restore runtime discovery immediately; the first physics tick will transfer ownership safely.
         _sync_protection() # Reapply combat protection when the player already exists.
 
 func can_join(player: FirstPersonPlayer) -> bool: # Report whether this NPC can accept an adventure invitation now.
