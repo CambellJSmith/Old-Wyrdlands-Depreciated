@@ -56,7 +56,9 @@ func enter(definition: Dictionary, city_cell: Vector2i, exterior_exit: Vector3, 
         var node := get_parent().get_node_or_null(name)
         if node != null: _pause_exterior(node)
     for child in get_parent().get_node("DynamicEntities").get_children():
-        if child != _player: _pause_exterior(child)
+        if child == _player: continue
+        if child is Villager and (child as Villager).is_adventuring_with_player(): continue # Keep active companions live while the exterior world subtree is suspended.
+        _pause_exterior(child)
     # Leave lighting and the clock active while generation and wilderness actors are suspended.
     active = CitySpace.new()
     active.name = "CitySpace"
