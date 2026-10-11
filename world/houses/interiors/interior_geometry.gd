@@ -29,6 +29,10 @@ func box(title: String, position: Vector3, size: Vector3, colour: Color, solid: 
     _features.append({"name": title, "bounds": AABB(position - size * 0.5, size), "solid": solid}) # Retain semantic object bounds without hundreds of scene nodes.
     if solid: collider_box(title, position, size) # Keep collision ownership separate from batched rendering.
 
+func proxy(title: String, position: Vector3, size: Vector3) -> void: # Retain solid furniture clearance while its visible geometry uses detailed legs and surfaces.
+    _features.append({"name": title, "bounds": AABB(position - size * 0.5, size), "solid": true}) # Record the same semantic physical footprint used by circulation tests.
+    collider_box(title, position, size) # Keep a simple solid collision envelope independently from decorative geometry.
+
 func add_component(node: Node3D) -> void: # Attach interactive objects, glass and bounded room lighting to the interior owner.
     _root.add_child(node) # Preserve local room coordinates and disposal ownership.
 
