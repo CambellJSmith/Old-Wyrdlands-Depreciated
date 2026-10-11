@@ -55,14 +55,15 @@ static func valid_state(s: Variant) -> bool: # Validate a private decoded snapsh
     if not s is Dictionary: return false # Reject incompatible or malformed saved state.
     for key in ["position","yaw","pitch","inventory","equipment","vitals","time","time_speed","loot","shrines","starting_pair","active_pair"]: # Validate every persisted entry before accepting the snapshot.
         if not s.has(key): return false # Reject incompatible or malformed saved state.
-    if not s.position is Vector3 or not s.inventory is Array or not s.equipment is String or not s.vitals is Array or s.vitals.size() not in [6,7,8] or not s.loot is Dictionary or not s.shrines is Dictionary: return false # Accept legacy vitals arrays plus the current XP-threshold format.
+    var vitals_size: int = s.vitals.size() if s.vitals is Array else -1 # Captures the persisted vitals shape once for compatibility checks.
+    if not s.position is Vector3 or not s.inventory is Array or not s.equipment is String or not s.vitals is Array or (vitals_size != 6 and vitals_size != 7 and vitals_size != 8) or not s.loot is Dictionary or not s.shrines is Dictionary: return false # Accept legacy vitals arrays plus the current XP-threshold format.
     for n in [s.yaw,s.pitch,s.time,s.time_speed]+s.vitals: # Validate every persisted entry before accepting the snapshot.
         if not (n is int or n is float) or not is_finite(n): return false # Reject incompatible or malformed saved state.
     if s.time < 0 or s.time >= 24 or s.time_speed < 0 or s.time_speed > DayNightCycle.MAXIMUM_SPEED_MULTIPLIER: return false # Reject incompatible or malformed saved state.
     for i in [0,2,4]: # Validate every persisted entry before accepting the snapshot.
         if s.vitals[i+1] <= 0 or s.vitals[i] < 0 or s.vitals[i] > s.vitals[i+1]: return false # Reject incompatible or malformed saved state.
-    if s.vitals.size() >= 7 and (s.vitals[6] < 0 or s.vitals[6] > (s.vitals[7] if s.vitals.size() >= 8 else PlayerVitals.EXPERIENCE_TO_LEVEL)): return false # Keeps persisted XP inside either the current or legacy bar range.
-    if s.vitals.size() >= 8 and s.vitals[7] <= 0: return false # Requires a positive persisted XP threshold for current-format saves.
+    if vitals_size >= 7 and (s.vitals[6] < 0 or s.vitals[6] > (s.vitals[7] if vitals_size >= 8 else PlayerVitals.EXPERIENCE_TO_LEVEL)): return false # Keeps persisted XP inside either the current or legacy bar range.
+    if vitals_size >= 8 and s.vitals[7] <= 0: return false # Requires a positive persisted XP threshold for current-format saves.
     if s.has("city"): # Validate the optional persisted gameplay field.
         if not s.city is Dictionary: return false # Reject incompatible or malformed saved state.
         if not s.city.is_empty(): # Validate the optional persisted gameplay field.
