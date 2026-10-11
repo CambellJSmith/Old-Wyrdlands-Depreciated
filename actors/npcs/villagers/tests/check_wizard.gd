@@ -7,7 +7,8 @@ func run():
     var terrain = world.get_node("Terrain")
     terrain.set_process(false)
     var sampler = VillagerPopulationSampler.new(terrain)
-    assert(sampler._traveller_model(3) == 7)
+    assert(sampler._traveller_model(11) == SettlementWizardPopulation.MODEL_INDEX) # Require the current rare road-wizard selection.
+    assert(sampler._traveller_model(23) == 9) # Preserve the alternate knight selection.
     var route: Array[Vector2] = [Vector2.ZERO, Vector2(8,0)]
     var npc = Villager.new()
     npc.configure(terrain, {"role":"traveller", "model":7, "seed":123456, "start":0, "route":route})
