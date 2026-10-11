@@ -185,7 +185,7 @@ func _refresh_inventory() -> void: # Rebuilds category counts, filtered rows, eq
             var remaining: float = _vitals.get_ingredient_remaining(item_id) # Reads this item's independent timer.
             row_item.set_text(4, "%d:%02d" % [int(ceili(remaining) / 60), ceili(remaining) % 60] if remaining > 0.0 else "EAT") # Marks active effects and available consumption.
             var effect: Dictionary = IngredientStatBoosts.get_effect(item_id) # Reads authored magnitudes for the tooltip.
-            var effect_text: String = "Health +%s, Stamina +%s, Mana +%s for %d minutes. Double-click or press Enter to eat; another serving refreshes its timer." % [effect["health"], effect["stamina"], effect["mana"], int(effect["duration"] / 60.0)] # Explains the temporary maximum-stat bonuses.
+            var effect_text: String = _consumable_effect_text(effect, remaining > 0.0) # Present actual temporary stat gains and accurate repeat-consumption behavior.
             row_item.set_tooltip_text(0, (description + "\n\n" if not description.is_empty() else "") + effect_text) # Keeps authored food or ingredient flavour alongside its gameplay effect.
         else: # Handles all ordinary inventory items without equipment behavior.
             row_item.set_text(4, "-") # Leaves the general status column intentionally empty for unsupported item actions.
@@ -222,3 +222,14 @@ func _refresh_category_tab_titles() -> void: # Updates every tab with its curren
 
 func _get_selected_category() -> int: # Resolves the active TabBar index into a safe stable inventory category.
     return InventoryCategory.get_tab_category(_category_tabs.current_tab) # Uses the shared presentation mapping so tab order never changes persisted category meaning.
+
+func _consumable_effect_text(effect: Dictionary, is_active: bool) -> String: # Describe temporary maximum changes using current combined player stats.
+    var health_text: String = _consumable_stat_text("Health", _vitals.get_maximum_health(), float(effect["health"]), is_active) # Include other active food and ingredient bonuses in the health preview.
+    var stamina_text: String = _consumable_stat_text("Stamina", _vitals.get_maximum_stamina(), float(effect["stamina"]), is_active) # Preview the effective stamina maximum used by movement and carrying capacity.
+    var mana_text: String = _consumable_stat_text("Mana", _vitals.get_maximum_mana(), float(effect["mana"]), is_active) # Preview the effective mana maximum available after this item's bonus.
+    var instruction: String = "Already Active. Another Serving Refreshes The Duration Without Adding Another Boost." if is_active else "Double-Click Or Press Enter To Eat." # Distinguish timer refresh from adding a new distinct bonus.
+    return "%s\n%s\n%s\nDuration: %d Minutes.\n%s" % [health_text, stamina_text, mana_text, int(float(effect["duration"]) / 60.0), instruction] # Keep each actual stat change and its temporary duration readable on separate lines.
+
+func _consumable_stat_text(title: String, current_maximum: float, bonus: float, is_active: bool) -> String: # Format an item bonus without implying that repeat servings stack.
+    if is_active: return "%s +%.2f Active (Maximum: %.2f)" % [title, bonus, current_maximum] # Show the existing contribution already included in the current maximum.
+    return "%s +%.2f (%.2f → %.2f)" % [title, bonus, current_maximum, current_maximum + bonus] # Show the actual additive gain and resulting effective maximum for a new item.
