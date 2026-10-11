@@ -8,14 +8,9 @@ static var _loot_pool: Array[StringName] = [] # Cache weighted identifiers for c
 static func _prepare() -> void: # Build metadata and the weighted reward pool only on first use.
     if not _definitions.is_empty(): # Detect an already initialized immutable catalogue.
         return # Avoid recreating definitions during inventory refreshes or cave visits.
-    _register(FantasyFoodCatalogue.ROWS, FantasyFoodCatalogue.CATEGORY, FantasyFoodCatalogue.MAXIMUM_QUANTITY, 4) # Make everyday food a frequent find.
-    _register(FantasyIngredientCatalogue.ROWS, FantasyIngredientCatalogue.CATEGORY, FantasyIngredientCatalogue.MAXIMUM_QUANTITY, 3) # Supply herbs and raw materials regularly.
-    _register(PotionHerbCatalogue.ROWS, PotionHerbCatalogue.CATEGORY, PotionHerbCatalogue.MAXIMUM_QUANTITY, 1) # Adds herbs and leaves to the ordinary reagent loot pool.
-    _register(PotionFlowerCatalogue.ROWS, PotionFlowerCatalogue.CATEGORY, PotionFlowerCatalogue.MAXIMUM_QUANTITY, 1) # Adds flowers and seeds to the ordinary reagent loot pool.
-    _register(PotionRootCatalogue.ROWS, PotionRootCatalogue.CATEGORY, PotionRootCatalogue.MAXIMUM_QUANTITY, 1) # Adds roots and barks to the ordinary reagent loot pool.
-    _register(PotionFungusCatalogue.ROWS, PotionFungusCatalogue.CATEGORY, PotionFungusCatalogue.MAXIMUM_QUANTITY, 1) # Adds fungi and mosses to the ordinary reagent loot pool.
-    _register(PotionMineralCatalogue.ROWS, PotionMineralCatalogue.CATEGORY, PotionMineralCatalogue.MAXIMUM_QUANTITY, 1) # Adds minerals and salts to the ordinary reagent loot pool.
-    _register(PotionCreatureCatalogue.ROWS, PotionCreatureCatalogue.CATEGORY, PotionCreatureCatalogue.MAXIMUM_QUANTITY, 1) # Adds creature reagents to the ordinary reagent loot pool.
+    _register(FantasyFoodCatalogue.ROWS, FantasyFoodCatalogue.CATEGORY, FantasyFoodCatalogue.MAXIMUM_QUANTITY, 4) # Keep actual food authored and registered as its own catalogue concept.
+    for family_index: int in range(IngredientCatalogue.get_family_count()): # Register every non-food ingredient through one canonical ingredient concept.
+        _register(IngredientCatalogue.get_family_rows(family_index), IngredientCatalogue.CATEGORY, IngredientCatalogue.get_family_maximum_quantity(family_index), IngredientCatalogue.get_family_frequency(family_index)) # Preserve existing quantities, ordering and weighted loot behavior while hiding authored family boundaries.
     _register(FantasyHouseholdCatalogue.ROWS, FantasyHouseholdCatalogue.CATEGORY, FantasyHouseholdCatalogue.MAXIMUM_QUANTITY, 3) # Supply ordinary household clutter regularly.
     _register(FantasySupplyCatalogue.ROWS, FantasySupplyCatalogue.CATEGORY, FantasySupplyCatalogue.MAXIMUM_QUANTITY, 2) # Mix in practical travel and workshop supplies.
     _register(FantasyCurioCatalogue.ROWS, FantasyCurioCatalogue.CATEGORY, FantasyCurioCatalogue.MAXIMUM_QUANTITY, 1) # Keep unusual keepsakes less frequent than everyday goods.
