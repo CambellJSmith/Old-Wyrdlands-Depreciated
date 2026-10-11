@@ -2,6 +2,8 @@ extends Node
 class_name NpcRelationships
 
 const MEETING_DISTANCE := 50.0
+const ATTACK_WITNESS_DISTANCE := 50.0
+const ATTACK_WITNESS_AFFECTION_THRESHOLD := AffectionState.NEUTRAL
 const SAME_SPECIES_BONUS := 50.0
 const CHECK_INTERVAL := .25
 var _elapsed := CHECK_INTERVAL
@@ -52,6 +54,18 @@ static func _initialize_direction(record: Dictionary, target: String, base_score
     if record.npc_affection.has(target): return
     record.npc_affection[target] = AffectionState.new(base_score+bonus)
 
+static func _ensure_direction(actor: Node3D, other: Node3D) -> bool:
+    if actor == other or not is_instance_valid(actor) or not is_instance_valid(other): return false
+    if not actor.has_method("get_social_record") or not other.has_method("get_social_record"): return false
+    if not actor.has_method("get_relationship_species") or not actor.has_method("get_default_affection") or not other.has_method("get_relationship_species"): return false
+    var record: Dictionary = actor.get_social_record()
+    var target: Dictionary = other.get_social_record()
+    var target_id: String = target.get("npc_id","")
+    if record.is_empty() or target_id.is_empty(): return false
+    var bonus := SAME_SPECIES_BONUS if actor.get_relationship_species()==other.get_relationship_species() else 0.0
+    _initialize_direction(record,target_id,actor.get_default_affection(),bonus)
+    return true
+
 static func get_state(actor: Node, other: Node) -> AffectionState:
     if not is_instance_valid(other) or not other.has_method("get_social_record"): return null
     var record: Dictionary = actor.get_social_record()
@@ -76,9 +90,35 @@ static func change_score(actor: Node, other: Node, amount: float) -> bool:
 
 static func damage_received(actor: Node3D, source: Node3D, amount: float) -> void:
     if amount <= 0 or not is_instance_valid(source) or source == actor: return
-    if source.is_in_group("player"):
-        actor.change_affection(-amount)
-    elif source.has_method("get_social_record"):
-        meet(actor,source)
-        if change_score(actor,source,-amount) and actor.combat != null:
-            actor.combat.provoke(source)
+    if not actor.is_in_group("player"):
+        if source.is_in_group("player"):
+            actor.change_affection(-amount)
+        elif source.has_method("get_social_record"):
+            meet(actor,source)
+            if change_score(actor,source,-amount) and actor.combat != null:
+                actor.combat.provoke(source)
+    _spread_attack_affection(actor,source,amount)
+
+static func _spread_attack_affection(victim: Node3D, source: Node3D, amount: float) -> void:
+    if not victim.is_inside_tree(): return
+    var witnesses: Array[Node3D] = NearbyActorIndex.nearby(victim.get_tree(),victim.global_position,ATTACK_WITNESS_DISTANCE)
+    for witness: Node3D in witnesses:
+        if witness == victim or witness == source or not witness.is_in_group("npc"): continue
+        var victim_affection = _affection_toward(witness,victim)
+        if victim_affection == null or victim_affection < ATTACK_WITNESS_AFFECTION_THRESHOLD: continue
+        _change_affection_toward(witness,source,-amount)
+
+static func _affection_toward(actor: Node3D, other: Node3D):
+    if other.is_in_group("player"):
+        return actor.get_affection() if actor.has_method("get_affection") else null
+    if not other.has_method("get_social_record"): return null
+    meet(actor,other) # Make a nearby victim relationship current before applying the witness threshold.
+    return get_score(actor,other)
+
+static func _change_affection_toward(actor: Node3D, other: Node3D, amount: float) -> bool:
+    if other.is_in_group("player"):
+        if not actor.has_method("change_affection"): return false
+        actor.change_affection(amount)
+        return true
+    if not _ensure_direction(actor,other): return false # Attacker distance must not gate a witnessed relationship change.
+    return change_score(actor,other,amount)
