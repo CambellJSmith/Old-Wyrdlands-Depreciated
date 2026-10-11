@@ -12,7 +12,7 @@ func run():
     var home = settlements.find_nearby(Vector2.ZERO,"home")
     var residents = sampler.town(town)
     var homesteaders = sampler.home(home)
-    assert(residents.size() == 8,"Town street route was rejected")
+    assert(residents.size() == 9,"Town street route was rejected")
     assert(homesteaders.size() == 1,"Cottage yard route was rejected")
     var travellers = 0
     for z in range(-4,5):
@@ -72,5 +72,5 @@ func run():
         moving += 1
         npc.free()
     world.free()
-    print("PASS: six village residents, isolated-home resident, ",travellers," dry wilderness routes, deterministic sampling, seven rigs with ten valid quaternion clips, actions and actual walking.")
+    print("PASS: six village residents, two guards, one resident wizard, isolated-home resident, ",travellers," dry wilderness routes, deterministic sampling, seven rigs with ten valid quaternion clips, actions and actual walking.")
     quit()
