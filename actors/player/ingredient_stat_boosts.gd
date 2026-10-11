@@ -21,7 +21,7 @@ static func _prepare() -> void: # Assigns each consumable a duration and one or 
     rows.append_array(base_ingredient_rows.slice(ORIGINAL_INGREDIENT_COUNT, PREVIOUS_INGREDIENT_COUNT)) # Retains the previous ingredient cohort's boost positions.
     rows.append_array(FantasyFoodCatalogue.ROWS.slice(PREVIOUS_FOOD_COUNT)) # Assigns effects to later prepared foods after existing identities.
     rows.append_array(base_ingredient_rows.slice(PREVIOUS_INGREDIENT_COUNT)) # Assigns effects to later base ingredients after existing identities.
-    rows.append_array(IngredientCatalogue.get_expanded_rows()) # Treats every formerly separate reagent family as ordinary ingredients in one stable sequence.
+    rows.append_array(IngredientCatalogue.get_expanded_rows()) # Appends every expanded ingredient family through the same canonical ingredient concept.
     for index: int in range(rows.size()): # Visits each stable catalogue definition once.
         var item_id: StringName = StringName(rows[index][0]) # Uses the actual inventory identity for refresh and stacking.
         var health: float = 0.0 # Tracks this item's health maximum increase.
