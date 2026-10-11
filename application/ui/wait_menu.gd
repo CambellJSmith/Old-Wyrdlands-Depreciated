@@ -32,9 +32,15 @@ func _ready() -> void: # Wires the authored controls and starts the overlay clos
     _refresh_labels() # Initializes authored placeholder text from live state when available.
 
 func is_open() -> bool: # Reports whether the wait overlay currently owns interaction.
-    return _is_open # Keeps state mutation inside set_open().
+    return _is_open # Keeps state mutation inside the wait-menu controller.
 
-func set_open(enabled: bool) -> void: # Applies visibility and gameplay-input ownership together.
+func set_open(enabled: bool) -> void: # Opens with the standard one-hour selection or closes the shared wait interface.
+    _set_open(enabled, MINIMUM_WAIT_HOURS) # Routes ordinary waiting through the same configurable opening path used by bedrolls.
+
+func open_with_hours(hours: int) -> void: # Opens the shared wait interface with a caller-selected initial duration.
+    _set_open(true, clampi(hours, MINIMUM_WAIT_HOURS, MAXIMUM_WAIT_HOURS)) # Preserves the shared range while allowing contextual defaults such as bedroll rest.
+
+func _set_open(enabled: bool, initial_hours: int) -> void: # Applies visibility, initial duration, and gameplay-input ownership together.
     if enabled == _is_open: # Detects requests that would not change overlay state.
         return # Avoids redundant focus, mouse, and input mutations.
     if enabled: # Validates gameplay state before taking ownership.
@@ -47,7 +53,7 @@ func set_open(enabled: bool) -> void: # Applies visibility and gameplay-input ow
     visible = enabled # Mirrors state into CanvasLayer visibility.
     _player.set_gameplay_input_enabled(not enabled) # Releases or restores gameplay input through the player's shared ownership API.
     if enabled: # Initializes each newly opened wait session.
-        _hours_slider.value = MINIMUM_WAIT_HOURS # Starts each session at one hour rather than retaining an accidental previous choice.
+        _hours_slider.value = clampi(initial_hours, MINIMUM_WAIT_HOURS, MAXIMUM_WAIT_HOURS) # Applies the caller's contextual default without changing the supported range.
         _refresh_labels() # Shows current and resulting time immediately.
         _hours_slider.grab_focus() # Gives keyboard and controller users an immediate adjustable control.
 
@@ -90,7 +96,7 @@ func _confirm_wait() -> void: # Advances authoritative world time by the selecte
         set_open(false) # Returns control instead of trapping the player in an unusable overlay.
         return # Leaves world time unchanged.
     var wait_hours: float = float(roundi(_hours_slider.value)) # Resolves the selected whole-hour duration once for the authoritative update.
-    _cycle.set_time_of_day_hours(_cycle.get_time_of_day_hours() + wait_hours) # Reuses the exact time-advance mechanism used by bedroll rest.
+    _cycle.set_time_of_day_hours(_cycle.get_time_of_day_hours() + wait_hours) # Advances the one authoritative world clock for both ordinary waiting and bedroll rest.
     set_open(false) # Returns gameplay input after the skip is complete.
 
 func _on_hours_changed(_value: float) -> void: # Refreshes text whenever the native slider selection changes.
@@ -99,7 +105,7 @@ func _on_hours_changed(_value: float) -> void: # Refreshes text whenever the nat
 func _resolve_cycle() -> void: # Finds the active world clock without creating a global singleton.
     if is_instance_valid(_cycle): # Retains an already resolved live cycle.
         return # Avoids repeated scene-tree group scans.
-    _cycle = get_tree().get_first_node_in_group(DayNightCycle.GROUP_NAME) as DayNightCycle # Resolves the same cycle used by bedroll rest.
+    _cycle = get_tree().get_first_node_in_group(DayNightCycle.GROUP_NAME) as DayNightCycle # Resolves the authoritative cycle used by every waiting entry point.
 
 func _refresh_labels() -> void: # Formats selected duration plus current and resulting clock values.
     var hours: int = clampi(roundi(_hours_slider.value), MINIMUM_WAIT_HOURS, MAXIMUM_WAIT_HOURS) # Normalizes the native slider value into the supported integer range.
