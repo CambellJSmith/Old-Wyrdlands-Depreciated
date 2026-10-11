@@ -97,9 +97,9 @@ func _play_weapon_swing() -> void: # Animates windup, diagonal strike, follow-th
 func _play_tool_swing() -> void: # Animates a heavier overhead work swing for pickaxes and similar tools.
     var windup_position: Vector3 = _rest_position + Vector3(0.02, 0.085, 0.055) # Raises the tool and pulls it back before the downward stroke.
     var windup_rotation: Vector3 = _rest_rotation + Vector3(deg_to_rad(40.0), 0.0, deg_to_rad(10.0)) # Rotates the tool into a high overhead preparation pose.
-    var strike_position: Vector3 = _rest_position + Vector3(-0.025, -0.105, -0.045) # Drives the tool down and slightly forward into the contact point.
+    var strike_position: Vector3 = _rest_position + Vector3(-0.025, 0.30, -0.045) # Extends the grip so the forward-rotating cutting head stays visible through contact.
     var strike_rotation: Vector3 = Vector3(deg_to_rad(-75.0), 0.0, deg_to_rad(-5.0)) # Rotates the tool through a forceful downward working arc.
-    var follow_position: Vector3 = _rest_position + Vector3(-0.03, -0.125, 0.015) # Carries the heavy tool below contact to preserve visible momentum.
+    var follow_position: Vector3 = _rest_position + Vector3(-0.03, 0.15, 0.015) # Lowers the grip after contact while retaining visible follow-through.
     var follow_rotation: Vector3 = Vector3(deg_to_rad(-90.0), 0.0, deg_to_rad(-5.0)) # Continues the tool rotation briefly after impact.
     _swing_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS) # Creates a node-bound tween for the complete staged tool motion.
     _swing_tween.set_trans(Tween.TRANS_QUAD) # Uses smooth acceleration curves while retaining a weighty feel.
