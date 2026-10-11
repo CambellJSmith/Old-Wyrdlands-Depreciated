@@ -3,7 +3,7 @@ class_name FantasyFoodCatalogue # Supply one focused family of fantasy inventory
 
 const CATEGORY: int = InventoryCategory.Type.FOOD # Keep actual food in its dedicated inventory tab.
 const MAXIMUM_QUANTITY: int = 3 # Bound the quantity contributed by one random loot roll.
-const ROWS: Array[Array] = [ # Store stable identity, title, weight, description and relative loot frequency.
+const ROWS: Array[Array] = [ # Retain historical source positions for stable loot and boosts; get_rows returns reviewed food.
     ["red_apple", "Red Apple", 0.18, "A crisp orchard apple with a waxy red skin.", 4], # Describe one authored inventory item for this family.
     ["green_pear", "Green Pear", 0.2, "A firm pear picked before the autumn rains.", 4], # Describe one authored inventory item for this family.
     ["wild_plum", "Wild Plum", 0.04, "A tart purple plum gathered from a hedgerow.", 4], # Describe one authored inventory item for this family.
@@ -77,3 +77,9 @@ const ROWS: Array[Array] = [ # Store stable identity, title, weight, description
     ["travellers_hotpot", "Traveller's Hotpot", 0.62, "Beans, roots and smoked meat simmered together.", 3], # Adds a distinctive prepared ingredient to ordinary loot.
     ["orchard_cider_bread", "Orchard Cider Bread", 0.3, "A soft loaf with a gentle apple fragrance.", 3], # Adds a distinctive prepared ingredient to ordinary loot.
 ] # Complete the reusable authored family without allocating scene resources.
+
+static func get_rows() -> Array[Array]: # Expose actual food independently from historical source cohort placement.
+    var rows: Array[Array] = ConsumableClassification.rows_in_category(ROWS, CATEGORY, CATEGORY) # Exclude raw cooking components from the historical food cohort.
+    for family_index: int in range(IngredientCatalogue.get_family_count()): # Include reviewed ready-to-eat foods stored in historical ingredient cohorts.
+        rows.append_array(ConsumableClassification.rows_in_category(IngredientCatalogue.get_family_rows(family_index), IngredientCatalogue.CATEGORY, CATEGORY)) # Keep whole fruits and shelled nuts in the logical food list.
+    return rows # Supply the same Food membership used by canonical inventory definitions.
