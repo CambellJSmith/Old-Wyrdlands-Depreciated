@@ -70,12 +70,14 @@ func run():
     player.set_physics_process(true)
     population._profile__process(1.1)
     var deadline := Time.get_ticks_msec()+20000
-    while Time.get_ticks_msec()<deadline and population.get_child_count()<VillagerPopulationStreamer.TRAVELLER_LIMIT+8:
+    while Time.get_ticks_msec()<deadline and population.get_child_count()<VillagerPopulationStreamer.TRAVELLER_LIMIT+9:
         await process_frame
     var residents := 0
     var guards := 0
+    var wizards: int = 0 # Count resident wizards independently from ordinary residents.
     for npc in population.get_children():
         if npc.role=="resident": residents+=1
+        if npc.model_index == SettlementWizardPopulation.MODEL_INDEX: wizards += 1 # Require the local wizard to receive a slot even with full road traffic.
         if npc.role=="knight_patrol": guards+=1
     var road_still_pending: bool = population._refreshing
     sampler.blocked=false
@@ -83,6 +85,6 @@ func run():
     game.queue_free()
     scheduler.queue_free()
     await process_frame
-    assert(road_still_pending and residents==6 and guards==2,"Town locals must spawn despite a full traveller allowance and blocked road update")
-    print("PASS six town residents and two guards spawn with 48 travellers already present while road validation remains pending")
+    assert(road_still_pending and residents==7 and guards==2 and wizards==1,"Town locals must spawn despite a full traveller allowance and blocked road update")
+    print("PASS six ordinary town residents, one wizard and two guards spawn with 48 travellers already present while road validation remains pending")
     quit()
