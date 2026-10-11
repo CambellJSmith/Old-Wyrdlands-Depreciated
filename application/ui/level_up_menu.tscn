@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://application/ui/level_up_menu.gd" id="1_level_up"]
 
@@ -64,42 +64,6 @@ content_margin_top = 8.0
 content_margin_right = 12.0
 content_margin_bottom = 8.0
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_level_button"]
-bg_color = Color(0.72, 0.48, 0.12, 0.96)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.95, 0.76, 0.31, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_level_button_hover"]
-bg_color = Color(0.86, 0.59, 0.16, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(1, 0.86, 0.48, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_level_button_pressed"]
-bg_color = Color(0.55, 0.35, 0.08, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.95, 0.76, 0.31, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
-
 [node name="LevelUpMenu" type="Control"]
 layout_mode = 3
 anchors_preset = 15
@@ -109,24 +73,6 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("1_level_up")
-
-[node name="LevelUpButton" type="Button" parent="."]
-layout_mode = 0
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -190.0
-offset_top = 202.0
-offset_right = -20.0
-offset_bottom = 240.0
-grow_horizontal = 0
-theme_override_colors/font_color = Color(0.06, 0.045, 0.02, 1)
-theme_override_colors/font_hover_color = Color(0.04, 0.03, 0.01, 1)
-theme_override_colors/font_pressed_color = Color(0.92, 0.84, 0.64, 1)
-theme_override_font_sizes/font_size = 15
-theme_override_styles/normal = SubResource("StyleBoxFlat_level_button")
-theme_override_styles/hover = SubResource("StyleBoxFlat_level_button_hover")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_level_button_pressed")
-text = "Level Up"
 
 [node name="UpgradePanel" type="PanelContainer" parent="."]
 layout_mode = 0
