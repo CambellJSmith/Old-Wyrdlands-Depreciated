@@ -13,24 +13,24 @@ static func get_family_count() -> int: # Report how many authored non-food ingre
 static func get_family_rows(family_index: int) -> Array[Array]: # Resolve one authored ingredient family's rows without exposing family concepts to consumers.
     match family_index: # Map the stable family index to its authored data shard.
         0: return FantasyIngredientCatalogue.ROWS # Return the original gathered and material ingredient rows.
-        1: return PotionHerbCatalogue.ROWS # Return herb and leaf ingredient rows from the expanded data shard.
-        2: return PotionFlowerCatalogue.ROWS # Return flower and seed ingredient rows from the expanded data shard.
-        3: return PotionRootCatalogue.ROWS # Return root and bark ingredient rows from the expanded data shard.
-        4: return PotionFungusCatalogue.ROWS # Return fungus and moss ingredient rows from the expanded data shard.
-        5: return PotionMineralCatalogue.ROWS # Return mineral and salt ingredient rows from the expanded data shard.
-        6: return PotionCreatureCatalogue.ROWS # Return creature-derived ingredient rows from the expanded data shard.
+        1: return IngredientHerbCatalogue.ROWS # Return herb and leaf ingredient rows from the expanded data shard.
+        2: return IngredientFlowerCatalogue.ROWS # Return flower and seed ingredient rows from the expanded data shard.
+        3: return IngredientRootCatalogue.ROWS # Return root and bark ingredient rows from the expanded data shard.
+        4: return IngredientFungusCatalogue.ROWS # Return fungus and moss ingredient rows from the expanded data shard.
+        5: return IngredientMineralCatalogue.ROWS # Return mineral and salt ingredient rows from the expanded data shard.
+        6: return IngredientCreatureCatalogue.ROWS # Return creature-derived ingredient rows from the expanded data shard.
     var empty_rows: Array[Array] = [] # Provide a strongly typed empty result for invalid family indices.
     return empty_rows # Keep invalid family requests safe without inventing catalogue data.
 
 static func get_family_maximum_quantity(family_index: int) -> int: # Preserve each authored family's existing random-loot bundle limit.
     match family_index: # Resolve the quantity rule from the same stable family ordering as the rows.
         0: return FantasyIngredientCatalogue.MAXIMUM_QUANTITY # Preserve the original ingredient bundle limit.
-        1: return PotionHerbCatalogue.MAXIMUM_QUANTITY # Preserve herb and leaf bundle limits.
-        2: return PotionFlowerCatalogue.MAXIMUM_QUANTITY # Preserve flower and seed bundle limits.
-        3: return PotionRootCatalogue.MAXIMUM_QUANTITY # Preserve root and bark bundle limits.
-        4: return PotionFungusCatalogue.MAXIMUM_QUANTITY # Preserve fungus and moss bundle limits.
-        5: return PotionMineralCatalogue.MAXIMUM_QUANTITY # Preserve mineral and salt bundle limits.
-        6: return PotionCreatureCatalogue.MAXIMUM_QUANTITY # Preserve creature-derived bundle limits.
+        1: return IngredientHerbCatalogue.MAXIMUM_QUANTITY # Preserve herb and leaf bundle limits.
+        2: return IngredientFlowerCatalogue.MAXIMUM_QUANTITY # Preserve flower and seed bundle limits.
+        3: return IngredientRootCatalogue.MAXIMUM_QUANTITY # Preserve root and bark bundle limits.
+        4: return IngredientFungusCatalogue.MAXIMUM_QUANTITY # Preserve fungus and moss bundle limits.
+        5: return IngredientMineralCatalogue.MAXIMUM_QUANTITY # Preserve mineral and salt bundle limits.
+        6: return IngredientCreatureCatalogue.MAXIMUM_QUANTITY # Preserve creature-derived bundle limits.
     return 0 # Reject invalid family indices with an unusable quantity rather than silently changing loot behavior.
 
 static func get_family_frequency(family_index: int) -> int: # Preserve authored ordinary-loot weighting while registering ingredients through one concept.
