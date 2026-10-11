@@ -1,0 +1,136 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://application/ui/wait_menu.gd" id="1_wait"]
+
+[sub_resource type="StyleBoxFlat" id="panel"]
+bg_color = Color(0.055, 0.062, 0.072, 0.98)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.27, 0.30, 0.34, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 12
+
+[node name="WaitMenu" type="CanvasLayer"]
+layer = 97
+script = ExtResource("1_wait")
+
+[node name="Dimmer" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+color = Color(0, 0, 0, 0.52)
+
+[node name="Center" type="CenterContainer" parent="Dimmer"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="Dimmer/Center"]
+custom_minimum_size = Vector2(520, 330)
+layout_mode = 2
+theme_override_styles/panel = SubResource("panel")
+
+[node name="Margin" type="MarginContainer" parent="Dimmer/Center/Panel"]
+layout_mode = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 24
+
+[node name="Layout" type="VBoxContainer" parent="Dimmer/Center/Panel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="Dimmer/Center/Panel/Margin/Layout"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "Wait"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="Dimmer/Center/Panel/Margin/Layout"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.67, 0.70, 0.74, 1)
+text = "Choose How Long To Pass The Time"
+horizontal_alignment = 1
+
+[node name="Separator" type="HSeparator" parent="Dimmer/Center/Panel/Margin/Layout"]
+layout_mode = 2
+
+[node name="Times" type="HBoxContainer" parent="Dimmer/Center/Panel/Margin/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="CurrentTime" type="Label" parent="Dimmer/Center/Panel/Margin/Layout/Times"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Current Time  --:--"
+
+[node name="TargetTime" type="Label" parent="Dimmer/Center/Panel/Margin/Layout/Times"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "After Waiting  --:--"
+horizontal_alignment = 2
+
+[node name="HoursLabel" type="Label" parent="Dimmer/Center/Panel/Margin/Layout"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "1 Hour"
+horizontal_alignment = 1
+
+[node name="HoursSlider" type="HSlider" parent="Dimmer/Center/Panel/Margin/Layout"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+min_value = 1.0
+max_value = 24.0
+step = 1.0
+value = 1.0
+tick_count = 24
+ticks_on_borders = true
+
+[node name="RangeLabels" type="HBoxContainer" parent="Dimmer/Center/Panel/Margin/Layout"]
+layout_mode = 2
+
+[node name="Minimum" type="Label" parent="Dimmer/Center/Panel/Margin/Layout/RangeLabels"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.55, 0.58, 0.62, 1)
+text = "1 Hour"
+
+[node name="Maximum" type="Label" parent="Dimmer/Center/Panel/Margin/Layout/RangeLabels"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.58, 0.62, 1)
+text = "24 Hours"
+
+[node name="Actions" type="HBoxContainer" parent="Dimmer/Center/Panel/Margin/Layout"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 12
+
+[node name="Wait" type="Button" parent="Dimmer/Center/Panel/Margin/Layout/Actions"]
+custom_minimum_size = Vector2(150, 42)
+layout_mode = 2
+text = "Wait"
+
+[node name="Cancel" type="Button" parent="Dimmer/Center/Panel/Margin/Layout/Actions"]
+custom_minimum_size = Vector2(150, 42)
+layout_mode = 2
+text = "Cancel"
+
+[node name="Hint" type="Label" parent="Dimmer/Center/Panel/Margin/Layout"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.58, 0.62, 1)
+theme_override_font_sizes/font_size = 13
+text = "T / D-Pad Down To Close  ·  Left / Right To Adjust  ·  A To Confirm"
+horizontal_alignment = 1
