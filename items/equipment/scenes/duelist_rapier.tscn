@@ -6,6 +6,6 @@
 [node name="DuelistRapier" type="Node3D"]
 script = ExtResource("1_melee")
 rotation_degrees = Vector3(-8, -18, -10)
-motion_profile = 0
+motion_profile = 2
 
 [node name="Model" parent="." instance=ExtResource("2_model")]
