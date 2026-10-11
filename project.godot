@@ -36,6 +36,10 @@ Button_Dpad_North={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":75), Object(InputEventJoypadButton,"button_index":11)]
 }
+Wait={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":84), Object(InputEventJoypadButton,"button_index":12)]
+}
 Button_Select={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":77), Object(InputEventJoypadButton,"button_index":4)]

@@ -39,6 +39,7 @@
 [ext_resource type="PackedScene" path="res://application/map/map_screen.tscn" id="41_map_ui"]
 
 [ext_resource type="PackedScene" path="res://application/ui/magic/magic_interface.tscn" id="42_magic_ui"]
+[ext_resource type="PackedScene" path="res://application/ui/wait_menu.tscn" id="43_wait_ui"]
 
 [node name="Game" type="Node3D" unique_id=1438919531]
 script = ExtResource("1_game")
@@ -151,5 +152,7 @@ script = ExtResource("39_radiant")
 script = ExtResource("40_map")
 
 [node name="MapScreen" parent="." instance=ExtResource("41_map_ui")]
+
+[node name="WaitMenu" parent="." instance=ExtResource("43_wait_ui")]
 
 [node name="MagicInterface" parent="." instance=ExtResource("42_magic_ui")]
