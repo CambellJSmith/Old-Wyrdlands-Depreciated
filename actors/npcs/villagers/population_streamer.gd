@@ -33,7 +33,12 @@ func _profile__process(delta: float):
 	_sampler.set_traffic_wave(int(Time.get_unix_time_from_system())/TRAFFIC_INTERVAL)
 	var position_world = _terrain.local_to_world_position(_player.global_position)
 	var point = Vector2(position_world.x,position_world.z)
-	for group in _groups.values():
+	for key in _groups.keys():
+		var group: Array = _groups.get(key,[]).filter(func(npc): return is_instance_valid(npc) and npc.is_inside_tree())
+		if group.is_empty():
+			_groups.erase(key)
+			continue
+		_groups[key] = group
 		for npc: Villager in group:
 			npc.set_active(point.distance_to(Vector2(npc.world_position.x,npc.world_position.z)) < LOAD_DISTANCE)
 	_elapsed += delta
@@ -50,13 +55,16 @@ func _profile__process(delta: float):
 
 func _refresh(point: Vector2):
 	for key in _groups.keys():
-		var group: Array = _groups.get(key,[])
+		var group: Array = _groups.get(key,[]).filter(func(npc): return is_instance_valid(npc) and npc.is_inside_tree())
 		if group.is_empty(): _groups.erase(key); continue
+		_groups[key] = group
 		var nearby = false
-		for npc in group:
-			if point.distance_to(Vector2(npc.world_position.x,npc.world_position.z)) < UNLOAD_DISTANCE: nearby = true
+		for npc: Villager in group:
+			if npc.is_adventuring_with_player() or point.distance_to(Vector2(npc.world_position.x,npc.world_position.z)) < UNLOAD_DISTANCE: nearby = true # Keep a recruited member's deterministic source group alive while the actor travels under DynamicEntities.
 		if not nearby:
-			for npc in group: remove_child(npc); npc.queue_free()
+			for npc: Villager in group:
+				if npc.get_parent() == self: remove_child(npc)
+				npc.queue_free()
 			_groups.erase(key)
 	for cell in _settlements._towns:
 		var definition: Dictionary = _settlements._towns[cell].get_meta("definition")
@@ -77,12 +85,15 @@ func _villager_children() -> Array[Villager]:
 	var villagers: Array[Villager] = []
 	for child in get_children():
 		if child is Villager: villagers.append(child as Villager)
+	for group: Array in _groups.values(): # Include recruited actors reparented under DynamicEntities so their deterministic definition is never duplicated.
+		for npc in group:
+			if is_instance_valid(npc) and npc is Villager and not villagers.has(npc): villagers.append(npc as Villager)
 	return villagers
 
 func _spawn(key: String, definitions: Array[Dictionary], point: Vector2):
 	if definitions.is_empty(): return
 	var group: Array[Villager] = []
-	group.assign(_groups.get(key,[]))
+	group.assign(_groups.get(key,[]).filter(func(npc): return is_instance_valid(npc) and npc.is_inside_tree()))
 	for definition in definitions:
 		var villagers: Array[Villager] = _villager_children()
 		var exists := false
@@ -126,7 +137,7 @@ func perform_nearby(action: String) -> bool:
 func _spawn_incremental(key: String, definitions: Array[Dictionary], point: Vector2, scheduler: GenerationScheduler):
 	if definitions.is_empty(): return
 	var group: Array[Villager] = []
-	group.assign(_groups.get(key,[]))
+	group.assign(_groups.get(key,[]).filter(func(npc): return is_instance_valid(npc) and npc.is_inside_tree()))
 	for definition in definitions:
 		if not await scheduler.checkpoint(): return
 		var villagers: Array[Villager] = _villager_children()
@@ -163,13 +174,16 @@ func _spawn_incremental(key: String, definitions: Array[Dictionary], point: Vect
 func _refresh_local_incremental(point: Vector2, scheduler: GenerationScheduler):
 	for key in _groups.keys():
 		if not await scheduler.checkpoint(): return
-		var group: Array = _groups.get(key,[])
+		var group: Array = _groups.get(key,[]).filter(func(npc): return is_instance_valid(npc) and npc.is_inside_tree())
 		if group.is_empty(): _groups.erase(key); continue
+		_groups[key] = group
 		var nearby = false
-		for npc in group:
-			if point.distance_to(Vector2(npc.world_position.x,npc.world_position.z)) < UNLOAD_DISTANCE: nearby = true
+		for npc: Villager in group:
+			if npc.is_adventuring_with_player() or point.distance_to(Vector2(npc.world_position.x,npc.world_position.z)) < UNLOAD_DISTANCE: nearby = true # Preserve groups containing active party members across async streaming refreshes.
 		if not nearby:
-			for npc in group: remove_child(npc); npc.queue_free()
+			for npc: Villager in group:
+				if npc.get_parent() == self: remove_child(npc)
+				npc.queue_free()
 			_groups.erase(key)
 	for cell in _settlements._towns.keys():
 		if not await scheduler.checkpoint(): return
@@ -213,4 +227,4 @@ func _link_party(group: Array[Villager]) -> void:
 	for npc in group: leaders[npc.get_meta("spawn_seed")] = npc
 	for npc in group:
 		var leader = leaders.get(npc.get_meta("leader_seed"))
-		if is_instance_valid(leader) and leader != npc: npc.follow_leader = weakref(leader)
+		if is_instance_valid(leader) and leader != npc and not npc.is_adventuring_with_player(): npc.follow_leader = weakref(leader) # Never restore generated formation leadership over a recruited player's party follower.
