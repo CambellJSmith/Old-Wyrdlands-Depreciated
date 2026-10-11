@@ -26,7 +26,7 @@ var _displayed_category: int = -1 # Tracks the category currently represented by
 func _ready() -> void: # Configures controls and resolves the active player-owned inventory dependencies.
     layer = INVENTORY_LAYER # Applies the dedicated inventory draw layer.
     process_mode = Node.PROCESS_MODE_ALWAYS # Keeps inventory interaction responsive while gameplay is paused or input-disabled.
-    _configure_category_tabs() # Builds the six stable tabs from the shared category model.
+    _configure_category_tabs() # Builds the stable tabs from the shared category model and display order.
     _configure_item_tree() # Configures table columns and sizing once.
     if not _item_tree.item_activated.is_connected(_on_item_activated): # Preserves the existing equip-on-activation interaction without duplicate connections.
         _item_tree.item_activated.connect(_on_item_activated) # Routes row activation into equipment toggling for equippable items.
@@ -71,21 +71,23 @@ func _process(_delta: float) -> void: # Keeps the open inventory synchronized wi
 
     var maximum_weight: float = _inventory.get_maximum_weight() # Reads the live stamina-derived carrying capacity.
     var equipment_revision: int = _equipment.get_revision() if _equipment != null else -1 # Reads equipment changes only when equipment support is present.
-    var selected_category: int = _get_selected_category() # Reads the active TabBar category through the shared category indices.
+    var selected_category: int = _get_selected_category() # Reads the active TabBar category through the shared category mapping.
+    var shows_consumable_timers: bool = selected_category == InventoryCategory.Type.FOOD or selected_category == InventoryCategory.Type.INGREDIENTS # Detects tabs containing the timed edible effects shown in row status.
     if ( # Detects every state change that can affect visible inventory content.
         _inventory.get_revision() != _displayed_inventory_revision # Refreshes when held stacks or quantities change.
-        or (selected_category == InventoryCategory.Type.INGREDIENTS and int(Time.get_ticks_msec() / 1000) != _displayed_effect_second) # Updates visible ingredient timers once per second.
+        or (shows_consumable_timers and int(Time.get_ticks_msec() / 1000) != _displayed_effect_second) # Updates visible food and ingredient timers once per second.
         or equipment_revision != _displayed_equipment_revision # Refreshes when equipped status changes.
         or not is_equal_approx(maximum_weight, _displayed_maximum_weight) # Refreshes when the live carrying capacity changes.
         or selected_category != _displayed_category # Refreshes when the user selects another category tab.
     ): # Completes the refresh condition.
         _refresh_inventory() # Rebuilds only when visible state actually changed.
 
-func _configure_category_tabs() -> void: # Builds the stable inventory tabs directly from the shared category definition.
+func _configure_category_tabs() -> void: # Builds inventory tabs from stable categories through their independent presentation order.
     _category_tabs.clear_tabs() # Removes any scene-authored placeholder tabs before deterministic setup.
-    for category: int in range(InventoryCategory.get_count()): # Visits categories in the exact requested display order.
+    for tab_index: int in range(InventoryCategory.get_tab_count()): # Visits every visible tab position in the requested display order.
+        var category: int = InventoryCategory.get_tab_category(tab_index) # Resolves the stable category represented at this tab position.
         _category_tabs.add_tab(InventoryCategory.get_display_name(category)) # Adds one visible tab using the centralized user-facing label.
-    _category_tabs.current_tab = InventoryCategory.Type.WEAPONS_TOOLS # Opens inventory on Weapons/Tools by default for the current equipment-heavy starting loadout.
+    _category_tabs.current_tab = InventoryCategory.get_tab_index(InventoryCategory.Type.WEAPONS_TOOLS) # Opens inventory on Weapons/Tools by default for the current equipment-heavy starting loadout.
 
 func _configure_item_tree() -> void: # Configures the reusable table columns shared by every inventory category.
     _item_tree.columns = 5 # Provides item identity, quantity, unit weight, stack weight, and status columns.
@@ -117,7 +119,7 @@ func _set_inventory_open(enabled: bool) -> void: # Applies inventory visibility 
     if _player != null: # Verifies the player still exists when leaving the inventory.
         _player.set_gameplay_input_enabled(true) # Restores ordinary gameplay controls after the overlay closes.
 
-func _on_item_activated() -> void: # Toggles equipment when the activated inventory row represents an equippable item.
+func _on_item_activated() -> void: # Handles the action associated with the activated inventory row.
     if not _is_open or _equipment == null: # Rejects activation outside an interactive inventory or without equipment support.
         return # Leaves non-equipment inventory behavior unchanged.
     var selected: TreeItem = _item_tree.get_selected() # Reads the currently activated table row.
@@ -127,18 +129,18 @@ func _on_item_activated() -> void: # Toggles equipment when the activated invent
     if metadata == null: # Detects informational rows such as empty-category messages.
         return # Leaves informational rows inert.
     var item_id: StringName = StringName(str(metadata)) # Converts row metadata back into the stable item identifier type.
-    if IngredientStatBoosts.get_effect(item_id).size() > 0: # Activates one owned ingredient from its inventory row.
+    if IngredientStatBoosts.get_effect(item_id).size() > 0: # Activates one owned food or ingredient with a timed stat effect.
         if _vitals != null and _inventory.remove_item(item_id, 1) == 1: # Consumes exactly one unit only when the player can receive its effect.
             _vitals.apply_ingredient(item_id) # Adds a new distinct bonus or refreshes this item's timer.
             _refresh_inventory() # Updates quantity, capacity, and status immediately.
-        return # Keeps ingredients separate from books and equipment.
+        return # Keeps consumables separate from books and equipment.
     if not SpellCatalogue.spell_from_tome(item_id).is_empty(): # Let functional books teach actual spells through normal inventory activation.
         var caster: MagicCaster = _player.get_node("MagicCaster") as MagicCaster # Resolve permanent learned abilities independently from item stacks.
         SpellLearning.learn_tome(caster, _inventory, item_id) # Consume only an owned unlearned tome through shared validation.
         _refresh_inventory() # Show remaining physical book stock immediately.
         return # Keep spell learning separate from equipment assignment.
     if not EquipmentCatalog.is_equippable(item_id): # Rejects rows that are not registered weapon or tool definitions.
-        return # Leaves potion, book, ingredient, armour, and miscellaneous rows unaffected.
+        return # Leaves food, potion, book, ingredient, armour, and miscellaneous rows unaffected.
     if _equipment.get_equipped_item_id() == item_id: # Detects activation of the item currently in hand.
         _equipment.unequip() # Removes the active equipment item.
     else: # Handles activation of another equippable inventory row.
@@ -179,12 +181,12 @@ func _refresh_inventory() -> void: # Rebuilds category counts, filtered rows, eq
         if EquipmentCatalog.is_equippable(item_id): # Detects registered weapons and tools that support direct inventory equipping.
             row_item.set_text(4, "EQUIPPED" if item_id == equipped_item_id else "READY") # Shows whether the equipment is active or available.
             row_item.set_tooltip_text(0, "Double-click or press Enter to equip/unequip.") # Documents the existing activation interaction on equippable rows.
-        elif _vitals != null and not IngredientStatBoosts.get_effect(item_id).is_empty(): # Presents consumable ingredient status.
+        elif _vitals != null and not IngredientStatBoosts.get_effect(item_id).is_empty(): # Presents consumable food or ingredient status.
             var remaining: float = _vitals.get_ingredient_remaining(item_id) # Reads this item's independent timer.
             row_item.set_text(4, "%d:%02d" % [int(ceili(remaining) / 60), ceili(remaining) % 60] if remaining > 0.0 else "EAT") # Marks active effects and available consumption.
             var effect: Dictionary = IngredientStatBoosts.get_effect(item_id) # Reads authored magnitudes for the tooltip.
             var effect_text: String = "Health +%g, Stamina +%g, Mana +%g for %d minutes. Double-click or press Enter to eat; another serving refreshes its timer." % [effect["health"], effect["stamina"], effect["mana"], int(effect["duration"] / 60.0)] # Explains the temporary maximum-stat bonuses.
-            row_item.set_tooltip_text(0, (description + "\n\n" if not description.is_empty() else "") + effect_text) # Keeps authored ingredient flavour alongside its gameplay effect.
+            row_item.set_tooltip_text(0, (description + "\n\n" if not description.is_empty() else "") + effect_text) # Keeps authored food or ingredient flavour alongside its gameplay effect.
         else: # Handles all ordinary inventory items without equipment behavior.
             row_item.set_text(4, "-") # Leaves the general status column intentionally empty for unsupported item actions.
         for numeric_column: int in range(1, 4): # Visits quantity and weight columns.
@@ -213,12 +215,10 @@ func _refresh_inventory() -> void: # Rebuilds category counts, filtered rows, eq
     _displayed_category = selected_category # Records the category represented by the current item rows.
 
 func _refresh_category_tab_titles() -> void: # Updates every tab with its current number of held item units.
-    for category: int in range(InventoryCategory.get_count()): # Visits each category in stable tab order.
+    for tab_index: int in range(InventoryCategory.get_tab_count()): # Visits each visible tab position in presentation order.
+        var category: int = InventoryCategory.get_tab_category(tab_index) # Resolves the stable category represented by this tab.
         var item_count: int = _inventory.get_total_item_count_for_category(category) if _inventory != null else 0 # Reads the authoritative quantity total without creating filtered arrays.
-        _category_tabs.set_tab_title(category, "%s (%d)" % [InventoryCategory.get_display_name(category), item_count]) # Shows a concise live count beside each category name.
+        _category_tabs.set_tab_title(tab_index, "%s (%d)" % [InventoryCategory.get_display_name(category), item_count]) # Shows a concise live count beside each category name.
 
-func _get_selected_category() -> int: # Resolves the active TabBar index into a safe inventory category.
-    var category: int = _category_tabs.current_tab # Reads the current tab directly so no category-change signal is required.
-    if not InventoryCategory.is_valid(category): # Handles startup or malformed TabBar state defensively.
-        return InventoryCategory.Type.WEAPONS_TOOLS # Falls back to the first requested category.
-    return category # Returns the valid category matching the active tab.
+func _get_selected_category() -> int: # Resolves the active TabBar index into a safe stable inventory category.
+    return InventoryCategory.get_tab_category(_category_tabs.current_tab) # Uses the shared presentation mapping so tab order never changes persisted category meaning.
