@@ -29,7 +29,7 @@ func initialize(vitals: PlayerVitals) -> void: # Connects the HUD to the player-
 func _process(_delta: float) -> void: # Refreshes the bars only when authoritative resource values have changed.
     if _vitals == null or _vitals.get_revision() == _displayed_revision: # Detects unavailable or unchanged player resources.
         return # Avoids redundant progress-bar assignments every frame.
-    _refresh_from_vitals() # Applies the latest current and maximum health, stamina, and mana values.
+    _refresh_from_vitals() # Applies the latest current and maximum health, stamina, mana, and visible XP progress.
 
 func set_health(current_value: float, maximum_value: float) -> void: # Updates health using explicit current and maximum values for compatibility with direct callers.
     _rings.health = clampf(current_value / maxf(maximum_value, MINIMUM_RESOURCE_MAXIMUM), 0.0, 1.0)
@@ -46,11 +46,11 @@ func set_all_resources(health: float, health_maximum: float, stamina: float, sta
     set_stamina(stamina, stamina_maximum) # Applies the supplied stamina state.
     set_mana(mana, mana_maximum) # Applies the supplied mana state.
 
-func _refresh_from_vitals() -> void: # Copies the complete player resource state into the three authored progress bars.
+func _refresh_from_vitals() -> void: # Copies the complete player resource state into the authored resource rings.
     if _vitals == null: # Handles calls before game composition supplies the resource model.
         return # Leaves authored defaults visible until initialization completes.
     set_all_resources(_vitals.get_health(), _vitals.get_maximum_health(), _vitals.get_stamina(), _vitals.get_maximum_stamina(), _vitals.get_mana(), _vitals.get_maximum_mana()) # Keeps all displayed resources synchronized with player-owned values.
-    _rings.experience = _vitals.get_experience() / _vitals.get_experience_to_level()
+    _rings.experience = _vitals.get_experience_ratio() # Displays at most one full XP ring while any surplus remains banked invisibly for later level choices.
     _rings.queue_redraw()
     _displayed_revision = _vitals.get_revision() # Records the rendered resource revision.
 
