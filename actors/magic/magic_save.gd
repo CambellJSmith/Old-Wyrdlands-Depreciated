@@ -16,6 +16,9 @@ static func valid(data: Variant) -> bool: # Validate learned spells, selected sl
         if not seen.has(id): return false # Require selected spells to actually be learned.
         var delivery: int = SpellDefinition.Delivery.PROJECTILE if field == "primary" else SpellDefinition.Delivery.SELF # Require the appropriate application method for each slot.
         if SpellCatalogue.get_spell(StringName(id)).get_delivery() != delivery: return false # Reject mismatched spell slot delivery.
+    var equipped: Variant = data.get("equipped", "") # Accept saves created before magic occupied the attack slot.
+    if not equipped is String: return false # Require a stable primitive active spell identity.
+    if not equipped.is_empty() and not seen.has(equipped): return false # Reject active magic that the actor has not learned.
     for field: String in ["mana", "cooldown", "regen_delay"]: # Validate detached numeric casting state.
         var value: Variant = data.get(field) # Read the persisted resource or timer.
         if not (value is int or value is float) or not is_finite(float(value)) or value < 0.0: return false # Require finite nonnegative casting state.

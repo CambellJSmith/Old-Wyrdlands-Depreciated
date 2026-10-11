@@ -13,6 +13,7 @@ const PREVIOUS_ACTION: StringName = &"EquipmentPrevious"
 @onready var _arms: FirstPersonArms = $"../Head/Camera3D/Arms"
 
 var _equipped_definition: EquipmentDefinition
+var _equipped_spell: StringName = &"" # Share one active attack slot between physical equipment and learned magic.
 var _equipped_item: EquippedItem
 var _observed_inventory_revision: int = -1
 var _revision: int = 0
@@ -30,6 +31,18 @@ func get_equipped_item_id() -> StringName:
 
 func get_equipped_definition() -> EquipmentDefinition:
     return _equipped_definition
+
+func get_equipped_spell_id() -> StringName: # Expose the active spell without placing magic in physical inventory.
+    return _equipped_spell # Keep active attack ownership inside this equipment controller.
+
+func equip_spell(id: StringName) -> bool: # Replace physical equipment with one actually learned ability.
+    var caster: MagicCaster = get_node_or_null("../MagicCaster") as MagicCaster # Resolve the composed casting service only when selecting an ability.
+    if caster == null or SpellCatalogue.get_spell(id) == null or not caster.knows(id): return false # Preserve current equipment when selection is invalid.
+    if _equipped_spell == id: return true # Preserve preparation when reselecting the same active ability.
+    unequip() # Cancel old preparation and physical attacks before changing the active slot.
+    _equipped_spell = id # Equip projectile or personal magic through the same primary attack control.
+    _revision += 1 # Notify interfaces that the active attack choice changed.
+    return true # Report successful exclusive spell equipment.
 
 func equip_item(item_id: StringName) -> bool:
     if _inventory == null or not _owns_item(item_id):
@@ -56,15 +69,19 @@ func equip_item(item_id: StringName) -> bool:
     return true
 
 func unequip() -> void:
+    var caster: MagicCaster = get_node_or_null("../MagicCaster") as MagicCaster # Resolve optional magic composition without requiring it during startup.
+    if caster != null: caster.cancel_cast() # Stop preparation before any weapon or spell switch.
     if _arms != null:
         _arms.bind_item(null)
     if _equipped_item != null:
         _equipped_item.on_unequipped()
+        _equipped_item.hide() # Remove the old held model immediately while queued deletion completes.
         _equipped_item.queue_free()
-    if _equipped_item != null or _equipped_definition != null:
+    if _equipped_item != null or _equipped_definition != null or not _equipped_spell.is_empty():
         _revision += 1
     _equipped_item = null
     _equipped_definition = null
+    _equipped_spell = &"" # Release magic together with physical equipment from the single attack slot.
 
 func _process(_delta: float) -> void:
     if _inventory == null:
@@ -74,11 +91,16 @@ func _process(_delta: float) -> void:
         _validate_equipped_item()
 
 func _unhandled_input(event: InputEvent) -> void:
+    if event is InputEventKey and (event as InputEventKey).echo: return # Ignore held-key repeats for discrete attack and equipment actions.
     if not _can_use_equipment():
         return
 
     if event.is_action_pressed(PRIMARY_ACTION):
-        if _equipped_item != null:
+        if not _equipped_spell.is_empty(): # Route the shared attack button to the exclusively equipped ability.
+            var caster: MagicCaster = get_node_or_null("../MagicCaster") as MagicCaster # Resolve authoritative preparation and resource rules.
+            if caster != null: caster.request_cast(_equipped_spell) # Preserve mana, cooldown and interruption checks.
+            get_viewport().set_input_as_handled() # Consume equipped spell attacks even when casting is currently unavailable.
+        elif _equipped_item != null:
             _equipped_item.primary_use()
             get_viewport().set_input_as_handled()
         return
@@ -114,7 +136,7 @@ func _unhandled_input(event: InputEvent) -> void:
                 get_viewport().set_input_as_handled()
 
 func _can_use_equipment() -> bool:
-    return _player != null and _inventory != null and _mount != null and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+    return _player != null and _inventory != null and _mount != null and _player._gameplay_input_enabled and _player.is_physics_processing() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED # Respect menus and travel for both attack types.
 
 func _validate_equipped_item() -> void:
     if _equipped_definition == null:
@@ -149,8 +171,7 @@ func _equip_owned_slot(slot_index: int) -> void:
 func _cycle_equipment(direction: int) -> void:
     var owned_items: Array[StringName] = _get_owned_equippable_ids()
     if owned_items.is_empty():
-        unequip()
-        return
+        return # Keep equipped magic active when there are no owned physical items to cycle to.
     if _equipped_definition == null:
         var initial_index: int = 0 if direction >= 0 else owned_items.size() - 1
         equip_item(owned_items[initial_index])

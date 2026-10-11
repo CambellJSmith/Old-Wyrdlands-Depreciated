@@ -57,7 +57,7 @@ func run() -> void: # Verify learnable loot, player controls, native learning an
     assert(inventory.get_stack_count() == 1 and count(inventory, &"mysterious_locket") == 1) # Preserve the locket-only physical starting inventory.
     assert(not caster.is_physics_processing()) # Keep full-resource inactive player magic out of per-frame simulation.
     var ui: MagicInterface = game.get_node("MagicInterface") # Resolve the authored native spellbook interface.
-    assert(caster.request_cast(&"mend")) # Start actual unfinished player preparation before opening a menu.
+    assert(caster.select(&"mend") and caster.request_cast(&"mend")) # Start actual unfinished player preparation before opening a menu.
     ui.set_open(true) # Exercise actual modal spellbook ownership.
     assert(ui.is_open() and not player._gameplay_input_enabled and not caster.is_casting()) # Cancel unfinished preparation and give the spellbook exclusive input.
     assert(caster.get_mana() == 100.0 and not caster.request_cast(&"fire_bolt")) # Prevent menu casting without spending mana for interruption.
@@ -74,7 +74,7 @@ func run() -> void: # Verify learnable loot, player controls, native learning an
     assert(count(inventory, frost_book) == 1) # Preserve spare books when the spell is already learned.
     var assign: Button = ui.get_node("Shade/Margin/Panel/Content/Actions/Assign") # Resolve native assignment action.
     assign.pressed.emit() # Assign the actually selected learned travelling ability.
-    assert(caster.get_primary() == &"frost_shard") # Retain the native selection in the authoritative caster slot.
+    assert(caster.get_primary() == &"frost_shard" and (player.get_node("PlayerEquipment") as PlayerEquipment).get_equipped_spell_id() == &"frost_shard") # Retain the native selection in the authoritative caster slot.
     await process_frame # Allow actual native containers to complete layout.
     assert(tree.size.x > 0 and tree.size.y > 0) # Require an actual usable scene-authored spell table layout.
     ui.set_open(false) # Restore gameplay before opening the separate inventory interface.
@@ -139,10 +139,11 @@ func run() -> void: # Verify learnable loot, player controls, native learning an
     npc_magic.set_physics_process(false) # Hold replacement NPC timing while inspecting actual restored values.
     assert(npc_magic.knows(&"sun_lance") and npc_magic.get_mana() == 82.0 and npc_magic.get_effects().get_power(&"ward") == 25.0) # Preserve acquired NPC abilities, finite mana and lasting effects through streaming replacement.
     assert(wizard.health.get_health() == 75.0) # Keep actual persisted NPC health independent from magic restoration.
-    var primary: StringName = caster.get_primary() # Preserve actual current spell selection for weapon coexistence checks.
+    assert((player.get_node("PlayerEquipment") as PlayerEquipment).get_equipped_spell_id() == &"ward") # Restore the saved exclusively equipped personal ability.
     var equipment: PlayerEquipment = player.get_node("PlayerEquipment") # Resolve the existing physical weapon controller.
     assert(inventory.try_add_item(&"iron_sword", "Iron Sword", 3.0, 1, InventoryCategory.Type.WEAPONS_TOOLS)) # Supply real existing weapon stock through shared inventory ownership.
-    assert(equipment.equip_item(&"iron_sword") and caster.get_primary() == primary) # Preserve independent weapon equipment and spell selection.
+    assert(equipment.equip_item(&"iron_sword") and equipment.get_equipped_spell_id().is_empty()) # Replace the saved spell with physical equipment.
+    assert(not caster.request_cast(&"ward") and not caster.request_cast(&"frost_shard")) # Prevent casting either remembered spell while a sword is equipped.
     game.free() # Release actor filters, projectiles, UI and saved instance references together.
-    print("PASS all learnable tome rewards, locket-only inventory, native spellbook and inventory learning, spell assignment, menu interruption, actual player mana/protection, real NPC healing, full magic save restoration, streamed NPC state and weapon coexistence") # Report verified integrated player and NPC magic behaviour.
+    print("PASS all learnable tome rewards, locket-only inventory, native spellbook and inventory learning, spell assignment, menu interruption, actual player mana/protection, real NPC healing, full magic save restoration, streamed NPC state and exclusive weapon and spell equipment") # Report verified integrated player and NPC magic behaviour.
     quit() # Finish the headless integrated regression successfully.
