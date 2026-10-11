@@ -5,6 +5,10 @@ signal encounter_resolved(npc: Villager, accepted: bool) # Notify the director a
 
 const TALK_DISTANCE: float = 3.0 # Keep conversations within ordinary interaction reach.
 const TARGET_INTERVAL: float = 0.12 # Bound prompt raycasts independently of rendering speed.
+const ADVENTURE_TOPIC_ID: String = "adventure_with_me" # Identify the root recruitment action independently from authored casual dialogue.
+const ADVENTURE_TOPIC_LABEL: String = "Adventure With Me" # Present the player-party invitation with readable UI capitalization.
+const LEAVE_PARTY_TOPIC_ID: String = "leave_my_party" # Identify dismissal independently from authored casual dialogue.
+const LEAVE_PARTY_TOPIC_LABEL: String = "Leave My Party" # Present an explicit way to return a recruited NPC to their own route.
 @onready var _player: FirstPersonPlayer = $"../DynamicEntities/Player" # Resolve the existing gameplay input owner.
 @onready var _terrain: InfiniteTerrain = $"../World/Terrain" # Resolve the actual procedural geography.
 @onready var _menu: DialogueMenu = $Menu # Resolve the composed menu scene.
@@ -12,6 +16,7 @@ const TARGET_INTERVAL: float = 0.12 # Bound prompt raycasts independently of ren
 var _encounter_accepted: bool = false # Preserve a completed friendly exchange until the player dismisses its confirmation.
 var _encounter_definition: Dictionary = {} # Retain the current unsolicited event decision until resolution.
 var _wizard_lesson_definition: Dictionary = {} # Retain a wizard-only paid teaching decision independently from radiant event state.
+var _adventure_definition: Dictionary = {} # Retain a player-party invitation independently from radiant and teaching decisions.
 var _speaker: Villager # Retain the current live conversation target.
 var _target: Villager # Cache the prompt target between bounded raycasts.
 var _elapsed: float = 0.0 # Track the next prompt refresh.
@@ -28,7 +33,7 @@ func _ready() -> void: # Connect presentation to conversation state once.
     _cycle = get_tree().get_first_node_in_group(DayNightCycle.GROUP_NAME) as DayNightCycle # Resolve the optional world clock.
     _menu.topic_selected.connect(_speak) # Handle player-authored topic choices.
     _menu.branch_back_requested.connect(_back_subject) # Restore a previous casual subject without closing dialogue.
-    _menu.encounter_selected.connect(_resolve_encounter) # Reuse the native explicit decision controls for encounters and wizard lessons.
+    _menu.encounter_selected.connect(_resolve_encounter) # Reuse the native explicit decision controls for encounters, teaching and recruitment.
     _menu.close_requested.connect(close_dialogue) # Centralize conversation cleanup.
     _prompt.hide() # Hide interaction hints until a valid target is found.
 
@@ -61,7 +66,9 @@ func _input(event: InputEvent) -> void: # Handle conversation-only controls befo
     if _context.is_empty() or (event is InputEventKey and event.echo): # Ignore input outside an active conversation or from repetition.
         return # Leave ordinary gameplay input routing unchanged.
     if event.is_action_pressed("ui_cancel") or event.is_action_pressed("Button_B") or event.is_action_pressed("Interact") or event.is_action_pressed("Inventory"): # Support the mapped conversation exit controls.
-        if (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and not _wizard_lesson_definition.is_empty(): # Let a declined teaching decision return to ordinary wizard conversation.
+        if (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and not _adventure_definition.is_empty(): # Let a declined recruitment decision return to ordinary conversation.
+            _leave_adventure_invitation() # Keep the speaker reserved and restore root topics without changing party state.
+        elif (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and not _wizard_lesson_definition.is_empty(): # Let a declined teaching decision return to ordinary wizard conversation.
             _leave_wizard_lesson() # Keep the speaker reserved and restore root topics without changing event scheduling.
         elif (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and not _path.is_empty() and _encounter_definition.is_empty(): # Let back controls navigate casual branches before leaving the conversation.
             _back_subject() # Restore the preceding subject without releasing the speaker.
@@ -98,7 +105,7 @@ func open_dialogue(npc: Villager) -> bool: # Open a conversation only during act
     _opening_line = _line("greeting") # Select one contextual shuffled greeting for the new conversation.
     _player.set_gameplay_input_enabled(false) # Give the conversation exclusive player input.
     _menu.present((npc.get_relationship_species() + " " + npc.role.trim_prefix("radiant_").replace("_", " ")).capitalize(), _opening_line) # Present the actual speaker and contextual opening line.
-    _menu.present_choices(_choices_for(), false) # Add any speaker-specific root actions such as paid wizard teaching after ordinary topics are prepared.
+    _menu.present_choices(_choices_for(), false) # Add any speaker-specific root actions such as recruitment or paid wizard teaching after ordinary topics are prepared.
     _prompt.hide() # Remove the interaction hint immediately.
     return true # Confirm successful menu ownership.
 
@@ -106,11 +113,12 @@ func close_dialogue() -> void: # Restore gameplay after every conversation exit 
     if _speaker == null and _context.is_empty(): # Avoid claiming input when this menu was never open.
         return # Preserve another interface's ownership.
     var event_speaker: Villager = _speaker if is_instance_valid(_speaker) else null # Preserve a valid actor for the event completion signal.
-    var was_encounter: bool = not _encounter_definition.is_empty() # Treat only radiant definitions as event ownership; wizard lessons remain normal conversation.
+    var was_encounter: bool = not _encounter_definition.is_empty() # Treat only radiant definitions as event ownership; normal conversation decisions remain separate.
     var event_accepted: bool = _encounter_accepted # Preserve completed friendly consent when its confirmation closes.
     _encounter_accepted = false # Reset completion state before callbacks can open another conversation.
     _encounter_definition.clear() # Prevent duplicate radiant consent resolution or reentrant callbacks.
     _wizard_lesson_definition.clear() # Release any pending teaching display without altering the wizard's persistent quote.
+    _adventure_definition.clear() # Release any pending recruitment display without changing party membership.
     if is_instance_valid(_speaker): # Release a surviving actor's conversation reservation.
         _speaker.end_dialogue(self) # Resume ordinary wandering without resetting its route.
     _speaker = null # Drop the actor reference after release.
@@ -129,9 +137,15 @@ func _speak(topic: String) -> void: # Respond to a selected authored player phra
     if not _speaker_valid(): # Revalidate after an actor dies or unloads between frames.
         close_dialogue() # Release ownership instead of displaying a stale response.
         return # Stop the invalid conversation.
-    if not _encounter_definition.is_empty() or not _wizard_lesson_definition.is_empty(): # Keep explicit decisions isolated from stale casual controls.
+    if not _encounter_definition.is_empty() or not _wizard_lesson_definition.is_empty() or not _adventure_definition.is_empty(): # Keep explicit decisions isolated from stale casual controls.
         return # Preserve the pending transaction until it is resolved or declined.
     var current: String = _path.back() if not _path.is_empty() else "" # Resolve the actual current authored branch.
+    if topic == ADVENTURE_TOPIC_ID: # Route recruitment outside the ordinary casual conversation graph.
+        if current.is_empty() and _choices_for().has(topic): _open_adventure_invitation() # Require current eligibility immediately before showing consent controls.
+        return # Never treat party recruitment as an authored casual subject.
+    if topic == LEAVE_PARTY_TOPIC_ID: # Route dismissal outside the ordinary casual conversation graph.
+        if current.is_empty() and _choices_for().has(topic): _leave_player_party() # Require current membership before changing persistent party state.
+        return # Never treat party dismissal as an authored casual subject.
     if topic == WizardLessonService.TOPIC_ID: # Route the wizard-only teaching action outside the ordinary casual graph.
         if current.is_empty() and _choices_for().has(topic): _open_wizard_lesson() # Require a live eligible wizard and currently available lesson before opening terms.
         return # Never treat a transactional action as a casual dialogue path.
@@ -151,7 +165,7 @@ func _speak(topic: String) -> void: # Respond to a selected authored player phra
     _menu.present_choices(_choices_for(topic), true, str(DialoguePaths.LABELS.get(topic, DialoguePhrases.TOPICS.get(topic, "Conversation")))) # Present related follow-up questions through native reusable buttons.
 
 func _back_subject() -> void: # Restore a previously selected casual subject without rerolling its reply.
-    if _path.is_empty() or not _encounter_definition.is_empty() or not _wizard_lesson_definition.is_empty(): # Ignore parent navigation outside an ordinary conversation branch.
+    if _path.is_empty() or not _encounter_definition.is_empty() or not _wizard_lesson_definition.is_empty() or not _adventure_definition.is_empty(): # Ignore parent navigation outside an ordinary conversation branch.
         return # Keep explicit consent and closed conversations unchanged.
     if not _speaker_valid(): # Respect death, combat, distance and streaming during navigation.
         close_dialogue() # Release unavailable participant ownership.
@@ -167,9 +181,14 @@ func _line(topic: String) -> String: # Choose a shuffled prewritten reply from t
 
 func _choices_for(topic: String = "") -> Dictionary: # Compose ordinary authored choices with bounded speaker-specific actions.
     var choices: Dictionary = DialoguePaths.choices(topic) # Copy the existing casual graph without mutating shared definitions.
-    if topic.is_empty() and is_instance_valid(_speaker) and WizardLessonService.can_offer(_speaker, _player_caster()): # Expose teaching only at the root of an eligible wizard conversation.
-        choices[WizardLessonService.TOPIC_ID] = WizardLessonService.TOPIC_LABEL # Append the transaction action after ordinary human conversation choices.
-    return choices # Keep non-wizard and branched conversations exactly on the existing graph.
+    if topic.is_empty() and is_instance_valid(_speaker): # Restrict party and teaching actions to the conversation root.
+        if _speaker.is_adventuring_with_player(): # Replace recruitment with an explicit dismissal action after membership succeeds.
+            choices[LEAVE_PARTY_TOPIC_ID] = LEAVE_PARTY_TOPIC_LABEL # Keep party control visible whenever this NPC is currently recruited.
+        elif _speaker.can_adventure_with_player(_player): # Offer recruitment only while strict affection and actor eligibility remain valid.
+            choices[ADVENTURE_TOPIC_ID] = ADVENTURE_TOPIC_LABEL # Append the party invitation after ordinary authored subjects.
+        if WizardLessonService.can_offer(_speaker, _player_caster()): # Preserve independent wizard teaching eligibility beside party actions.
+            choices[WizardLessonService.TOPIC_ID] = WizardLessonService.TOPIC_LABEL # Append the transaction action after ordinary human conversation choices.
+    return choices # Keep non-eligible and branched conversations exactly on the existing graph.
 
 func _player_caster() -> MagicCaster: # Resolve the player's existing persistent magic ownership without duplicating learned state.
     return _player.get_node_or_null("MagicCaster") as MagicCaster if is_instance_valid(_player) else null # Reuse the canonical player caster composed by the game scene.
@@ -217,6 +236,45 @@ func open_encounter(npc: Villager, kind: String) -> bool: # Start an unsolicited
     _menu.present_encounter(_encounter_definition) # Offer authored event-specific acceptance and refusal controls.
     return true # Confirm that the actor has started its radiant conversation.
 
+func _open_adventure_invitation() -> void: # Present explicit recruitment consent while retaining ordinary conversation ownership.
+    if not is_instance_valid(_speaker) or not _speaker.can_adventure_with_player(_player): # Revalidate strict affection and actor availability immediately before presenting terms.
+        _menu.show_response("I Cannot Adventure With You Right Now.") # Explain a final eligibility change without mutating party state.
+        _menu.present_choices(_choices_for(), false) # Restore the currently valid root actions.
+        return # Leave recruitment state empty.
+    _adventure_definition = {"opening":"You Want Me At Your Side? I Can Travel And Fight With You.","accept":"Join My Party","decline":"Not Yet"} # Describe the actual persistent party behaviour before consent.
+    _menu.present_encounter(_adventure_definition) # Reuse the editor-authored native decision controls.
+
+func _leave_adventure_invitation() -> void: # Decline recruitment without ending the surrounding conversation.
+    _adventure_definition.clear() # Release only temporary consent state without changing membership or affection.
+    _menu.show_response("Another Time, Then.") # Acknowledge refusal without side effects.
+    _menu.present_choices(_choices_for(), false) # Restore the still-current root choices.
+
+func _resolve_adventure_invitation(accepted: bool) -> void: # Apply recruitment exactly once through the NPC's public party API.
+    if _adventure_definition.is_empty(): # Reject stale accept or decline signals after the recruitment submenu closes.
+        return # Preserve current party state.
+    if not _speaker_valid(): # Revalidate health, range, combat and streaming at the exact moment of consent.
+        close_dialogue() # Release an unavailable speaker without changing party state.
+        return # Stop before persistence mutation.
+    if not accepted: # Keep a refusal inside the current normal conversation.
+        _leave_adventure_invitation() # Restore ordinary topics without changing affection or membership.
+        return # Avoid recruitment mutation.
+    if not _speaker.start_adventuring_with_player(_player): # Revalidate strict affection and membership atomically in the actor component.
+        _adventure_definition.clear() # Release stale displayed consent terms after eligibility changed.
+        _menu.show_response("I Cannot Adventure With You Right Now.") # Report the failed final transition clearly.
+        _menu.present_choices(_choices_for(), false) # Restore whatever actions are now valid.
+        return # Leave persistent membership unchanged.
+    _adventure_definition.clear() # Prevent duplicate acceptance after the membership flag has been saved.
+    _menu.show_response("Then I Am With You. Lead On.") # Confirm the successful party transition without forcing the conversation to close.
+    _menu.present_choices(_choices_for(), false) # Replace recruitment with the active companion dismissal action immediately.
+
+func _leave_player_party() -> void: # Dismiss this speaker from the active party while preserving the surrounding conversation.
+    if not is_instance_valid(_speaker) or not _speaker.is_adventuring_with_player(): # Reject stale dismissal choices.
+        _menu.present_choices(_choices_for(), false) # Refresh root actions without mutating NPC state.
+        return # Preserve ordinary route state.
+    _speaker.stop_adventuring_with_player() # Persist dismissal and release follow/protection behaviour through the actor API.
+    _menu.show_response("All Right. I Will Return To My Own Road.") # Confirm that the NPC has left the player's party.
+    _menu.present_choices(_choices_for(), false) # Restore recruitment later only if the strict affection requirement is still satisfied.
+
 func _open_wizard_lesson() -> void: # Present one stable paid lesson while retaining ordinary conversation ownership.
     var quote: Dictionary = WizardLessonService.prepare(_speaker, _player_caster()) # Prepare or recover this wizard's exact canonical spell terms.
     var rendered: Dictionary = WizardLessonService.render(quote) # Expand canonical title, description and exact coin price for the decision UI.
@@ -254,6 +312,9 @@ func _resolve_wizard_lesson(accepted: bool) -> void: # Settle wizard teaching se
     _menu.present_encounter_result(success_text) # Confirm permanent learning before the player dismisses the conversation.
 
 func _resolve_encounter(accepted: bool) -> void: # Apply explicit consent exactly once before releasing or continuing the conversation.
+    if not _adventure_definition.is_empty(): # Keep player-party recruitment outside radiant inventory and event settlement.
+        _resolve_adventure_invitation(accepted) # Route shared decision controls to the pending party invitation.
+        return # Never emit radiant event completion for ordinary recruitment.
     if not _wizard_lesson_definition.is_empty(): # Keep wizard teaching outside radiant inventory/event settlement.
         _resolve_wizard_lesson(accepted) # Route the shared native decision buttons to the active normal-conversation transaction.
         return # Never emit radiant event completion for a wizard lesson.
