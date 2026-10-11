@@ -16,7 +16,7 @@ static func build(geometry: InteriorGeometry, plan: Dictionary) -> void: # Give 
             if main and layout == HouseRecipe.Layout.CROSS: # Keep the central stair hall clear between both connected side wings.
                 if level > 0 and (modules.size() < 2 or int(modules[1].floors) <= level): bed(geometry, Vector3(rect.position.x + 0.6, y, rect.get_center().y), 0.8, blanket) # Furnish the upper dead-end alcove only when no side room needs this passage.
             elif not main: # Give annexes independent purposes linked to their floor.
-                _annex(geometry, rect, y, level, blanket) # Furnish lower side rooms as kitchens or stores and upper wings as bedrooms.
+                _annex(geometry, rect, y, level, blanket, index) # Furnish lower side rooms as kitchens or stores and upper wings as bedrooms.
             elif layout == HouseRecipe.Layout.WIZARD_TOWER: # Give every tower storey a distinct magical use.
                 WizardTowerInterior.furnish(geometry, rect, y, level, blanket) # Build alchemy, library and private study floors.
             elif level == 0: # Keep ordinary ground floors useful as living spaces.
@@ -79,7 +79,7 @@ static func _kitchen(geometry: InteriorGeometry, rect: Rect2, y: float, stairs: 
     geometry.box("Kitchen Worktop", centre + Vector3.UP * 1.0, Vector3(0.72, 0.08, 1.05), Color("ac9570")) # Add a readable work surface.
     geometry.box("Flour Sack", centre + Vector3(0.0, 1.18, 0.2), Vector3(0.28, 0.3, 0.3), Color("cbb998")) # Dress the counter with household supplies.
     geometry.box("Cooking Pot", centre + Vector3(0.0, 1.16, -0.22), Vector3(0.3, 0.25, 0.3), Color("444d52")) # Suggest a working kitchen rather than empty shelving.
-    if stairs and rect.size.y < 5.2: return # Use the compact pantry worktop as the cooking area when a separate hearth would overlap it.
+    if rect.size.y < 2.6 or (stairs and rect.size.y < 5.2): return # Use the compact pantry worktop as the cooking area when a separate hearth would overlap it.
     var hearth_x: float = rect.end.x - 0.44 if stairs else rect.position.x + 0.44 # Preserve the entire left stair block in multi-storey houses.
     var hearth_z: float = rect.get_center().y + 0.85 if stairs else rect.end.y - 0.6 # Keep the hearth separate from the pantry counter and beds.
     geometry.box("Stone Hearth", Vector3(hearth_x, y + 0.75, hearth_z), Vector3(0.62, 1.5, 0.8), Color("65665d"), true) # Build a solid fireplace surround.
@@ -99,10 +99,17 @@ static func desk(geometry: InteriorGeometry, position: Vector3, width: float) ->
     geometry.box("Writing Paper", position + Vector3(-0.12, 0.855, 0.0), Vector3(0.28, 0.02, 0.3), Color("e5d4b3")) # Give the desktop readable purpose.
     for index: int in range(3): geometry.box("Desk Book", position + Vector3(width * 0.25, 0.875 + float(index) * 0.05, 0.0), Vector3(0.18, 0.04, 0.26), Color("604975") if index % 2 == 0 else Color("447375")) # Build bounded coloured book stacks.
 
-static func _annex(geometry: InteriorGeometry, rect: Rect2, y: float, level: int, blanket: Color) -> void: # Give real side wings useful domestic room layouts.
+static func _annex(geometry: InteriorGeometry, rect: Rect2, y: float, level: int, blanket: Color, index: int) -> void: # Give real side wings useful domestic room layouts.
     if level == 0: # Keep ground annexes useful as dedicated kitchens and stores.
-        _kitchen(geometry, rect, y, false) # Fit pantry surfaces and a hearth to the wing's actual footprint.
-        _table(geometry, Vector3(rect.get_center().x, y, rect.end.y - 1.2), minf(1.4, rect.size.x - 1.2), 0.7, rect.size.y >= 3.4) # Keep the connection side open for walking into the wing.
+        if index % 2 == 0: # Give the second cross-house wing a separate sitting-room purpose.
+            geometry.proxy("Settle Bench", Vector3(rect.position.x + 0.35, y + 0.35, rect.get_center().y), Vector3(0.55, 0.7, maxf(0.7, rect.size.y - 0.8))) # Keep seating against the far outer wall rather than the connected entrance.
+            geometry.box("Settle Seat", Vector3(rect.position.x + 0.35, y + 0.45, rect.get_center().y), Vector3(0.55, 0.14, maxf(0.7, rect.size.y - 0.8)), blanket) # Give the private sitting wing upholstered seating.
+            geometry.box("Settle Back", Vector3(rect.position.x + 0.1, y + 0.75, rect.get_center().y), Vector3(0.08, 0.6, maxf(0.7, rect.size.y - 0.8)), Color("674d36")) # Frame the bench against its outer wall.
+        else: # Use the first side wing as a kitchen and pantry.
+            _kitchen(geometry, rect, y, false) # Fit pantry surfaces and a hearth to the wing's actual footprint.
+            if rect.size.y >= 3.6: _table(geometry, Vector3(rect.get_center().x, y, rect.end.y - 1.2), minf(1.4, rect.size.x - 1.2), 0.7) # Reserve dining furniture for wings with a capsule-clear route around it.
+    elif rect.size.y < 2.5: # Use unusually shallow upper wings as dressing rooms rather than clipping a full bed through their walls.
+        wardrobe(geometry, Vector3(rect.end.x - 0.5 if rect.get_center().x > 0.0 else rect.position.x + 0.5, y, rect.get_center().y), 0.7) # Keep clothing storage against the outer wall away from the connected entrance.
     else: # Use upper annexes as private sleeping rooms.
         bed(geometry, Vector3(rect.get_center().x, y, rect.end.y - 1.25), minf(1.3, rect.size.x - 1.0), blanket) # Place bedding beyond the connected doorway.
         wardrobe(geometry, Vector3(rect.end.x - 0.5, y, rect.position.y + 0.55), 0.75) # Keep clothes storage away from the bed and entrance.
