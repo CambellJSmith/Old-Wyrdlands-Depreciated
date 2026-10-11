@@ -10,7 +10,7 @@ class Walker extends CharacterBody3D: # Exercise native physics with the authore
         collider.shape = shape # Bind native capsule collision.
         collider.position.y = 0.9 # Match feet-relative player body ownership.
         add_child(collider) # Attach the standing collider to the character body.
-        floor_snap_length = 0.3 # Retain contact while walking across ramp and landing joins.
+        floor_snap_length = 0.1 # Retain contact while walking across ramp and landing joins.
         floor_max_angle = PI * 0.25 # Match the authored player's native climb limit.
         safe_margin = 0.001 # Match the game's physical collision margin.
     func _physics_process(delta: float) -> void: # Walk through the actual generated room without special step or jump code.
