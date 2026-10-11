@@ -2,19 +2,15 @@ extends CanvasLayer
 class_name BedrollInteraction
 
 const INTERACTION_DISTANCE: float = 3.0
-const REST_COOLDOWN_SECONDS: float = 0.75
 
 @onready var _player: FirstPersonPlayer = $"../DynamicEntities/Player"
+@onready var _wait_menu: WaitMenu = $"../WaitMenu"
 var _camera: Camera3D
-var _cycle: DayNightCycle
 var _prompt: Label
-var _cooldown: float = 0.0
-var _message_remaining: float = 0.0
 
 func _ready() -> void:
     layer = 12
     _camera = _player.get_view_camera()
-    _cycle = get_tree().get_first_node_in_group(DayNightCycle.GROUP_NAME) as DayNightCycle
     _prompt = Label.new()
     _prompt.name = "RestPrompt"
     _prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -31,19 +27,14 @@ func _ready() -> void:
     _prompt.offset_bottom = -65.0
     _prompt.hide()
 
-func _process(delta: float) -> void:
-    _cooldown = maxf(0.0, _cooldown - delta)
-    _message_remaining = maxf(0.0, _message_remaining - delta)
+func _process(_delta: float) -> void:
     if not _gameplay_active():
         _prompt.hide()
         return
-    if _message_remaining > 0.0:
-        _prompt.show()
-        return
     var bedroll: CampBedroll = _target_bedroll()
-    _prompt.visible = bedroll != null and _cycle != null
+    _prompt.visible = bedroll != null and _wait_menu != null
     if _prompt.visible:
-        _prompt.text = "[E / X] Rest for 8 hours"
+        _prompt.text = "[E / X] Rest"
 
 func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventKey and (event as InputEventKey).echo:
@@ -51,16 +42,10 @@ func _unhandled_input(event: InputEvent) -> void:
     if not event.is_action_pressed("Interact") or not _gameplay_active():
         return
     var bedroll: CampBedroll = _target_bedroll()
-    if bedroll == null:
+    if bedroll == null or _wait_menu == null:
         return
-    # Consume repeated presses on a bedroll so they cannot trigger another interaction.
     get_viewport().set_input_as_handled()
-    if _cooldown > 0.0 or not bedroll.rest(_cycle):
-        return
-    _cooldown = REST_COOLDOWN_SECONDS
-    _message_remaining = 2.0
-    _prompt.text = "Rested 8 hours · %s" % _cycle.get_formatted_time()
-    _prompt.show()
+    _wait_menu.open_with_hours(CampBedroll.DEFAULT_WAIT_HOURS)
 
 func _gameplay_active() -> bool:
     return _camera != null and _player.is_physics_processing() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
