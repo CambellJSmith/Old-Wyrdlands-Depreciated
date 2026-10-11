@@ -28,10 +28,18 @@ func run() -> void: # Check every authored item and important persistent invento
         assert(encounter.get_unit_weight() == item.get_unit_weight() and encounter.get_category() == item.get_category()) # Prevent random loot and future trades from disagreeing on item metadata.
     ids.clear() # Try mutating the returned public identity collection.
     assert(FantasyItemCatalogue.get_ids().size() == 512 and FantasyItemCatalogue.get_definition(&"unknown") == null) # Keep cached metadata encapsulated and unknown IDs unsupported.
+    assert(FantasyItemCatalogue.get_definition(&"red_apple").get_category() == InventoryCategory.Type.FOOD) # Keep authored food out of the non-food Ingredients category.
+    assert(FantasyItemCatalogue.get_definition(&"sage_leaves").get_category() == InventoryCategory.Type.INGREDIENTS) # Keep ordinary gathered materials in the Ingredients category.
+    assert(InventoryCategory.get_tab_category(InventoryCategory.get_tab_index(InventoryCategory.Type.FOOD)) == InventoryCategory.Type.FOOD) # Require Food to have its own stable visible tab mapping.
+    assert(InventoryCategory.get_tab_category(InventoryCategory.get_tab_index(InventoryCategory.Type.INGREDIENTS)) == InventoryCategory.Type.INGREDIENTS) # Require Ingredients to have a separate stable visible tab mapping.
     var encoded: Variant = SaveCodec.encode(storage) # Serialize all new items through the actual save codec.
     assert(SaveCodec.valid(encoded)) # Require the expanded collection to produce a valid save payload.
     var restored: LootStorage = SaveCodec.decode(encoded) # Restore typed inventory goods from serialized primitives.
     assert(SaveCodec.encode(restored) == encoded) # Preserve every title, category, weight and quantity across saves.
+    var legacy_food_data: Dictionary = {"type":"stack", "value":["red_apple", "Red Apple", 0.18, 1, InventoryCategory.Type.INGREDIENTS]} # Reproduce a food stack saved before the dedicated Food category existed.
+    assert(SaveCodec.valid(legacy_food_data)) # Require the historical stack representation to remain accepted by save validation.
+    var migrated_food: InventoryStack = SaveCodec.decode(legacy_food_data) # Restore the historical food stack through production migration logic.
+    assert(migrated_food.get_category() == InventoryCategory.Type.FOOD) # Move existing saved food into the new Food tab automatically.
     var rng: RandomNumberGenerator = RandomNumberGenerator.new() # Exercise weighted random reachability independently of scene generation.
     rng.seed = 81927 # Keep statistical validation reproducible.
     var draws: Dictionary[StringName, int] = {} # Count observed weighted picks for authored rarity checks.
@@ -61,7 +69,7 @@ func run() -> void: # Check every authored item and important persistent invento
     assert(LootSession.get_record("existing", 999).inventory == old.inventory and SaveCodec.encode(old.inventory) == snapshot) # Keep existing records unchanged rather than rerolling or refilling new goods.
     assert(_check_interfaces()) # Verify actual native inventory and loot controls display item descriptions.
     LootSession.records.clear() # Leave no test rewards in the current session.
-    print("PASS all fantasy item metadata, weighted reachability, canonical encounter goods, complete save round trip, bounded deterministic loot, existing-record retention and native description tooltips") # Report verified integration rather than unsupported item-use effects.
+    print("PASS all fantasy item metadata, food/ingredient tab separation, save migration, weighted reachability, canonical encounter goods, complete save round trip, bounded deterministic loot, existing-record retention and native description tooltips") # Report verified integration across inventory category separation and ordinary item systems.
     quit() # Finish the bounded content regression.
 
 func _check_interfaces() -> bool: # Validate descriptions and transfers in composed native game controls.
@@ -75,7 +83,7 @@ func _check_interfaces() -> bool: # Validate descriptions and transfers in compo
     entities.add_child(player) # Activate player inventory initialization.
     player.set_physics_process(false) # Keep movement outside the item presentation checks.
     var inventory: PlayerInventory = player.get_node("PlayerInventory") # Resolve the actual capacity-enforcing player storage.
-    var apple: FantasyItemDefinition = FantasyItemCatalogue.get_definition(&"red_apple") # Select a concrete new food item for presentation and transfer.
+    var apple: FantasyItemDefinition = FantasyItemCatalogue.get_definition(&"red_apple") # Select a concrete food item for presentation and transfer.
     var chest: LootChest = LootChest.new() # Compose the existing searchable reward container.
     chest.loot_key = "item-ui" # Give the test container an isolated persistent identity.
     chest.seed_value = 27 # Initialize actual base and ordinary loot stock.
@@ -85,7 +93,7 @@ func _check_interfaces() -> bool: # Validate descriptions and transfers in compo
     assert(LootStorage.transfer(source, inventory, apple.get_id(), 1)) # Verify ordinary items enter the real player inventory.
     var ui: PlayerInventoryUi = load("res://application/ui/player_inventory_ui.tscn").instantiate() # Use the authored native inventory scene.
     game.add_child(ui) # Resolve player and inventory dependencies through ordinary composition.
-    ui._category_tabs.current_tab = InventoryCategory.Type.INGREDIENTS # Select the existing category containing food.
+    ui._category_tabs.current_tab = InventoryCategory.get_tab_index(InventoryCategory.Type.FOOD) # Select the dedicated Food tab through the shared category-to-tab mapping.
     ui._refresh_inventory() # Render the actual inventory row for the selected item.
     assert(ui._item_tree.get_root().get_first_child().get_tooltip_text(0).begins_with(apple.get_description() + "\n\nHealth +")) # Show flavour and the timed effect in the native inventory tooltip.
     var loot_ui: LootUI = LootUI.new() # Use the existing two-sided native loot interface.
