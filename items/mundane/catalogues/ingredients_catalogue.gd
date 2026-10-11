@@ -36,4 +36,20 @@ const ROWS: Array[Array] = [ # Store stable identity, title, weight, description
     ["glimmer_moss", "Glimmer Moss", 0.03, "A silky moss with flecks that catch lantern light.", 2], # Describe one authored inventory item for this family.
     ["witch_hazel_twigs", "Witch Hazel Twigs", 0.05, "Forked branches traded by village herbalists.", 4], # Describe one authored inventory item for this family.
     ["dragon_scale_fragment", "Dragon Scale Fragment", 0.07, "A chipped dark scale with a ridged glassy surface.", 1], # Describe one authored inventory item for this family.
+    ["ginger_root", "Ginger Root", 0.08, "A knobbly root with a warming peppery scent.", 4], # Adds a gathered or cultivated ingredient to the shared catalogue.
+    ["wild_garlic", "Wild Garlic", 0.04, "Broad green leaves gathered from shaded woodland.", 4], # Adds a gathered or cultivated ingredient to the shared catalogue.
+    ["basil_leaves", "Basil Leaves", 0.02, "Tender aromatic leaves wrapped in damp cloth.", 4], # Adds a gathered or cultivated ingredient to the shared catalogue.
+    ["fennel_bulb", "Fennel Bulb", 0.22, "A pale crunchy bulb with a sweet anise scent.", 4], # Adds a gathered or cultivated ingredient to the shared catalogue.
+    ["beetroot", "Beetroot", 0.25, "A dark red root still dusted with field soil.", 4], # Adds a gathered or cultivated ingredient to the shared catalogue.
+    ["parsnip", "Parsnip", 0.2, "A pale sweet root harvested after the first frost.", 4], # Adds a gathered or cultivated ingredient to the shared catalogue.
+    ["leek", "Leek", 0.26, "A long white stalk beneath firm green leaves.", 4], # Adds a gathered or cultivated ingredient to the shared catalogue.
+    ["red_chillies", "Red Chillies", 0.05, "A string of small peppers drying in the sun.", 3], # Adds a gathered or cultivated ingredient to the shared catalogue.
+    ["blueberries", "Blueberries", 0.09, "A handful of blue berries with a soft dusty bloom.", 4], # Adds a gathered or cultivated ingredient to the shared catalogue.
+    ["elderberries", "Elderberries", 0.08, "Clusters of dark berries gathered from hedgerows.", 3], # Adds a gathered or cultivated ingredient to the shared catalogue.
+    ["sunflower_seeds", "Sunflower Seeds", 0.07, "Nutty seeds shaken from a large flower head.", 4], # Adds a gathered or cultivated ingredient to the shared catalogue.
+    ["hazelnuts", "Hazelnuts", 0.12, "A pouch of shelled nuts from the forest edge.", 4], # Adds a gathered or cultivated ingredient to the shared catalogue.
+    ["oyster_mushrooms", "Oyster Mushrooms", 0.13, "Fan shaped mushrooms cut from a fallen log.", 3], # Adds a gathered or cultivated ingredient to the shared catalogue.
+    ["cinnamon_bark", "Cinnamon Bark", 0.05, "Curled fragrant bark traded from warmer lands.", 2], # Adds a gathered or cultivated ingredient to the shared catalogue.
+    ["starlight_berries", "Starlight Berries", 0.06, "Silver speckled berries that glimmer in twilight.", 2], # Adds a gathered or cultivated ingredient to the shared catalogue.
+    ["sunblossom_petals", "Sunblossom Petals", 0.02, "Golden petals with a faint citrus fragrance.", 2], # Adds a gathered or cultivated ingredient to the shared catalogue.
 ] # Complete the reusable authored family without allocating scene resources.

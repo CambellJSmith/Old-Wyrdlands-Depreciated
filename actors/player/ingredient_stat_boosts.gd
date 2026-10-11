@@ -1,6 +1,8 @@
 extends RefCounted # Defines timed maximum-stat bonuses for every authored ingredient.
 class_name IngredientStatBoosts # Provides consistent ingredient effects to player vitals and inventory presentation.
 
+const ORIGINAL_FOOD_COUNT: int = 32 # Preserves the initial food positions used to assign existing boosts.
+const ORIGINAL_INGREDIENT_COUNT: int = 32 # Preserves the initial gathered-ingredient positions used to assign existing boosts.
 static var _effects: Dictionary[StringName, Dictionary] = {} # Caches immutable effect definitions keyed by stable item identity.
 
 static func get_effect(item_id: StringName) -> Dictionary: # Returns the authored boost for an ingredient.
@@ -9,8 +11,11 @@ static func get_effect(item_id: StringName) -> Dictionary: # Returns the authore
     return _effects.get(item_id, {}) # Leaves unknown and legacy item identities inert.
 
 static func _prepare() -> void: # Assigns each ingredient a duration and one or more resource bonuses.
-    var rows: Array[Array] = FantasyFoodCatalogue.ROWS.duplicate() # Starts with authored food ingredients.
-    rows.append_array(FantasyIngredientCatalogue.ROWS) # Includes every raw ingredient in the same stable sequence.
+    var rows: Array[Array] = [] # Builds a stable effect order independently from the expanded loot catalogues.
+    rows.append_array(FantasyFoodCatalogue.ROWS.slice(0, ORIGINAL_FOOD_COUNT)) # Keeps the original food bonuses at their previous positions.
+    rows.append_array(FantasyIngredientCatalogue.ROWS.slice(0, ORIGINAL_INGREDIENT_COUNT)) # Keeps the original gathered bonuses at their previous positions.
+    rows.append_array(FantasyFoodCatalogue.ROWS.slice(ORIGINAL_FOOD_COUNT)) # Adds newly authored food after all original ingredients.
+    rows.append_array(FantasyIngredientCatalogue.ROWS.slice(ORIGINAL_INGREDIENT_COUNT)) # Adds newly authored forage without changing earlier effects.
     for index: int in range(rows.size()): # Visits each stable catalogue definition once.
         var item_id: StringName = StringName(rows[index][0]) # Uses the actual inventory identity for refresh and stacking.
         var health: float = 0.0 # Tracks this ingredient's health maximum increase.
