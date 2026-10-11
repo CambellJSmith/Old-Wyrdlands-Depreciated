@@ -67,7 +67,10 @@ func add_experience(amount: float) -> void: # Adds positive XP to the persistent
 func get_base_maximum_health() -> float: return _base_maximum_health # Exposes permanent health growth for leveling and saving.
 func get_base_maximum_stamina() -> float: return _base_maximum_stamina # Exposes permanent stamina growth for leveling and saving.
 func get_base_maximum_mana() -> float: return _base_maximum_mana # Exposes permanent mana growth for leveling and saving.
-func get_ingredient_effects() -> Dictionary: return _ingredient_effects.duplicate() # Exposes remaining durations for save snapshots.
+func get_ingredient_effects() -> Dictionary: # Exposes JSON-compatible identities and remaining durations for save snapshots.
+    var result: Dictionary = {} # Builds a detached primitive mapping.
+    for item_id: StringName in _ingredient_effects: result[String(item_id)] = _ingredient_effects[item_id] # Converts stable identities into validated save keys.
+    return result # Keeps runtime timer storage private.
 
 func get_ingredient_remaining(item_id: StringName) -> float: # Reads the active duration for inventory status.
     return _ingredient_effects.get(item_id, 0.0) # Reports an inactive ingredient without changing state.
