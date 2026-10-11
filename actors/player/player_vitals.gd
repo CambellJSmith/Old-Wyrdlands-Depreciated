@@ -1,10 +1,11 @@
-extends Node # Owns authoritative player health, stamina, and mana values independently from their interface presentation.
+extends Node # Owns authoritative player health, stamina, mana, and experience values independently from their interface presentation.
 class_name PlayerVitals # Makes the player resource model available to HUD, inventory, combat, developer controls, and future gameplay systems.
 
 const MINIMUM_MAXIMUM_VALUE: float = 0.001 # Prevents invalid zero-range resources when a maximum is changed dynamically.
 const DEFAULT_MAXIMUM_HEALTH: float = HealthState.DEFAULT_MAXIMUM # Defines the initial maximum health displayed by the existing red status bar.
 const DEFAULT_MAXIMUM_STAMINA: float = 100.0 # Defines the initial maximum stamina and therefore the initial inventory weight capacity.
 const DEFAULT_MAXIMUM_MANA: float = 100.0 # Defines the initial maximum mana displayed by the existing blue status bar.
+const EXPERIENCE_TO_LEVEL: float = 100.0 # Defines the initial XP required before the first level can be spent.
 
 var _stamina: float = DEFAULT_MAXIMUM_STAMINA # Stores the player's current stamina.
 var _maximum_stamina: float = DEFAULT_MAXIMUM_STAMINA # Stores the authoritative current maximum stamina copied by inventory capacity.
@@ -13,8 +14,8 @@ var _maximum_mana: float = DEFAULT_MAXIMUM_MANA # Stores the authoritative curre
 var _infinite_stamina_enabled: bool = false # Tracks whether developer controls currently prevent stamina from being consumed.
 var _infinite_mana_enabled: bool = false # Tracks whether developer controls currently prevent mana from dropping below maximum.
 var _revision: int = 0 # Increments whenever any displayed resource changes so polling interfaces can refresh without signals.
-var _experience: float = 0.0
-const EXPERIENCE_TO_LEVEL: float = 100.0
+var _experience: float = 0.0 # Stores XP accumulated toward the next spendable level.
+var _experience_to_level: float = EXPERIENCE_TO_LEVEL # Stores the current XP cost required to fill the level bar.
 var _health_regen_delay: float = 0.0
 var _last_health: float = HealthState.DEFAULT_MAXIMUM
 const HEALTH_REGEN_DELAY := 3.0
@@ -35,12 +36,21 @@ func get_health_state() -> HealthState: return _health_state
 func heal(amount: float) -> float: return _health_state.heal(amount)
 func is_dead() -> bool: return _health_state.is_dead()
 func get_health_ratio() -> float: return _health_state.get_health_ratio()
-func get_experience() -> float: return _experience
-func get_experience_to_level() -> float: return EXPERIENCE_TO_LEVEL
-func add_experience(amount: float) -> void:
-    if is_finite(amount) and amount > 0.0:
-        _experience = minf(EXPERIENCE_TO_LEVEL, _experience + amount)
-        _revision += 1
+func get_experience() -> float: return _experience # Returns XP accumulated toward the current level cost.
+func get_experience_to_level() -> float: return _experience_to_level # Returns the current XP cost required to fill the bar.
+func set_experience_to_level(value: float) -> void: # Replaces the current XP cost while keeping the accumulated XP valid for the new range.
+    if not is_finite(value): return # Rejects invalid persisted or gameplay-supplied thresholds.
+    var next_value: float = maxf(value, MINIMUM_MAXIMUM_VALUE) # Guarantees a positive XP range for HUD ratio calculations.
+    if is_equal_approx(next_value, _experience_to_level): return # Avoids unnecessary revision changes for an unchanged threshold.
+    _experience_to_level = next_value # Stores the authoritative current level cost.
+    _experience = minf(_experience, _experience_to_level) # Keeps accumulated XP inside the new bar range.
+    _revision += 1 # Refreshes HUD and leveling availability after the threshold changes.
+func add_experience(amount: float) -> void: # Adds positive XP while capping the pool at the current level cost.
+    if not is_finite(amount) or amount <= 0.0: return # Rejects invalid and non-positive awards without mutating progression.
+    var next_experience: float = minf(_experience_to_level, _experience + amount) # Caps XP at a completely filled current bar.
+    if is_equal_approx(next_experience, _experience): return # Avoids redundant HUD refreshes when the bar is already full.
+    _experience = next_experience # Stores the validated XP award.
+    _revision += 1 # Refreshes the XP ring and level-up availability.
 
 func get_health() -> float: # Returns the current health value.
     return _health_state.get_health()
