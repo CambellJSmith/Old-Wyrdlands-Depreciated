@@ -9,7 +9,8 @@ static func get_effect(item_id: StringName) -> Dictionary: # Returns the authore
     return _effects.get(item_id, {}) # Leaves unknown and legacy item identities inert.
 
 static func _prepare() -> void: # Assigns each ingredient a duration and one or more resource bonuses.
-    var rows: Array[Array] = FantasyFoodCatalogue.ROWS + FantasyIngredientCatalogue.ROWS # Covers every item displayed in the Ingredients tab.
+    var rows: Array[Array] = FantasyFoodCatalogue.ROWS.duplicate() # Starts with authored food ingredients.
+    rows.append_array(FantasyIngredientCatalogue.ROWS) # Includes every raw ingredient in the same stable sequence.
     for index: int in range(rows.size()): # Visits each stable catalogue definition once.
         var item_id: StringName = StringName(rows[index][0]) # Uses the actual inventory identity for refresh and stacking.
         var health: float = 0.0 # Tracks this ingredient's health maximum increase.
