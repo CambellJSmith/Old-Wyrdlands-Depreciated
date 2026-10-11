@@ -19,7 +19,10 @@ static func build(geometry: InteriorGeometry, plan: Dictionary) -> void: # Compo
             _walls(geometry, plan, index, level, rect, y) # Remove internal shared walls while retaining the outer envelope.
             if bool(module.get("main", false)) or level == 0: _light(geometry, rect.get_center(), y, height, rect.size) # Bound lighting to main storeys and ground-floor wings.
             for x: float in [rect.position.x + rect.size.x * 0.25, rect.position.x + rect.size.x * 0.75]: # Add visible timber beams beneath the ceiling.
-                geometry.box("Ceiling Beam", Vector3(x, y + height - 0.18, rect.get_center().y), Vector3(0.13, 0.18, rect.size.y), Color("503c2e")) # Keep rafters above the player's head clearance.
+                var beam: Rect2 = Rect2(Vector2(x - 0.065, rect.position.y), Vector2(0.13, rect.size.y)) # Resolve the timber course as a horizontal strip.
+                var beam_pieces: Array[Rect2] = [beam] # Retain typed timber strips on unobstructed ceilings.
+                if bool(module.get("main", false)) and level + 1 < int(module.floors): beam_pieces = HouseInteriorPlan.subtract(beam, plan.stairs) # Keep lower ceiling beams outside the real stair opening.
+                for piece: Rect2 in beam_pieces: geometry.box("Ceiling Beam", Vector3(piece.get_center().x, y + height - 0.18, piece.get_center().y), Vector3(piece.size.x, 0.18, piece.size.y), Color("503c2e")) # Preserve visible rafters without clipping stair circulation.
         var roof_level: int = int(module.floors) # Resolve the final ceiling plane for this room volume.
         var top_rect: Rect2 = HouseInteriorPlan.floor_rect(module, roof_level - 1, layout) # Use the uppermost room footprint.
         var ceiling_cuts: Array[Rect2] = [] # Remove ceiling overlap beneath taller connected rooms.
