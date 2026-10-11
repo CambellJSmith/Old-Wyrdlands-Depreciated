@@ -10,7 +10,7 @@ static func get_record(key: String, seed_value: int, person: bool = false) -> Di
     var rng = RandomNumberGenerator.new()
     rng.seed = seed_value
     inventory.try_add_item(&"coins","Coins",.01,rng.randi_range(2,12))
-    inventory.try_add_item(&"bread","Bread",.25,rng.randi_range(1,3),InventoryCategory.Type.INGREDIENTS)
+    inventory.try_add_item(&"bread","Bread",.25,rng.randi_range(1,3),InventoryCategory.Type.FOOD) # Keep legacy baked bread stock in the ready-to-eat Food category.
     if person:
         inventory.try_add_item(&"linen","Linen cloth",.15,1+rng.randi_range(0,2))
     else:
