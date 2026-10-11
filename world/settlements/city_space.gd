@@ -43,6 +43,7 @@ func build(source: Dictionary) -> void:
             recipe.floors = 1 if rng.randf()<.2 else rng.randi_range(2,3)
             recipe.wall_style = rng.randi_range(1,4)
             recipe.roof_style = HouseRecipe.RoofStyle.THATCH if rng.randf() < .25 else HouseRecipe.RoofStyle.SLATE
+            if WizardTowerPlacement.is_city_plot(Vector2(x, z)): WizardTowerPlacement.configure(recipe) # Replace a residential plot with one wizard tower while preserving block bounds and existing resident identities.
             var house := HouseGeometry.new().build(recipe)
             house.name = "CityHouse_%d" % house_count
             house.position = Vector3(x,0,z)
