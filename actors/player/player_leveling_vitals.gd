@@ -25,6 +25,10 @@ func get_upgraded_maximum(stat: UpgradeStat) -> float: # Calculates the next com
 func try_level_up(stat: UpgradeStat) -> bool: # Spends exactly one current level cost, applies one stat increase, and preserves all surplus XP for subsequent choices.
     if not can_level_up(): # Rejects attempts made before the banked pool can pay the current scaled requirement.
         return false # Leaves XP, XP cost, and player resources unchanged when no level is available.
+    var current_experience_cost: float = get_experience_to_level() # Captures the exact cost paid by this level before the next threshold compounds.
+    var next_experience_cost: float = current_experience_cost * LEVEL_UP_MULTIPLIER # Calculates the next level's requirement from the level being purchased.
+    if not is_finite(next_experience_cost): # Rejects pathological progression that would overflow the authoritative XP threshold.
+        return false # Leaves XP and stats untouched rather than creating an unusable infinite level cost.
     match stat: # Applies the selected upgrade through the existing public resource mutation API.
         UpgradeStat.HEALTH: # Handles a health level choice.
             _upgrade_health() # Raises maximum and current health proportionally.
@@ -34,8 +38,6 @@ func try_level_up(stat: UpgradeStat) -> bool: # Spends exactly one current level
             _upgrade_stamina() # Raises maximum and current stamina proportionally.
         _: # Handles an invalid dynamically supplied choice without spending XP.
             return false # Preserves the complete XP bank until a valid upgrade is selected.
-    var current_experience_cost: float = get_experience_to_level() # Captures the exact cost paid by this level before the next threshold compounds.
-    var next_experience_cost: float = current_experience_cost * LEVEL_UP_MULTIPLIER # Calculates the next level's requirement from the level just purchased.
     _experience = maxf(0.0, _experience - current_experience_cost) # Removes only this level's cost so every point of surplus XP rolls into the next bar.
     set_experience_to_level(next_experience_cost) # Stores the compounded requirement without clamping or discarding the remaining XP bank.
     return true # Confirms that one level was spent while preserving any additional affordable levels for the same activation sequence.
