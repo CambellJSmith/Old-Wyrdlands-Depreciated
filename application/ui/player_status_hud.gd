@@ -50,7 +50,8 @@ func _refresh_from_vitals() -> void: # Copies the complete player resource state
     if _vitals == null: # Handles calls before game composition supplies the resource model.
         return # Leaves authored defaults visible until initialization completes.
     set_all_resources(_vitals.get_health(), _vitals.get_maximum_health(), _vitals.get_stamina(), _vitals.get_maximum_stamina(), _vitals.get_mana(), _vitals.get_maximum_mana()) # Keeps all displayed resources synchronized with player-owned values.
-    _rings.experience = _vitals.get_experience_ratio() # Displays at most one full XP ring while any surplus remains banked invisibly for later level choices.
+    _rings.experience = _vitals.get_experience_ratio() # Displays progress toward the current level while retaining surplus XP in the model.
+    _rings.level_up_ready = _vitals.can_level_up() # Fill the XP indicator only when authoritative progression permits a level purchase.
     _rings.queue_redraw()
     _displayed_revision = _vitals.get_revision() # Records the rendered resource revision.
 
@@ -58,13 +59,17 @@ class ResourceRings extends Control:
     var health := 1.0
     var stamina := 1.0
     var mana := 1.0
-    var experience := 0.0
+    var experience: float = 0.0 # Retain normalized progress toward the next level.
+    var level_up_ready: bool = false # Retain authoritative availability independently from normalized progress.
     func _draw() -> void:
         var centre := Vector2(85, 85)
         _ring(centre, 76, health, Color("d43b3b"))
         _ring(centre, 61, stamina, Color("39bd62"))
         _ring(centre, 46, mana, Color("4d8cff"))
-        _ring(centre, 31, experience, Color("f2f2f2"))
+        if level_up_ready: # Present an available level purchase as a solid indicator.
+            draw_circle(centre, 34.5, Color.WHITE, true, -1.0, true) # Fill the XP footprint including the original ring outer edge.
+        else: # Retain the progress ring until a level can be purchased.
+            _ring(centre, 31, experience, Color("f2f2f2")) # Draw incomplete progress toward the next level.
     func _ring(centre: Vector2, radius: float, fraction: float, colour: Color) -> void:
         draw_arc(centre, radius, 0.0, TAU, 96, Color(0.06, 0.07, 0.09, 0.8), 7.0, true)
         if fraction > 0.001:
