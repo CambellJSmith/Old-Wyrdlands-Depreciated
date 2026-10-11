@@ -15,7 +15,7 @@ const OVERWEIGHT_TEXT_COLOUR: Color = Color(1.0, 0.28, 0.22, 1.0) # Highlights a
 var _player: FirstPersonPlayer # Stores the active player whose gameplay input is suspended while inventory is open.
 var _inventory: PlayerInventory # Stores the authoritative categorized inventory model.
 var _vitals: PlayerVitals # Reads and applies player-owned timed ingredient effects.
-var _displayed_vitals_revision: int = -1 # Tracks ingredient status changes while inventory remains open.
+var _displayed_effect_second: int = -1 # Tracks one-second inventory timer updates.
 var _equipment: PlayerEquipment # Stores optional equipment state so Weapons/Tools rows can show and toggle equipped status.
 var _is_open: bool = false # Tracks whether the inventory overlay currently owns player interaction.
 var _displayed_inventory_revision: int = -1 # Tracks the inventory revision represented by the current table contents.
@@ -74,7 +74,7 @@ func _process(_delta: float) -> void: # Keeps the open inventory synchronized wi
     var selected_category: int = _get_selected_category() # Reads the active TabBar category through the shared category indices.
     if ( # Detects every state change that can affect visible inventory content.
         _inventory.get_revision() != _displayed_inventory_revision # Refreshes when held stacks or quantities change.
-        or (_vitals != null and _vitals.get_revision() != _displayed_vitals_revision) # Updates ingredient timers and activation status.
+        or (selected_category == InventoryCategory.Type.INGREDIENTS and Time.get_ticks_msec() / 1000 != _displayed_effect_second) # Updates visible ingredient timers once per second.
         or equipment_revision != _displayed_equipment_revision # Refreshes when equipped status changes.
         or not is_equal_approx(maximum_weight, _displayed_maximum_weight) # Refreshes when the live carrying capacity changes.
         or selected_category != _displayed_category # Refreshes when the user selects another category tab.
@@ -181,7 +181,7 @@ func _refresh_inventory() -> void: # Rebuilds category counts, filtered rows, eq
             row_item.set_tooltip_text(0, "Double-click or press Enter to equip/unequip.") # Documents the existing activation interaction on equippable rows.
         elif _vitals != null and not IngredientStatBoosts.get_effect(item_id).is_empty(): # Presents consumable ingredient status.
             var remaining: float = _vitals.get_ingredient_remaining(item_id) # Reads this item's independent timer.
-            row_item.set_text(4, "%d:%02d" % [ceili(remaining / 60.0), int(remaining) % 60] if remaining > 0.0 else "EAT") # Marks active effects and available consumption.
+            row_item.set_text(4, "%d:%02d" % [ceili(remaining) / 60, ceili(remaining) % 60] if remaining > 0.0 else "EAT") # Marks active effects and available consumption.
             var effect: Dictionary = IngredientStatBoosts.get_effect(item_id) # Reads authored magnitudes for the tooltip.
             row_item.set_tooltip_text(0, "Double-click or press Enter to eat. Health +%g, Stamina +%g, Mana +%g for %d minutes. Eating another refreshes its timer." % [effect["health"], effect["stamina"], effect["mana"], int(effect["duration"] / 60.0)]) # Explains all affected maxima.
         else: # Handles all ordinary inventory items without equipment behavior.
@@ -205,7 +205,7 @@ func _refresh_inventory() -> void: # Rebuilds category counts, filtered rows, eq
 
     _weight_bar.max_value = maxf(maximum_weight, MINIMUM_WEIGHT_RANGE) # Applies a valid progress range even if carrying capacity reaches zero.
     _weight_bar.value = clampf(total_weight, 0.0, _weight_bar.max_value) # Shows total carried mass clamped to the visible bar range.
-    _displayed_vitals_revision = _vitals.get_revision() if _vitals != null else -1 # Records the ingredient effect state represented by the rows.
+    _displayed_effect_second = Time.get_ticks_msec() / 1000 # Records the timer display's second.
     _displayed_inventory_revision = _inventory.get_revision() # Records the inventory version represented by this refresh.
     _displayed_equipment_revision = _equipment.get_revision() if _equipment != null else -1 # Records the equipment version represented by status text.
     _displayed_maximum_weight = maximum_weight # Records the carrying limit represented by the weight controls.
