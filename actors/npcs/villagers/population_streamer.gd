@@ -55,17 +55,7 @@ func _profile__process(delta: float):
 
 func _refresh(point: Vector2):
 	for key in _groups.keys():
-		var group: Array = _groups.get(key,[]).filter(func(npc): return is_instance_valid(npc) and npc.is_inside_tree())
-		if group.is_empty(): _groups.erase(key); continue
-		_groups[key] = group
-		var nearby = false
-		for npc: Villager in group:
-			if npc.is_adventuring_with_player() or point.distance_to(Vector2(npc.world_position.x,npc.world_position.z)) < UNLOAD_DISTANCE: nearby = true # Keep a recruited member's deterministic source group alive while the actor travels under DynamicEntities.
-		if not nearby:
-			for npc: Villager in group:
-				if npc.get_parent() == self: remove_child(npc)
-				npc.queue_free()
-			_groups.erase(key)
+		_prune_group(key, point) # Release distant ordinary members while preserving only detached party members that still prevent deterministic duplication.
 	for cell in _settlements._towns:
 		var definition: Dictionary = _settlements._towns[cell].get_meta("definition")
 		if point.distance_to(definition.position) < LOAD_DISTANCE:
@@ -80,6 +70,32 @@ func _refresh(point: Vector2):
 			var cell = centre+Vector2i(x,z)
 			var definitions = _sampler.travellers(cell)
 			if not definitions.is_empty(): _spawn("trail:%s"%cell,definitions,point)
+
+func _prune_group(key: Variant, point: Vector2) -> void: # Preserve detached companions without pinning their entire original population group in memory.
+	var group: Array = _groups.get(key,[]).filter(func(npc): return is_instance_valid(npc) and npc.is_inside_tree()) # Drop already released actor references first.
+	if group.is_empty(): # Remove empty deterministic groups immediately.
+		_groups.erase(key) # Let future nearby sampling recreate the population normally.
+		return # Avoid scanning an empty group.
+	var companions: Array[Villager] = [] # Retain only recruited members when their original ordinary group is no longer nearby.
+	var ordinary_nearby: bool = false # Preserve original whole-group streaming semantics among non-party NPCs.
+	for npc: Villager in group: # Inspect the filtered live group once.
+		if npc.is_adventuring_with_player(): # Detached companions must remain registered to prevent duplicate deterministic spawning.
+			companions.append(npc) # Keep the lightweight live reference independently from ordinary population distance.
+		elif point.distance_to(Vector2(npc.world_position.x,npc.world_position.z)) < UNLOAD_DISTANCE: # Any nearby ordinary member keeps the ordinary formation resident.
+			ordinary_nearby = true # Match the streamer's previous group-cohesion behavior.
+	if ordinary_nearby: # Keep every live ordinary member while any ordinary group member remains nearby.
+		_groups[key] = group # Preserve formation and route relationships exactly as before recruitment support.
+		return # No actor disposal is required.
+	for npc: Villager in group: # Release only ordinary members when their source group is genuinely distant.
+		if npc.is_adventuring_with_player(): # Never free the detached active party member.
+			continue # Its reference remains in the compact companions array.
+		if npc.get_parent() == self: # Remove only actors still owned by this streamer.
+			remove_child(npc) # Preserve the previous explicit detach behavior before deferred release.
+		npc.queue_free() # Release distant ordinary population state.
+	if companions.is_empty(): # Remove the deterministic group when no active companion needs duplicate suppression.
+		_groups.erase(key) # Allow future sampling to recreate the group on return.
+	else: # Keep only the minimal active party references.
+		_groups[key] = companions # Avoid retaining unrelated distant NPCs for the lifetime of a companion.
 
 func _villager_children() -> Array[Villager]:
 	var villagers: Array[Villager] = []
@@ -174,17 +190,7 @@ func _spawn_incremental(key: String, definitions: Array[Dictionary], point: Vect
 func _refresh_local_incremental(point: Vector2, scheduler: GenerationScheduler):
 	for key in _groups.keys():
 		if not await scheduler.checkpoint(): return
-		var group: Array = _groups.get(key,[]).filter(func(npc): return is_instance_valid(npc) and npc.is_inside_tree())
-		if group.is_empty(): _groups.erase(key); continue
-		_groups[key] = group
-		var nearby = false
-		for npc: Villager in group:
-			if npc.is_adventuring_with_player() or point.distance_to(Vector2(npc.world_position.x,npc.world_position.z)) < UNLOAD_DISTANCE: nearby = true # Preserve groups containing active party members across async streaming refreshes.
-		if not nearby:
-			for npc: Villager in group:
-				if npc.get_parent() == self: remove_child(npc)
-				npc.queue_free()
-			_groups.erase(key)
+		_prune_group(key, point) # Apply the same compact companion retention during scheduled local refreshes.
 	for cell in _settlements._towns.keys():
 		if not await scheduler.checkpoint(): return
 		var town = _settlements._towns.get(cell)
