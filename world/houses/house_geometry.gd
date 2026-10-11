@@ -219,7 +219,7 @@ func _door(origin: Vector3, basis: Basis):
     for y in [.40,1.60]:
         _box("iron",origin+basis*Vector3(0,y,-.21),Vector3(.88,.055,.025),basis)
     _box("iron",origin+basis*Vector3(.32,1.02,-.235),Vector3(.07,.12,.04),basis)
-    _box("stone2",origin+basis*Vector3(0,-.20,-.42),Vector3(1.6,.34,.95),basis)
+    _box("stone2",origin+basis*Vector3(0,-.20,-.42),Vector3(1.6,.34,.74 if _parameters["layout"] == HouseRecipe.Layout.WIZARD_TOWER else .95),basis) # Keep wizard entrance steps within the already validated ground reservation.
 
 func _window(origin: Vector3, basis: Basis, shutters: bool):
     _box("glass",origin,Vector3(.72,.95,.065),basis)
@@ -242,6 +242,9 @@ func _roof_point(origin: Vector3, w: float, d: float, rise: float, hip: bool, si
     return origin+Vector3(side*half_w*(1.0-t),rise*t,v*(half_d-hip_run*t))
 
 func _roof(origin: Vector3, w: float, d: float, rise: float, hip: bool):
+    if _parameters["layout"] == HouseRecipe.Layout.WIZARD_TOWER: # Compose the dedicated magical spire instead of an ordinary house roof.
+        WizardTowerRoof.add_to(_root, _body, origin, w, d) # Share native geometry and static collision with the generic wall generator.
+        return # Skip ordinary slate and thatch tessellation for the tower.
     var thatch: bool = _parameters["roof"] == HouseRecipe.RoofStyle.THATCH
     var key_prefix: String = "thatch" if thatch else "slate"
     var thickness: float = .24 if thatch else .09
@@ -403,6 +406,7 @@ func _flush():
         _root.add_child(node)
         bounds = bounds.merge(mesh.get_aabb()) if has_bounds else mesh.get_aabb()
         has_bounds = true
+    if _root.has_meta("wizard_roof_bounds"): bounds = bounds.merge(_root.get_meta("wizard_roof_bounds")) # Include the full spire in culling and streamed building bounds.
     _root.set_meta("bounds",bounds)
     _root.set_meta("footprint",Rect2(Vector2(bounds.position.x,bounds.position.z),Vector2(bounds.size.x,bounds.size.z)))
     _streams.clear()
@@ -579,11 +583,16 @@ func _flush_incremental(scheduler: GenerationScheduler):
         _root.add_child(node)
         bounds = bounds.merge(mesh.get_aabb()) if has_bounds else mesh.get_aabb()
         has_bounds = true
+    if _root.has_meta("wizard_roof_bounds"): bounds = bounds.merge(_root.get_meta("wizard_roof_bounds")) # Include the full spire in culling and streamed building bounds.
     _root.set_meta("bounds",bounds)
     _root.set_meta("footprint",Rect2(Vector2(bounds.position.x,bounds.position.z),Vector2(bounds.size.x,bounds.size.z)))
     _streams.clear()
 
 func _roof_incremental(origin: Vector3, w: float, d: float, rise: float, hip: bool, scheduler: GenerationScheduler):
+    if _parameters["layout"] == HouseRecipe.Layout.WIZARD_TOWER: # Keep scheduled wizard geometry identical to direct builds.
+        if not await scheduler.checkpoint(): return # Respect cancellation before composing the bounded roof.
+        WizardTowerRoof.add_to(_root, _body, origin, w, d) # Reuse the same dedicated roof and collision component.
+        return # Avoid generating an ordinary house roof on the tower.
     var thatch: bool = _parameters["roof"] == HouseRecipe.RoofStyle.THATCH
     var key_prefix: String = "thatch" if thatch else "slate"
     var thickness: float = .24 if thatch else .09

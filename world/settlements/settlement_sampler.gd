@@ -53,6 +53,7 @@ func sample_homestead(cell: Vector2i) -> Dictionary:
         recipe.wall_style = HouseRecipe.WallStyle.WOOD if rng.randf() < .65 else HouseRecipe.WallStyle.STONE
         recipe.roof_style = HouseRecipe.RoofStyle.THATCH
         recipe.include_porch = rng.randf() < .3
+        if WizardTowerPlacement.is_wilderness_tower(recipe.seed_value): WizardTowerPlacement.configure(recipe, false) # Validate occasional isolated towers through the same terrain and path rules as homesteads.
         var yaw: float = rng.randf_range(0,TAU)
         for attempt in range(24):
             var point = Vector2(cell)*HOMESTEAD_CELL_SIZE+Vector2(rng.randf_range(32,HOMESTEAD_CELL_SIZE-32),rng.randf_range(32,HOMESTEAD_CELL_SIZE-32))
@@ -141,6 +142,7 @@ func _profile_make_town(centre: Vector2, yaw: float, seed_value: int, ground_che
         houses.append({"position":point,"height":patch["highest"]+.015,"yaw":facing,"recipe":recipe,"bounds":bounds,"offset":plot["offset"],"local_yaw":plot["yaw"],"path_start":path_start,"path_end":door})
     if houses.size() < MIN_TOWN_HOUSES:
         return {}
+    WizardTowerPlacement.add_to_town(houses, seed_value) # Give each accepted town one tower on a conservative already validated plot.
     return {"position":centre,"height":ground_height(centre),"yaw":yaw,"seed":seed_value,"houses":houses,"radius":86.0}
 
 static func house_bounds(recipe: HouseRecipe) -> Rect2:
@@ -406,6 +408,7 @@ func make_town_incremental(centre: Vector2, yaw: float, seed_value: int, ground_
         houses.append({"position":point,"height":patch["highest"]+.015,"yaw":facing,"recipe":recipe,"bounds":bounds,"offset":plot["offset"],"local_yaw":plot["yaw"],"path_start":path_start,"path_end":door})
     if houses.size() < MIN_TOWN_HOUSES:
         return {}
+    WizardTowerPlacement.add_to_town(houses, seed_value) # Give each accepted town one tower on a conservative already validated plot.
     return {"position":centre,"height":ground_height(centre),"yaw":yaw,"seed":seed_value,"houses":houses,"radius":86.0}
 
 func sample_town_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> Dictionary:
@@ -448,6 +451,7 @@ func sample_homestead_incremental(cell: Vector2i, scheduler: GenerationScheduler
         recipe.wall_style = HouseRecipe.WallStyle.WOOD if rng.randf() < .65 else HouseRecipe.WallStyle.STONE
         recipe.roof_style = HouseRecipe.RoofStyle.THATCH
         recipe.include_porch = rng.randf() < .3
+        if WizardTowerPlacement.is_wilderness_tower(recipe.seed_value): WizardTowerPlacement.configure(recipe, false) # Validate occasional isolated towers through the same terrain and path rules as homesteads.
         var yaw: float = rng.randf_range(0,TAU)
         for attempt in range(24):
             if not await scheduler.checkpoint(): return {}
