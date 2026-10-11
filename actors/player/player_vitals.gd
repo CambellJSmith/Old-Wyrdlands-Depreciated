@@ -7,6 +7,10 @@ const DEFAULT_MAXIMUM_STAMINA: float = 100.0 # Defines the initial maximum stami
 const DEFAULT_MAXIMUM_MANA: float = 100.0 # Defines the initial maximum mana displayed by the existing blue status bar.
 const EXPERIENCE_TO_LEVEL: float = 100.0 # Defines the initial XP required before the first level can be spent.
 
+var _base_maximum_health: float = DEFAULT_MAXIMUM_HEALTH # Preserves permanent health growth independently from timed ingredient bonuses.
+var _base_maximum_stamina: float = DEFAULT_MAXIMUM_STAMINA # Preserves permanent stamina growth independently from timed ingredient bonuses.
+var _base_maximum_mana: float = DEFAULT_MAXIMUM_MANA # Preserves permanent mana growth independently from timed ingredient bonuses.
+var _ingredient_effects: Dictionary[StringName, float] = {} # Stores remaining seconds for each distinct active ingredient.
 var _stamina: float = DEFAULT_MAXIMUM_STAMINA # Stores the player's current stamina.
 var _maximum_stamina: float = DEFAULT_MAXIMUM_STAMINA # Stores the authoritative current maximum stamina copied by inventory capacity.
 var _mana: float = DEFAULT_MAXIMUM_MANA # Stores the player's current mana.
@@ -24,6 +28,14 @@ const HEALTH_REGEN_RATE := 2.0
 var _health_state: HealthState = HealthState.new()
 func _init(): _health_state.changed.connect(func(): _revision += 1)
 func _process(delta: float) -> void:
+    if not _ingredient_effects.is_empty(): # Advances active ingredient timers during gameplay.
+        var expired: Array[StringName] = [] # Defers removals until the timer iteration finishes.
+        for item_id: StringName in _ingredient_effects: # Advances every distinct ingredient independently.
+            _ingredient_effects[item_id] -= delta # Reduces only this ingredient's remaining duration.
+            if _ingredient_effects[item_id] <= 0.0: expired.append(item_id) # Marks elapsed bonuses for removal.
+        if not expired.is_empty(): # Recalculates maxima only when an effect actually expires.
+            for item_id: StringName in expired: _ingredient_effects.erase(item_id) # Removes each elapsed ingredient.
+            _refresh_ingredient_maxima() # Removes expired bonuses and clamps resource pools.
     var current_health := get_health()
     if current_health < _last_health:
         _health_regen_delay = HEALTH_REGEN_DELAY
@@ -51,6 +63,45 @@ func add_experience(amount: float) -> void: # Adds positive XP to the persistent
     if not is_finite(next_experience): return # Rejects overflow rather than corrupting the progression state with infinity.
     _experience = next_experience # Stores the complete accumulated XP pool for later chained level-ups.
     _revision += 1 # Refreshes the XP ring and level-up availability after every accepted award.
+
+func get_base_maximum_health() -> float: return _base_maximum_health # Exposes permanent health growth for leveling and saving.
+func get_base_maximum_stamina() -> float: return _base_maximum_stamina # Exposes permanent stamina growth for leveling and saving.
+func get_base_maximum_mana() -> float: return _base_maximum_mana # Exposes permanent mana growth for leveling and saving.
+func get_ingredient_effects() -> Dictionary: return _ingredient_effects.duplicate() # Exposes remaining durations for save snapshots.
+
+func get_ingredient_remaining(item_id: StringName) -> float: # Reads the active duration for inventory status.
+    return _ingredient_effects.get(item_id, 0.0) # Reports an inactive ingredient without changing state.
+
+func apply_ingredient(item_id: StringName) -> bool: # Applies a unique effect or refreshes the matching ingredient's timer.
+    var effect: Dictionary = IngredientStatBoosts.get_effect(item_id) # Resolves the canonical ingredient definition.
+    if effect.is_empty(): return false # Rejects unknown items without creating an effect.
+    var was_active: bool = _ingredient_effects.has(item_id) # Distinguishes a refresh from a new stackable ingredient.
+    _ingredient_effects[item_id] = float(effect["duration"]) # Restarts the full duration for this identity.
+    if not was_active: _refresh_ingredient_maxima() # Adds the bonus once while retaining other active ingredients.
+    _revision += 1 # Refreshes inventory status even when maxima remain unchanged.
+    return true # Confirms a valid ingredient was activated.
+
+func restore_ingredient_effects(effects: Dictionary) -> void: # Recreates still-active timers after permanent vitals have been restored.
+    _ingredient_effects.clear() # Discards effects from any previous state.
+    for key: Variant in effects: # Validates each saved identity and remaining duration.
+        var item_id: StringName = StringName(str(key)) # Normalizes save keys to stable item identities.
+        var duration: float = float(effects[key]) # Reads remaining gameplay seconds.
+        if not IngredientStatBoosts.get_effect(item_id).is_empty() and is_finite(duration) and duration > 0.0: # Rejects unknown or elapsed effects.
+            _ingredient_effects[item_id] = minf(duration, float(IngredientStatBoosts.get_effect(item_id)["duration"])) # Bounds restored timers by authored duration.
+    _refresh_ingredient_maxima() # Restores combined effective maxima without replaying consumption.
+
+func _refresh_ingredient_maxima() -> void: # Computes additive bonuses from distinct active ingredient identities.
+    var health_bonus: float = 0.0 # Accumulates independent health bonuses.
+    var stamina_bonus: float = 0.0 # Accumulates independent stamina bonuses.
+    var mana_bonus: float = 0.0 # Accumulates independent mana bonuses.
+    for item_id: StringName in _ingredient_effects: # Visits each distinct active item once.
+        var effect: Dictionary = IngredientStatBoosts.get_effect(item_id) # Reads the ingredient's immutable bonuses.
+        health_bonus += float(effect["health"]) # Adds its health contribution.
+        stamina_bonus += float(effect["stamina"]) # Adds its stamina contribution.
+        mana_bonus += float(effect["mana"]) # Adds its mana contribution.
+    _health_state.set_maximum_health(_base_maximum_health + health_bonus) # Applies the combined health ceiling.
+    _set_maximum_stamina_effective(_base_maximum_stamina + stamina_bonus) # Applies the combined carrying and stamina ceiling.
+    _set_maximum_mana_effective(_base_maximum_mana + mana_bonus) # Applies the combined mana ceiling.
 
 func get_health() -> float: # Returns the current health value.
     return _health_state.get_health()
@@ -111,7 +162,9 @@ func set_health(value: float) -> void: # Changes current health while respecting
     _health_state.set_health(value)
 
 func set_maximum_health(value: float) -> void: # Changes maximum health and clamps current health into the new range.
-    _health_state.set_maximum_health(value)
+    if not is_finite(value): return # Rejects invalid permanent health growth.
+    _base_maximum_health = maxf(value, MINIMUM_MAXIMUM_VALUE) # Stores the permanent maximum independently.
+    _refresh_ingredient_maxima() # Retains active bonuses while changing the base.
 
 func set_stamina(value: float) -> void: # Changes current stamina while respecting its current maximum and developer protection state.
     var requested_value: float = _maximum_stamina if _infinite_stamina_enabled else value # Forces maximum stamina while developer infinite-stamina protection is active.
@@ -138,6 +191,11 @@ func restore_stamina(amount: float) -> float: # Restores up to the requested sta
     return _stamina - previous_stamina # Returns the exact amount restored before the maximum cap.
 
 func set_maximum_stamina(value: float) -> void: # Changes maximum stamina and therefore the inventory's live weight limit.
+    if not is_finite(value): return # Rejects invalid permanent stamina growth.
+    _base_maximum_stamina = maxf(value, MINIMUM_MAXIMUM_VALUE) # Stores the permanent maximum independently.
+    _refresh_ingredient_maxima() # Retains active ingredient bonuses.
+
+func _set_maximum_stamina_effective(value: float) -> void: # Applies the combined permanent and temporary stamina ceiling.
     var next_maximum: float = maxf(value, MINIMUM_MAXIMUM_VALUE) # Guarantees a valid positive maximum.
     if is_equal_approx(next_maximum, _maximum_stamina): # Detects a no-op maximum assignment.
         return # Leaves the revision unchanged when nothing changed.
@@ -150,6 +208,11 @@ func set_mana(value: float) -> void: # Changes current mana while respecting its
     _set_mana_internal(requested_value) # Applies the normalized request through the shared clamped revision-tracked mutation path.
 
 func set_maximum_mana(value: float) -> void: # Changes maximum mana and clamps current mana into the new range.
+    if not is_finite(value): return # Rejects invalid permanent mana growth.
+    _base_maximum_mana = maxf(value, MINIMUM_MAXIMUM_VALUE) # Stores the permanent maximum independently.
+    _refresh_ingredient_maxima() # Retains active ingredient bonuses.
+
+func _set_maximum_mana_effective(value: float) -> void: # Applies the combined permanent and temporary mana ceiling.
     var next_maximum: float = maxf(value, MINIMUM_MAXIMUM_VALUE) # Guarantees a valid positive maximum.
     if is_equal_approx(next_maximum, _maximum_mana): # Detects a no-op maximum assignment.
         return # Leaves the revision unchanged when nothing changed.
