@@ -51,22 +51,22 @@ func set_open(enabled: bool) -> void: # Applies visibility and gameplay-input ow
         _refresh_labels() # Shows current and resulting time immediately.
         _hours_slider.grab_focus() # Gives keyboard and controller users an immediate adjustable control.
 
-func _unhandled_input(event: InputEvent) -> void: # Routes wait toggling, confirmation, cancellation, and discrete slider adjustment.
+func _input(event: InputEvent) -> void: # Handles wait controls before focused UI navigation can consume overlapping controller inputs.
     if event is InputEventKey and (event as InputEventKey).echo: # Rejects held-key repeat events.
         return # Prevents one key press from rapidly opening, closing, or confirming.
     if event.is_action_pressed(WAIT_ACTION) and (_is_open or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED): # Allows the dedicated action to open only during ordinary gameplay or close its own overlay.
         set_open(not _is_open) # Toggles the wait overlay through its explicit owner.
-        get_viewport().set_input_as_handled() # Keeps the action away from lower gameplay handlers.
+        get_viewport().set_input_as_handled() # Keeps the action away from UI navigation and lower gameplay handlers.
         return # Stops further processing for this event.
     if not _is_open: # Ignores wait-specific controls while the overlay is closed.
-        return # Leaves unrelated gameplay actions untouched.
+        return # Leaves unrelated gameplay and interface actions untouched.
     if event.is_action_pressed("Button_B") or event.is_action_pressed("Button_Start") or event.is_action_pressed("ui_cancel"): # Supports standard controller and keyboard cancellation.
         set_open(false) # Closes without changing time.
-        get_viewport().set_input_as_handled() # Prevents cancellation from reaching gameplay beneath the overlay.
+        get_viewport().set_input_as_handled() # Prevents cancellation from reaching focused controls or gameplay beneath the overlay.
         return # Stops after closing.
-    if event.is_action_pressed("Button_A"): # Provides an explicit controller confirm independent of focus quirks.
+    if event.is_action_pressed("Button_A"): # Provides an explicit controller confirm independent of focus behavior.
         _confirm_wait() # Applies the selected duration through the shared clock API.
-        get_viewport().set_input_as_handled() # Prevents the same face-button press from affecting gameplay after the menu closes.
+        get_viewport().set_input_as_handled() # Prevents the same face-button press from activating a focused control after the menu closes.
         return # Stops after confirmation.
     if event.is_action_pressed("ui_left"): # Supports discrete keyboard and D-pad selection changes.
         _hours_slider.value = maxf(_hours_slider.min_value, _hours_slider.value - _hours_slider.step) # Moves one hour earlier within bounds.
