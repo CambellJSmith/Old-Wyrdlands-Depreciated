@@ -4,7 +4,7 @@ class_name RadiantItemCatalogue # Keep item weights and categories consistent wi
 static func item(id: StringName) -> InventoryStack: # Resolve known existing goods without inventing unusable equipment.
     match id: # Reuse existing ordinary inventory item definitions.
         &"bread": # Describe the food already stocked by NPCs.
-            return InventoryStack.new(id, "Bread", 0.25, 1, InventoryCategory.Type.INGREDIENTS) # Preserve the existing food weight and category.
+            return InventoryStack.new(id, "Bread", 0.25, 1, InventoryCategory.Type.FOOD) # Keep legacy baked bread rewards with other ready-to-eat food.
         &"linen": # Describe the cloth already stocked by NPCs.
             return InventoryStack.new(id, "Linen Cloth", 0.15, 1, InventoryCategory.Type.MISC) # Preserve existing cloth metadata.
         &"coins": # Describe the existing inventory currency.
