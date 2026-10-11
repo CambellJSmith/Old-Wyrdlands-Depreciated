@@ -80,7 +80,7 @@ func snapshot() -> Dictionary:
     var player = game.get_node("DynamicEntities/Player")
     var terrain = game.get_node("World/Terrain")
     var dungeon = game.get_node("DungeonSystem")
-    var vitals = player.get_node("PlayerVitals")
+    var vitals: PlayerVitals = player.get_node("PlayerVitals") as PlayerVitals # Captures authoritative resources and the current compounded XP requirement.
     var inventory = player.get_node("PlayerInventory")
     var stacks = []
     for i in range(inventory.get_stack_count()): stacks.append(inventory.get_stack_at(i))
@@ -89,7 +89,7 @@ func snapshot() -> Dictionary:
     var city_state: Dictionary = cities.snapshot() if cities != null else {}
     var exploration: ExplorationTracker = game.get_node("ExplorationMap") # Capture only visited terrain and independently supplied marker facts.
     var magic: MagicCaster = player.get_node("MagicCaster") # Capture selected, learned and active player magic through actor-local composition.
-    return {"magic":magic.snapshot(),"exploration":exploration.snapshot(),"city":city_state,"position":city_state.return_position if not city_state.is_empty() else player.global_position if dungeon._active_dungeon != null else player.water_transport.save_position(player) if is_instance_valid(player.water_transport) else terrain.local_to_world_position(player.global_position),"yaw":player.rotation.y,"pitch":player._pitch,"inventory":stacks,"equipment":String(player.get_node("PlayerEquipment").get_equipped_item_id()),"vitals":[vitals.get_health(),vitals.get_maximum_health(),vitals.get_stamina(),vitals.get_maximum_stamina(),vitals.get_mana(),vitals.get_maximum_mana(),vitals.get_experience()],"time":clock.get_time_of_day_hours(),"time_speed":clock.get_speed_multiplier(),"loot":LootSession.records,"shrines":WayshrineRegistry.activated,"starting_pair":dungeon._starting_pair,"active_pair":dungeon._active_pair} # Include detached exploration knowledge in the existing save snapshot.
+    return {"magic":magic.snapshot(),"exploration":exploration.snapshot(),"city":city_state,"position":city_state.return_position if not city_state.is_empty() else player.global_position if dungeon._active_dungeon != null else player.water_transport.save_position(player) if is_instance_valid(player.water_transport) else terrain.local_to_world_position(player.global_position),"yaw":player.rotation.y,"pitch":player._pitch,"inventory":stacks,"equipment":String(player.get_node("PlayerEquipment").get_equipped_item_id()),"vitals":[vitals.get_health(),vitals.get_maximum_health(),vitals.get_stamina(),vitals.get_maximum_stamina(),vitals.get_mana(),vitals.get_maximum_mana(),vitals.get_experience(),vitals.get_experience_to_level()],"time":clock.get_time_of_day_hours(),"time_speed":clock.get_speed_multiplier(),"loot":LootSession.records,"shrines":WayshrineRegistry.activated,"starting_pair":dungeon._starting_pair,"active_pair":dungeon._active_pair} # Persist the exact XP bar cost alongside current XP so compounded progression survives reloads.
 
 func _can_save(slot: String) -> bool: # Share readiness checks between synchronous and background saves.
     if slot not in ["current", "quick"]: return _fail("Use current or quick as the save slot.") # Reject unsupported destinations.
@@ -178,14 +178,15 @@ func load_slot(slot: String = "current") -> bool:
 
 func restore_player():
     var player = get_parent().get_node("DynamicEntities/Player")
-    var vitals = player.get_node("PlayerVitals")
+    var vitals: PlayerVitals = player.get_node("PlayerVitals") as PlayerVitals # Restores resources and progression through the shared authoritative model.
     vitals.set_maximum_health(startup.vitals[1])
     vitals.set_health(startup.vitals[0])
     vitals.set_maximum_stamina(startup.vitals[3])
     vitals.set_stamina(startup.vitals[2])
     vitals.set_maximum_mana(startup.vitals[5])
     vitals.set_mana(startup.vitals[4])
-    if startup.vitals.size() >= 7: vitals.add_experience(startup.vitals[6])
+    if startup.vitals.size() >= 8: vitals.set_experience_to_level(float(startup.vitals[7])) # Restores the compounded XP requirement before accumulated XP is reapplied.
+    if startup.vitals.size() >= 7: vitals.add_experience(float(startup.vitals[6])) # Keeps older seven-value saves compatible with the initial XP threshold.
     player.get_node("PlayerInventory").restore_stacks(startup.inventory)
     player.get_node("PlayerEquipment").unequip()
     if not startup.equipment.is_empty(): player.get_node("PlayerEquipment").equip_item(StringName(startup.equipment))
