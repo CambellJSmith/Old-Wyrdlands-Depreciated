@@ -13,7 +13,7 @@ static func create(parameters: Dictionary) -> Dictionary: # Prepare a detached i
     var stair_width: float = 1.92 # Fit two capsule-width flights into compact validated house plots.
     var run: float = minf(depth - 2.15, maxf(1.65, height * 0.5 / 0.82)) # Keep each half-flight within the room and below the player's climb angle.
     var stair_x: float = -0.96 if int(parameters.get("layout", 0)) == HouseRecipe.Layout.CROSS else -width * 0.5 + 0.12 # Keep both cross-house side connections outside the central stairwell.
-    var stairs: Rect2 = Rect2(Vector2(stair_x, -depth * 0.5 + 0.85), Vector2(stair_width, run + 0.85)) # Reserve stair flights and their turning landing.
+    var stairs: Rect2 = Rect2(Vector2(stair_x, -depth * 0.5 + 1.10), Vector2(stair_width, run + 0.85)) # Reserve stair flights and their turning landing.
     var corridor: float = maxf(0.0, stairs.end.x + 0.54) if int(main.floors) > 1 else 0.0 # Keep the main walking aisle clear of upper floor openings and furniture.
     return {"parameters": parameters.duplicate(), "modules": modules, "height": height, "stairs": stairs, "run": run, "corridor": corridor, "spawn": Vector3(corridor, 0.16, -depth * 0.5 + 1.05), "exit": Vector3(0.0, 0.9, -depth * 0.5 + 0.25)} # Retain circulation and interaction anchors with the room plan.
 
