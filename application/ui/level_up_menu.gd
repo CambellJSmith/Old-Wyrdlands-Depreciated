@@ -1,7 +1,7 @@
-extends Control # Presents the spendable XP action and the three player stat upgrade choices inside the existing HUD layer.
+extends Control # Presents keybind-activated stat upgrade choices inside the existing HUD layer.
 class_name LevelUpMenu # Exposes the leveling interface as a reusable typed control scene.
 
-@onready var _level_up_button: Button = $LevelUpButton # Resolves the button that becomes available when the XP bank can pay the current level cost.
+const LEVEL_UP_ACTION: StringName = &"Button_LevelUp" # Resolve the authored keyboard and controller level purchase action.
 @onready var _upgrade_panel: PanelContainer = $UpgradePanel # Resolves the modal stat-choice panel shown before XP is spent.
 @onready var _health_button: Button = $UpgradePanel/ContentMargin/UpgradeStack/HealthButton # Resolves the health upgrade choice.
 @onready var _mana_button: Button = $UpgradePanel/ContentMargin/UpgradeStack/ManaButton # Resolves the mana upgrade choice.
@@ -10,14 +10,12 @@ class_name LevelUpMenu # Exposes the leveling interface as a reusable typed cont
 var _player: FirstPersonPlayer # Stores the player whose gameplay input is suspended while choosing upgrades.
 var _vitals: PlayerLevelingVitals # Stores the authoritative banked XP and upgrade-capable resource model.
 var _is_open: bool = false # Tracks whether the stat-choice panel currently owns interaction.
-var _level_button_was_available: bool = false # Tracks level availability so visibility work only occurs when the state changes.
 
 func _ready() -> void: # Resolves dependencies and connects the authored controls to leveling operations.
     process_mode = Node.PROCESS_MODE_ALWAYS # Keeps the choice controls responsive whenever gameplay input has been suspended.
     mouse_filter = Control.MOUSE_FILTER_IGNORE # Lets ordinary gameplay input pass through every empty part of the full-screen root control.
     _upgrade_panel.hide() # Starts with no modal choice until the player explicitly requests a level-up sequence.
-    _level_up_button.hide() # Starts hidden until authoritative XP reports at least one affordable level.
-    _level_up_button.pressed.connect(_open_upgrade_panel) # Routes the spendable-XP button into the stat-choice sequence.
+    set_process(false) # Avoid idle level availability polling when no upgrade panel is open.
     _health_button.pressed.connect(_on_health_pressed) # Routes the health button into one typed upgrade transaction.
     _mana_button.pressed.connect(_on_mana_pressed) # Routes the mana button into one typed upgrade transaction.
     _stamina_button.pressed.connect(_on_stamina_pressed) # Routes the stamina button into one typed upgrade transaction.
@@ -27,37 +25,29 @@ func _ready() -> void: # Resolves dependencies and connects the authored control
         _player = player_node as FirstPersonPlayer # Stores the typed player used to suspend movement and camera input.
     if vitals_node is PlayerLevelingVitals: # Verifies that the player scene has the leveling vitals extension installed.
         _vitals = vitals_node as PlayerLevelingVitals # Stores the typed source used for XP availability and stat mutations.
-    _refresh_level_button() # Applies the correct initial visibility after runtime dependencies have been resolved.
 
-func _process(_delta: float) -> void: # Keeps the level action synchronized with banked XP without adding per-resource signal plumbing.
-    if _vitals == null: # Handles scenes where leveling vitals are unavailable or still being composed.
-        return # Leaves the interface inert until a valid model exists.
-    if _is_open: # Detects the modal choice sequence that must retain gameplay-input ownership.
-        if _player != null: # Verifies the player reference remains valid while the menu is open.
-            _player.set_gameplay_input_enabled(false) # Continually prevents movement or camera input beneath the stat-choice panel.
-        return # Leaves the visible choices stable until the player selects the next required upgrade.
-    var level_available: bool = _vitals.can_level_up() # Reads whether the banked XP pool can currently pay at least one level.
-    if level_available != _level_button_was_available: # Detects only the transition between unavailable and available leveling states.
-        _refresh_level_button() # Updates visibility without assigning the same state every frame.
+func _process(_delta: float) -> void: # Retain gameplay input ownership only while the upgrade sequence is active.
+    if _is_open and _player != null: # Keep closed leveling UI out of ordinary gameplay processing.
+        _player.set_gameplay_input_enabled(false) # Prevent movement and camera input beneath stat choices.
 
-func _unhandled_input(event: InputEvent) -> void: # Prevents cancel input from escaping a committed banked-level sequence.
-    if not _is_open: # Ignores unrelated gameplay input while only the passive level button is displayed.
-        return # Leaves ordinary player controls untouched until the choice panel is open.
-    if event is InputEventKey and (event as InputEventKey).echo: # Rejects repeated keyboard echo events from held keys.
-        return # Prevents repeated handling from one physical press.
-    if event.is_action_pressed("ui_cancel") or event.is_action_pressed("Button_B"): # Detects attempts to back out after the player deliberately activated Level Up.
-        get_viewport().set_input_as_handled() # Keeps the modal sequence active until all currently affordable levels have received a stat choice.
+func _unhandled_input(event: InputEvent) -> void: # Open upgrades through authored input and retain committed modal ownership.
+    if event.is_echo(): return # Ignore held keyboard repeats for discrete menu activation.
+    if _is_open: # Keep an activated banked-level sequence committed until its stat choices are complete.
+        if event.is_action_pressed("ui_cancel") or event.is_action_pressed("Button_B") or event.is_action_pressed(LEVEL_UP_ACTION): # Ignore cancel and repeated activation while selecting upgrades.
+            get_viewport().set_input_as_handled() # Prevent modal input from escaping into gameplay.
+        return # Leave native focus and button activation to the authored controls.
+    if event.is_action_pressed(LEVEL_UP_ACTION) and _can_open_upgrade_panel(): # Require an affordable level and actual gameplay interaction ownership.
+        _open_upgrade_panel() # Show the stat choices without spending XP before a selection.
+        get_viewport().set_input_as_handled() # Consume the level-up action after opening its modal interface.
 
-func _refresh_level_button() -> void: # Mirrors affordable-level availability into the explicit spend button.
-    var level_available: bool = _vitals != null and _vitals.can_level_up() # Reads one authoritative availability state for this refresh.
-    _level_button_was_available = level_available # Caches the represented state so polling remains bounded.
-    _level_up_button.visible = level_available and not _is_open # Offers the action whenever at least one level is banked and no choice sequence is already open.
+func _can_open_upgrade_panel() -> bool: # Share activation eligibility between authored input and direct callers.
+    return not _is_open and _vitals != null and _vitals.can_level_up() and _player != null and _player._gameplay_input_enabled and _player.is_physics_processing() # Reject insufficient XP, other menus and suspended travel.
 
 func _open_upgrade_panel() -> void: # Opens the committed stat-choice sequence without spending XP until a valid resource is chosen.
-    if _is_open or _vitals == null or not _vitals.can_level_up(): # Rejects duplicate opens and stale button presses after no level remains affordable.
+    if not _can_open_upgrade_panel(): # Require valid progression and exclusive gameplay ownership before opening.
         return # Preserves existing interaction state when no level can currently be spent.
     _is_open = true # Records modal ownership before changing player input or visibility.
-    _level_up_button.hide() # Removes the preliminary action while one or more banked levels are being processed.
+    set_process(true) # Enforce input ownership only while stat choices are active.
     _upgrade_panel.show() # Displays the authored centered upgrade panel.
     if _player != null: # Verifies the gameplay actor exists before suspending its controls.
         _player.set_gameplay_input_enabled(false) # Stops movement and look input while the player makes each required upgrade choice.
@@ -83,7 +73,7 @@ func _apply_upgrade(stat: PlayerLevelingVitals.UpgradeStat) -> void: # Completes
 
 func _finish_upgrade_sequence() -> void: # Releases the modal interface after every affordable banked level has received an upgrade choice.
     _is_open = false # Releases modal ownership before restoring ordinary gameplay controls.
+    set_process(false) # Retire modal ownership polling after the upgrade sequence completes.
     _upgrade_panel.hide() # Removes the stat choices from the HUD.
     if _player != null: # Verifies the gameplay actor still exists when interaction is returned.
         _player.set_gameplay_input_enabled(true) # Restores movement, camera input, and captured mouse behavior.
-    _refresh_level_button() # Leaves the Level Up action hidden until enough new XP is banked to afford another level.
