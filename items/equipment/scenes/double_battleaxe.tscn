@@ -9,3 +9,4 @@ rotation_degrees = Vector3(-8, -18, -10)
 motion_profile = 1
 
 [node name="Model" parent="." instance=ExtResource("2_model")]
+rotation_degrees = Vector3(0, 90, 0)
