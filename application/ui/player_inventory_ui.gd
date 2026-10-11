@@ -183,7 +183,8 @@ func _refresh_inventory() -> void: # Rebuilds category counts, filtered rows, eq
             var remaining: float = _vitals.get_ingredient_remaining(item_id) # Reads this item's independent timer.
             row_item.set_text(4, "%d:%02d" % [int(ceili(remaining) / 60), ceili(remaining) % 60] if remaining > 0.0 else "EAT") # Marks active effects and available consumption.
             var effect: Dictionary = IngredientStatBoosts.get_effect(item_id) # Reads authored magnitudes for the tooltip.
-            row_item.set_tooltip_text(0, "Double-click or press Enter to eat. Health +%g, Stamina +%g, Mana +%g for %d minutes. Eating another refreshes its timer." % [effect["health"], effect["stamina"], effect["mana"], int(effect["duration"] / 60.0)]) # Explains all affected maxima.
+            var effect_text: String = "Health +%g, Stamina +%g, Mana +%g for %d minutes. Double-click or press Enter to eat; another serving refreshes its timer." % [effect["health"], effect["stamina"], effect["mana"], int(effect["duration"] / 60.0)] # Explains the temporary maximum-stat bonuses.
+            row_item.set_tooltip_text(0, (description + "\n\n" if not description.is_empty() else "") + effect_text) # Keeps authored ingredient flavour alongside its gameplay effect.
         else: # Handles all ordinary inventory items without equipment behavior.
             row_item.set_text(4, "-") # Leaves the general status column intentionally empty for unsupported item actions.
         for numeric_column: int in range(1, 4): # Visits quantity and weight columns.
