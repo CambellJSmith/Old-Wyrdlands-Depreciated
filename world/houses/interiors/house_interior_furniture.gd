@@ -50,11 +50,28 @@ static func bed(geometry: InteriorGeometry, position: Vector3, width: float, bla
 
 static func _table(geometry: InteriorGeometry, position: Vector3, width: float, depth: float, seating: bool = true) -> void: # Build a compact dining table and place setting without blocking the aisle.
     width = maxf(0.55, width) # Keep small house tables physically usable.
-    geometry.box("Dining Table", position + Vector3(0.0, 0.4, 0.0), Vector3(width, 0.8, depth), Color("745338"), true) # Match a simple physical table footprint.
+    geometry.proxy("Dining Table", position + Vector3(0.0, 0.4, 0.0), Vector3(width, 0.8, depth)) # Match a simple physical table footprint.
     geometry.box("Tabletop", position + Vector3(0.0, 0.82, 0.0), Vector3(width + 0.04, 0.08, depth + 0.04), Color("967049")) # Add a distinct table edge.
-    geometry.box("Wooden Bowl", position + Vector3(0.0, 0.9, 0.05), Vector3(0.24, 0.08, 0.24), Color("b89762")) # Add a visible place setting.
-    geometry.box("Bread Loaf", position + Vector3(0.15, 0.97, -0.1), Vector3(0.23, 0.1, 0.14), Color("bf914d")) # Make dining spaces feel occupied.
-    if seating: geometry.box("Dining Stool", position + Vector3(0.0, 0.24, -depth * 0.5 - 0.36), Vector3(width * 0.62, 0.48, 0.44), Color("66503a"), true) # Place seating along the wall strip rather than across the central route.
+    for sign_x: float in [-1.0, 1.0]: # Give tables real timber legs instead of a solid visible block.
+        for sign_z: float in [-1.0, 1.0]: geometry.box("Table Leg", position + Vector3(sign_x * (width * 0.5 - 0.07), 0.38, sign_z * (depth * 0.5 - 0.07)), Vector3(0.1, 0.76, 0.1), Color("62472f")) # Support each tabletop corner with a bounded primitive.
+    var bowl: CylinderMesh = CylinderMesh.new() # Give the place setting a rounded native silhouette.
+    bowl.top_radius = 0.14 # Keep the vessel proportional to the table.
+    bowl.bottom_radius = 0.1 # Taper the base of the bowl.
+    bowl.height = 0.08 # Rest the shallow dish on the tabletop.
+    bowl.radial_segments = 10 # Bound small prop geometry.
+    geometry.append_mesh(bowl, Transform3D(Basis.IDENTITY, position + Vector3(0.0, 0.9, 0.05)), Color("b89762")) # Keep rounded tableware inside the single opaque draw batch.
+    var loaf: SphereMesh = SphereMesh.new() # Give bread a rounded baked shape rather than a cuboid.
+    loaf.radius = 0.12 # Keep the loaf proportional to its place setting.
+    loaf.height = 0.24 # Preserve the native sphere before shaping it.
+    loaf.radial_segments = 8 # Bound the decorative silhouette.
+    loaf.rings = 4 # Retain the game's low-poly art style.
+    geometry.append_mesh(loaf, Transform3D(Basis.IDENTITY.scaled(Vector3(1.0, 0.4, 0.65)), position + Vector3(0.15, 0.91, -0.1)), Color("bf914d")) # Rest the loaf directly on the tabletop.
+    if seating: # Keep compact annex tables free of oversized seating.
+        var stool: Vector3 = position + Vector3(0.0, 0.0, -depth * 0.5 - 0.36) # Place seating along the wall strip rather than across the central route.
+        geometry.proxy("Dining Stool", stool + Vector3.UP * 0.24, Vector3(width * 0.62, 0.48, 0.44)) # Preserve the tested seating clearance envelope.
+        geometry.box("Stool Seat", stool + Vector3.UP * 0.46, Vector3(width * 0.62, 0.07, 0.44), Color("8c6b47")) # Add a recognizable seat above the timber legs.
+        for sign_x: float in [-1.0, 1.0]: # Support both sides of the stool.
+            for sign_z: float in [-1.0, 1.0]: geometry.box("Stool Leg", stool + Vector3(sign_x * (width * 0.31 - 0.06), 0.215, sign_z * 0.15), Vector3(0.07, 0.43, 0.07), Color("66503a")) # Use bounded narrow supports inside the same collision footprint.
 
 static func _kitchen(geometry: InteriorGeometry, rect: Rect2, y: float, stairs: bool) -> void: # Build a pantry worktop and a visible cooking hearth.
     var centre: Vector3 = Vector3(rect.end.x - 0.45, y, rect.end.y - 0.75) # Place the pantry counter against the rear side wall.
@@ -71,12 +88,16 @@ static func _kitchen(geometry: InteriorGeometry, rect: Rect2, y: float, stairs: 
 
 static func wardrobe(geometry: InteriorGeometry, position: Vector3, width: float) -> void: # Build storage with visible doors and fittings.
     geometry.box("Wardrobe", position + Vector3.UP * 0.9, Vector3(width, 1.8, 0.6), Color("5c4432"), true) # Give the cabinet a solid footprint against the wall.
+    for side: float in [-1.0, 1.0]: geometry.box("Wardrobe Door", position + Vector3(side * width * 0.25, 0.9, -0.313), Vector3(width * 0.48, 1.65, 0.025), Color("75563c")) # Give cabinets visibly separate door panels.
     for x: float in [-width * 0.15, width * 0.15]: geometry.box("Wardrobe Handle", position + Vector3(x, 0.95, -0.32), Vector3(0.04, 0.1, 0.04), Color("b59a61")) # Mark the paired cabinet doors.
 
 static func desk(geometry: InteriorGeometry, position: Vector3, width: float) -> void: # Add a writing desk with paper and a small book stack.
-    geometry.box("Writing Desk", position + Vector3.UP * 0.4, Vector3(width, 0.8, 0.55), Color("715138"), true) # Keep the solid desk within its room's side strip.
-    geometry.box("Writing Paper", position + Vector3(-0.12, 0.82, 0.0), Vector3(0.28, 0.02, 0.3), Color("e5d4b3")) # Give the desktop readable purpose.
-    for index: int in range(3): geometry.box("Desk Book", position + Vector3(width * 0.25, 0.84 + float(index) * 0.05, 0.0), Vector3(0.18, 0.04, 0.26), Color("604975") if index % 2 == 0 else Color("447375")) # Build bounded coloured book stacks.
+    geometry.proxy("Writing Desk", position + Vector3.UP * 0.4, Vector3(width, 0.8, 0.55)) # Keep the solid desk within its room's side strip.
+    geometry.box("Desk Top", position + Vector3.UP * 0.8, Vector3(width, 0.08, 0.55), Color("8b6745")) # Give the writing surface a distinct edge above the supporting legs.
+    for sign_x: float in [-1.0, 1.0]: # Support both ends of the writing desk.
+        for sign_z: float in [-1.0, 1.0]: geometry.box("Desk Leg", position + Vector3(sign_x * (width * 0.5 - 0.06), 0.38, sign_z * 0.21), Vector3(0.08, 0.76, 0.08), Color("715138")) # Keep real timber legs inside the tested physical footprint.
+    geometry.box("Writing Paper", position + Vector3(-0.12, 0.855, 0.0), Vector3(0.28, 0.02, 0.3), Color("e5d4b3")) # Give the desktop readable purpose.
+    for index: int in range(3): geometry.box("Desk Book", position + Vector3(width * 0.25, 0.875 + float(index) * 0.05, 0.0), Vector3(0.18, 0.04, 0.26), Color("604975") if index % 2 == 0 else Color("447375")) # Build bounded coloured book stacks.
 
 static func _annex(geometry: InteriorGeometry, rect: Rect2, y: float, level: int, blanket: Color) -> void: # Give real side wings useful domestic room layouts.
     if level == 0: # Keep ground annexes useful as dedicated kitchens and stores.
