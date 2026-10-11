@@ -15,7 +15,10 @@ var _loot_elapsed: float = 0.0 # Accumulate time between bounded corpse scans.
 func configure(actor: Villager, record: Dictionary) -> void: # Bind this behaviour to one persistent villager record.
     _actor = actor # Retain the actor that owns movement, combat and inventory.
     _record = record # Keep membership in the same record already serialized by SaveSystem.
-    if is_active(): # Restore a saved companion without requiring the recruitment dialogue again.
+    if is_active() and _actor.health != null and _actor.health.is_dead(): # Reject stale saved membership for an NPC that is already a corpse on load.
+        leave() # Clear persistence, runtime grouping and protection before ordinary corpse setup continues.
+        return # Never restore a dead actor into the player party.
+    if is_active(): # Restore a saved living companion without requiring the recruitment dialogue again.
         _resolve_player() # Reconnect to the newly instantiated player when available.
         _set_party_membership(true) # Restore the runtime party group immediately.
         _sync_protection() # Reapply combat protection when the player already exists.
