@@ -99,6 +99,7 @@ func _build_room(parameters: Dictionary) -> Node3D:
     _panel(room, Vector3(.2, height, depth), Vector3(width*.5, height*.5, 0))
     _panel(room, Vector3(width, height, .2), Vector3(0, height*.5, -depth*.5))
     _panel(room, Vector3(width, height, .2), Vector3(0, height*.5, depth*.5))
+    if int(parameters.get("layout", -1)) == HouseRecipe.Layout.WIZARD_TOWER: WizardTowerInterior.decorate(room, INTERIOR_ORIGIN, parameters) # Furnish wizard buildings through a dedicated study component.
     return room
 
 func _panel(root: Node3D, size: Vector3, position: Vector3) -> void:
