@@ -49,8 +49,8 @@ static func get_expanded_rows() -> Array[Array]: # Combine every later ingredien
         rows.append_array(get_family_rows(family_index)) # Append that family's rows without changing their internal ordering.
     return rows # Return the unified expanded ingredient sequence.
 
-static func get_rows() -> Array[Array]: # Return every non-food ingredient through one canonical game-facing collection.
-    var rows: Array[Array] = [] # Build a caller-owned combined collection to protect authored source arrays.
-    for family_index: int in range(FAMILY_COUNT): # Visit every authored ingredient family in stable order.
-        rows.append_array(get_family_rows(family_index)) # Merge each family into one logical ingredient sequence.
-    return rows # Return all non-food ingredients as one concept.
+static func get_rows() -> Array[Array]: # Return actual cooking, crafting and alchemy ingredients as one reviewed collection.
+    var rows: Array[Array] = ConsumableClassification.rows_in_category(FantasyFoodCatalogue.ROWS, FantasyFoodCatalogue.CATEGORY, CATEGORY) # Include cooking components from the historical food cohort.
+    for family_index: int in range(FAMILY_COUNT): # Visit every historical ingredient family without changing effect or loot ordering.
+        rows.append_array(ConsumableClassification.rows_in_category(get_family_rows(family_index), CATEGORY, CATEGORY)) # Exclude whole fruit and shelled snack nuts from the logical ingredient list.
+    return rows # Supply the same Ingredients membership used by canonical inventory definitions.

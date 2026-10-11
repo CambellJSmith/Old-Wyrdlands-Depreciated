@@ -1,6 +1,6 @@
 extends SceneTree # Verify every non-food ingredient enters loot and timed effects through one canonical concept.
 
-const EXPECTED_INGREDIENT_COUNT: int = 312 # Lock the current unified non-food ingredient collection size.
+const EXPECTED_INGREDIENT_COUNT: int = 311 # Lock the current unified non-food ingredient collection size.
 const EXPECTED_EXPANDED_COUNT: int = 240 # Lock the expanded ingredient-family contribution.
 
 func _initialize() -> void: # Wait until global classes are available.
@@ -13,7 +13,7 @@ func _run() -> void: # Check the complete unified ingredient catalogue and its s
     var food_ids: Dictionary[StringName, bool] = {} # Track actual food separately so it cannot leak into the unified ingredient collection.
     assert(rows.size() == EXPECTED_INGREDIENT_COUNT) # Require the original ingredients and all expanded ingredient families.
     assert(expanded_rows.size() == EXPECTED_EXPANDED_COUNT) # Require every expanded ingredient entry to remain represented.
-    for food_row: Array in FantasyFoodCatalogue.ROWS: # Visit each actual food definition independently from ingredients.
+    for food_row: Array in FantasyFoodCatalogue.get_rows(): # Visit each actual food definition independently from ingredients.
         food_ids[StringName(food_row[0])] = true # Record its stable identity for separation checks.
     for row: Array in rows: # Inspect every canonical non-food ingredient.
         var item_id: StringName = StringName(row[0]) # Read its permanent inventory identity.
@@ -26,5 +26,5 @@ func _run() -> void: # Check the complete unified ingredient catalogue and its s
         var effect: Dictionary = IngredientStatBoosts.get_effect(item_id) # Resolve its existing timed maximum-stat effect.
         assert(not effect.is_empty()) # Require every ingredient to remain usable from inventory.
         assert(float(effect["duration"]) >= 300.0) # Preserve the established multi-minute effect duration contract.
-    print("PASS 312 unique non-food ingredients share one catalogue concept while food remains separately authored") # Report successful unification using only ingredient terminology.
+    print("PASS 311 unique non-food ingredients share one catalogue concept while food remains separately authored") # Report successful unification using only ingredient terminology.
     quit() # End the focused validation.

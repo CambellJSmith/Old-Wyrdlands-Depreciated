@@ -20,7 +20,8 @@ static func _register(rows: Array[Array], category: int, maximum_quantity: int, 
     for row: Array in rows: # Visit each authored item once during initialization.
         var id: StringName = StringName(row[0]) # Resolve the explicit authored save identifier.
         assert(not _definitions.has(id)) # Reject duplicate identities instead of silently overwriting item metadata.
-        _definitions[id] = FantasyItemDefinition.new(id, String(row[1]), float(row[2]), category, String(row[3]), maximum_quantity) # Compose canonical typed metadata from the authored row.
+        var resolved_category: int = ConsumableClassification.resolve_category(id, category) # Apply reviewed item purpose independently from historical loot cohorts.
+        _definitions[id] = FantasyItemDefinition.new(id, String(row[1]), float(row[2]), resolved_category, String(row[3]), maximum_quantity) # Compose canonical typed metadata from the authored row.
         _ids.append(id) # Preserve stable authoring order for tools and validation.
         for _entry: int in range(int(row[4]) * family_frequency): # Encode relative frequency in a small cached lookup pool.
             _loot_pool.append(id) # Make each random loot pick a single indexed lookup.
