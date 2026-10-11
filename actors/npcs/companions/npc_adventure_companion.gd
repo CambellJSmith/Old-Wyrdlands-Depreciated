@@ -13,6 +13,7 @@ var _record: Dictionary = {} # Reuse the NPC's save-backed loot and relationship
 var _player: FirstPersonPlayer # Cache the protected party leader while the companion is active.
 var _home_parent: WeakRef # Remember the NPC's owning population so ordinary dismissal can return control cleanly.
 var _room_space: NpcAdventureSpace # Reuse one simple local frame for building interiors that expose collision but no walkability API.
+var _watched_transition_id: int = 0 # Avoid reconnecting lifetime guards to the same active city or dungeon every physics frame.
 var _loot_elapsed: float = 0.0 # Accumulate time between bounded corpse scans.
 
 func configure(actor: Villager, record: Dictionary) -> void: # Bind this behaviour to one persistent villager record.
@@ -164,6 +165,8 @@ func _sync_travel_context() -> void: # Point the villager's existing movement he
     var transition: Dictionary = _get_active_transition_space() # Resolve at most one authoritative isolated space.
     var kind: String = str(transition.get("kind", "")) # Keep the branch compact and explicit.
     var owner: Node3D = transition.get("owner") as Node3D # Read the live transition owner when one exists.
+    if kind == "city" or kind == "dungeon": # These contexts are stored directly on Villager and must be cleared before their owner is freed.
+        _watch_transition_owner(owner, kind) # Protect the next physics update from touching a previously freed space reference.
     match kind: # Reuse the villager's existing city, cave and terrain movement contracts instead of adding another navigation system.
         "room": # Building interiors expose collision but not the city-style walkability API.
             _ensure_room_space() # Create one simple local frame centred on the fixed room origin.
@@ -178,6 +181,25 @@ func _sync_travel_context() -> void: # Point the villager's existing movement he
         _: # Ordinary terrain travel needs neither interior context reference.
             _actor._space = null # Release destroyed or stale city and room owners before their queued free completes.
             _actor._dungeon = null # Release destroyed or stale dungeon owners before returning to terrain conversion.
+
+func _watch_transition_owner(owner: Node3D, kind: String) -> void: # Clear direct Villager context references before a generated transition space is destroyed.
+    if not is_instance_valid(owner): # Ignore a transition that disappeared between lookup and synchronization.
+        return # Let the ordinary-context branch clear stale actor references.
+    var owner_id: int = owner.get_instance_id() # Use stable object identity without retaining another strong owner reference.
+    if owner_id == _watched_transition_id: # Avoid reconnecting the same lifetime callback every physics frame.
+        return # Keep one one-shot listener per generated city or dungeon.
+    _watched_transition_id = owner_id # Remember the currently guarded direct context.
+    owner.tree_exiting.connect(_on_transition_space_exiting.bind(owner, kind), CONNECT_ONE_SHOT) # Clear actor references synchronously before Godot invalidates the context object.
+
+func _on_transition_space_exiting(owner: Node3D, kind: String) -> void: # Release context references at the transition owner's final safe lifecycle point.
+    if is_instance_valid(owner) and owner.get_instance_id() == _watched_transition_id: # Reset duplicate-connection tracking for the space that is leaving.
+        _watched_transition_id = 0 # Allow the next generated transition owner to register its own lifetime guard.
+    if not is_instance_valid(_actor): # Stop if the party actor has already been released.
+        return # Avoid touching composition during teardown.
+    if kind == "city" and _actor._space == owner: # Release the direct CitySpace reference before it becomes invalid.
+        _actor._space = null # Fall back to terrain conversion until the next player-space synchronization.
+    elif kind == "dungeon" and _actor._dungeon == owner: # Release the direct procedural dungeon reference before it becomes invalid.
+        _actor._dungeon = null # Fall back to terrain conversion until the next player-space synchronization.
 
 func _ensure_room_space() -> void: # Build one collision-only room frame without runtime navigation geometry.
     if is_instance_valid(_room_space): # Reuse the adapter across repeated building transitions.
