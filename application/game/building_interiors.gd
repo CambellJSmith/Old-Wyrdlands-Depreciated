@@ -9,6 +9,7 @@ var _active_room: Node3D
 var _active_exterior: Node3D
 var _active_world_position := Vector3.ZERO
 var _busy := false
+var _return_yaw: float = 0.0 # Retain the exterior door facing independently from disposable interior look input.
 
 func initialize(player: FirstPersonPlayer, terrain: InfiniteTerrain) -> void:
     _player = player
@@ -20,7 +21,7 @@ func _unhandled_input(event: InputEvent) -> void:
         var exit: Vector3 = _active_room.to_global(_active_room.get_meta("exit_position", Vector3.ZERO)) # Resolve the actual entry door in the generated room.
         var camera: Camera3D = _player.get_view_camera() # Resolve the actual first-person interaction direction.
         var facing_exit: bool = camera != null and (-camera.global_basis.z).dot((exit + Vector3.UP * 0.45 - camera.global_position).normalized()) > 0.6 # Require looking toward the exit instead of intercepting container interactions from the doorway.
-        if facing_exit and _player.global_position.distance_to(exit) <= 2.0: # Leave only at the exit so room containers can use the same interaction action.
+        if facing_exit and _active_room.to_local(_player.global_position).y < 0.75 and _player.global_position.distance_to(exit) <= 2.0: # Leave only at the exit so room containers can use the same interaction action.
             _leave_room() # Restore the correct exterior through existing travel ownership.
             get_viewport().set_input_as_handled() # Keep exit activation away from loot and other interactions.
         return # Leave ordinary room interactions available away from the exit.
@@ -66,6 +67,7 @@ func _enter_room(exterior: Node3D) -> void:
     var loading: LoadingScreen = get_node_or_null("../LoadingScreen")
     if loading != null: await loading.begin("Entering building…")
     _active_exterior = exterior
+    _return_yaw = exterior.global_rotation.y # Preserve the outward door direction for returning to rotated houses.
     _active_world_position = _terrain.local_to_world_position(exterior.global_position)
     var parameters: Dictionary = exterior.get_meta("house_parameters", {"width": 8.0, "depth": 8.0, "floors": 1})
     _active_world_position = _terrain.local_to_world_position(exterior.to_global(Vector3(0,1,-float(parameters.depth)*.5-2)))
@@ -95,6 +97,7 @@ func _leave_room() -> void:
     var cities: CityTravel = get_node_or_null("../CityTravel")
     _player.initialize_environment(null if cities != null and cities.active != null else _terrain)
     _player.global_position = _terrain.world_to_local_position(_active_world_position)
+    _player.rotation.y = _return_yaw # Face away from the correct exterior door after leaving the room.
     await get_tree().physics_frame
     if loading != null: loading.finish()
     _player.set_physics_process(true) # Resume gameplay only after exterior collision has synchronized.
