@@ -6,5 +6,7 @@
 [node name="IronPickaxe" type="Node3D"]
 script = ExtResource("1_melee")
 rotation_degrees = Vector3(-12, 12, -8)
+motion_profile = 1
 
 [node name="Model" parent="." instance=ExtResource("2_model")]
+rotation_degrees = Vector3(0, 90, 0)
