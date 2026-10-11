@@ -48,11 +48,21 @@ func _open_upgrade_panel() -> void: # Opens the committed stat-choice sequence w
         return # Preserves existing interaction state when no level can currently be spent.
     _is_open = true # Records modal ownership before changing player input or visibility.
     set_process(true) # Enforce input ownership only while stat choices are active.
+    _refresh_upgrade_previews() # Show the actual permanent gain available before spending this level.
     _upgrade_panel.show() # Displays the authored centered upgrade panel.
     if _player != null: # Verifies the gameplay actor exists before suspending its controls.
         _player.set_gameplay_input_enabled(false) # Stops movement and look input while the player makes each required upgrade choice.
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE # Exposes the pointer for the authored UI buttons.
     _health_button.grab_focus() # Gives keyboard and controller UI navigation a deterministic starting choice.
+
+func _refresh_upgrade_previews() -> void: # Present the real compounded gain and permanent maximum for each available stat choice.
+    _health_button.text = _upgrade_text("Health", PlayerLevelingVitals.UpgradeStat.HEALTH, _vitals.get_base_maximum_health()) # Show permanent health growth independently from temporary food bonuses.
+    _mana_button.text = _upgrade_text("Mana", PlayerLevelingVitals.UpgradeStat.MANA, _vitals.get_base_maximum_mana()) # Show the actual gain from the current permanent mana maximum.
+    _stamina_button.text = _upgrade_text("Stamina", PlayerLevelingVitals.UpgradeStat.STAMINA, _vitals.get_base_maximum_stamina()) # Show the actual gain from the current permanent stamina maximum.
+
+func _upgrade_text(title: String, stat: PlayerLevelingVitals.UpgradeStat, current_maximum: float) -> String: # Format an upgrade preview using authoritative leveling rules.
+    var upgraded_maximum: float = _vitals.get_upgraded_maximum(stat) # Reuse the same compounded maximum that the level transaction applies.
+    return "%s +%.2f (%.2f → %.2f)" % [title, upgraded_maximum - current_maximum, current_maximum, upgraded_maximum] # Display the gain and before-and-after permanent maxima using supported numeric formatting.
 
 func _on_health_pressed() -> void: # Attempts to spend one current level cost on compounded health growth.
     _apply_upgrade(PlayerLevelingVitals.UpgradeStat.HEALTH) # Sends the typed health choice through the shared atomic upgrade path.
@@ -67,6 +77,7 @@ func _apply_upgrade(stat: PlayerLevelingVitals.UpgradeStat) -> void: # Completes
     if _vitals == null or not _vitals.try_level_up(stat): # Rejects stale or invalid transactions without closing the choice unexpectedly.
         return # Leaves the panel open when no XP was spent and no resource changed.
     if _vitals.can_level_up(): # Detects another complete scaled level still covered by the remaining banked XP.
+        _refresh_upgrade_previews() # Recalculate gains from the newly upgraded permanent maxima for the next choice.
         _health_button.grab_focus() # Starts the next required stat choice from the same deterministic focus position.
         return # Keeps gameplay suspended and the panel open until every affordable level in the activated batch has been processed.
     _finish_upgrade_sequence() # Returns to gameplay once the rollover pool can no longer pay the next scaled level cost.
