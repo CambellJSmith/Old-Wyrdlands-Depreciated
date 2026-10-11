@@ -41,9 +41,9 @@ func run() -> void: # Exercise both procedural build paths and reusable tower co
         var actual: AABB = tower.get_meta("bounds") # Read combined masonry, roof and ornament bounds.
         assert(actual.position.x >= footprint.position.x and actual.end.x <= footprint.end.x) # Keep every horizontal roof component inside its validated ground bounds.
         assert(actual.position.z >= footprint.position.y and actual.end.z <= footprint.end.y) # Keep the entrance ornament and roof depth inside the plot.
-        var room: Node3D = Node3D.new() # Compose a disposable study fixture independently from travel orchestration.
-        WizardTowerInterior.decorate(room, Vector3.ZERO, recipe.resolve()) # Exercise actual bounded wizard furniture placement.
-        assert(room.get_child_count() == 1 and room.get_child(0).get_child_count() > 20) # Require a furnished study rather than an empty tower room.
+        var room: Node3D = HouseInteriorBuilder.build(recipe.resolve()) # Exercise complete wizard floors, stairs and themed furnishings.
+        var features: Array = room.get_meta("interior_features") # Inspect the bounded batched study content.
+        assert(features.size() > 100) # Require a fully built interior rather than the original empty tower room.
         room.free() # Release furniture and native collision together.
         tower.free() # Release direct geometry and physical hulls.
         scheduled.free() # Release scheduled geometry and physical hulls.

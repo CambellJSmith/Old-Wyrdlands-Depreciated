@@ -1,58 +1,24 @@
-extends RefCounted # Furnish wizard studies with bounded native meshes and solid furniture.
-class_name WizardTowerInterior # Keep magical room dressing separate from travel and ordinary room construction.
-static var _materials: Dictionary[Color, StandardMaterial3D] = {} # Share simple surfaces across rebuilt studies.
+extends RefCounted # Furnish all wizard tower storeys through the shared static interior geometry.
+class_name WizardTowerInterior # Keep alchemy, library and private study composition separate from domestic rooms.
 
-static func decorate(room: Node3D, origin: Vector3, parameters: Dictionary) -> void: # Add a study without obstructing the player's central entrance space.
-    var study: Node3D = Node3D.new() # Own the room's furniture under one disposable component.
-    study.name = "Wizard Study" # Expose the authored room purpose clearly in the scene tree.
-    study.position = origin # Match the existing building interior's physical coordinate space.
-    room.add_child(study) # Tie all decoration and collision to the interior lifecycle.
-    var width: float = float(parameters.get("width", 5.5)) # Fit furniture to the actual generated room.
-    var depth: float = float(parameters.get("depth", 5.5)) # Retain a clear centre and southern spawn approach.
-    for side: float in [-1.0, 1.0]: # Place compact bookshelves against the side walls.
-        var position: Vector3 = Vector3(side * (width * 0.5 - 0.4), 1.0, -depth * 0.18) # Leave the central aisle open for entering and leaving.
-        _box(study, "Study Bookshelf", position, Vector3(0.6, 2.0, 1.5), Color("49372e"), true) # Give the bookshelf a solid cabinet footprint.
-        for level: int in range(3): # Add a small set of colourful book spines per shelf.
-            for book: int in range(4): # Bound static decoration independently from room size.
-                var book_position: Vector3 = position + Vector3(-side * 0.32, -0.6 + float(level) * 0.6, -0.48 + float(book) * 0.3) # Face the book spines into the room.
-                _box(study, "Spellbook", book_position, Vector3(0.07, 0.34, 0.22), Color("536a91") if book % 2 == 0 else Color("783c52"), false) # Suggest a magical library without external art dependencies.
-    var desk_position: Vector3 = Vector3(0.0, 0.75, -depth * 0.5 + 0.85) # Keep the writing desk against the far wall.
-    _box(study, "Writing Desk", desk_position, Vector3(minf(width - 1.8, 2.6), 1.4, 0.7), Color("634a36"), true) # Provide a solid desk without blocking the central route.
-    _box(study, "Open Grimoire", desk_position + Vector3(-0.35, 0.73, 0.0), Vector3(0.5, 0.05, 0.35), Color("e0d3b0"), false) # Place a readable book-shaped object on the desk surface.
-    var crystal: MeshInstance3D = MeshInstance3D.new() # Add a small arcane study focal point.
-    var mesh: SphereMesh = SphereMesh.new() # Use a faceted native crystal shape.
-    mesh.radius = 0.22 # Keep the crystal proportional to the furniture.
-    mesh.height = 0.44 # Preserve the ornament's native proportions.
-    mesh.radial_segments = 8 # Bound the decorative mesh density.
-    mesh.rings = 4 # Retain a deliberate low-poly appearance.
-    crystal.name = "Study Crystal" # Identify the magical desk ornament.
-    crystal.mesh = mesh # Retain the native reusable primitive.
-    crystal.material_override = _material(Color("62a9c4")) # Reuse the exterior crystal colour without expensive dynamic lights.
-    crystal.position = desk_position + Vector3(0.6, 0.94, 0.0) # Rest the crystal on the writing surface.
-    study.add_child(crystal) # Compose the ornament with the interior's ownership.
+static func furnish(geometry: InteriorGeometry, rect: Rect2, y: float, level: int, blanket: Color) -> void: # Furnish every wizard storey with a distinct magical purpose.
+    var side_x: float = rect.end.x - 0.55 # Preserve the entire left stairwell and central aisle.
+    if level == 0: # Reserve the entrance floor for practical alchemy work.
+        HouseInteriorFurniture.desk(geometry, Vector3(side_x, y, rect.get_center().y - 0.1), 0.85) # Build a bounded alchemy workbench beside circulation.
+        for z: float in [-0.15, 0.1, 0.3]: geometry.box("Alchemy Phial", Vector3(side_x, y + 0.96, rect.get_center().y + z), Vector3(0.08, 0.25, 0.08), Color("6b9b87")) # Give the bench visible potion-making supplies.
+        HouseInteriorFurniture.wardrobe(geometry, Vector3(side_x, y, rect.end.y - 0.55), 0.75) # Store reagents at the back of the laboratory.
+    elif level == 1: # Give the middle floor a clear library identity.
+        geometry.box("Library Cabinet", Vector3(side_x, y + 1.0, rect.get_center().y), Vector3(0.65, 2.0, 1.6), Color("493a32"), true) # Keep the library shelving within the wall-side strip.
+        for shelf: int in range(3): # Fill a few wide shelves with readable spellbook spines.
+            for book: int in range(5): geometry.box("Library Spellbook", Vector3(side_x - 0.35, y + 0.35 + float(shelf) * 0.6, rect.get_center().y - 0.6 + float(book) * 0.3), Vector3(0.08, 0.4, 0.22), Color("6e487b") if book % 2 == 0 else Color("547b93")) # Keep book detail batched and bounded.
+        if rect.size.y >= 5.2: HouseInteriorFurniture.desk(geometry, Vector3(side_x, y, rect.position.y + 1.0), 0.85) # Add a reading desk beside the front landing.
+    else: # Make the upper tower a private study and sleeping area.
+        HouseInteriorFurniture.bed(geometry, Vector3(rect.end.x - 0.18 - clampf(rect.size.x - 3.2, 0.8, 1.25) * 0.5, y, rect.get_center().y - 0.25), clampf(rect.size.x - 3.2, 0.8, 1.25), blanket) # Place a private bed clear of the stair opening.
+        HouseInteriorFurniture.desk(geometry, Vector3(side_x, y, rect.end.y - 0.7), 0.85) # Give the upper study a writing surface beside the rear window.
+        var crystal: SphereMesh = SphereMesh.new() # Add a native faceted arcane focal point.
+        crystal.radius = 0.18 # Keep the ornament proportional to the desktop.
+        crystal.height = 0.36 # Preserve the crystal's spherical proportions.
+        crystal.radial_segments = 8 # Bound decorative triangle density.
+        crystal.rings = 4 # Keep a deliberate low-poly silhouette.
+        geometry.append_mesh(crystal, Transform3D(Basis.IDENTITY, Vector3(side_x, y + 1.0, rect.end.y - 0.7)), Color("67aabe")) # Keep magical ornament geometry in the single opaque room draw batch.
 
-static func _box(root: Node3D, title: String, position: Vector3, size: Vector3, colour: Color, collision: bool) -> void: # Build one piece of study furniture or decoration.
-    var node: MeshInstance3D = MeshInstance3D.new() # Add a simple static visual component.
-    var mesh: BoxMesh = BoxMesh.new() # Reuse native box geometry for furniture and books.
-    mesh.size = size # Match the requested visual footprint.
-    node.name = title # Keep generated study objects discoverable.
-    node.mesh = mesh # Retain the bounded primitive mesh.
-    node.material_override = _material(colour) # Share immutable flat materials.
-    node.position = position # Place the piece in study-local coordinates.
-    root.add_child(node) # Tie the piece to the study lifecycle.
-    if collision: # Keep physical furniture solid while leaving tiny decorations nonblocking.
-        var body: StaticBody3D = StaticBody3D.new() # Own collision beneath the matching visual transform.
-        var collider: CollisionShape3D = CollisionShape3D.new() # Compose native furniture collision.
-        var shape: BoxShape3D = BoxShape3D.new() # Match the furniture's actual solid footprint.
-        shape.size = size # Use the same dimensions as the visible object.
-        collider.shape = shape # Bind the primitive collision resource.
-        body.add_child(collider) # Keep collision under static physics ownership.
-        node.add_child(body) # Inherit the furniture's position without duplicating coordinates.
-
-static func _material(colour: Color) -> StandardMaterial3D: # Share opaque room surfaces to reduce repeated allocations.
-    if not _materials.has(colour): # Allocate a surface only when a new study colour is used.
-        var material: StandardMaterial3D = StandardMaterial3D.new() # Keep shading compatible with ordinary interior geometry.
-        material.albedo_color = colour # Apply the authored study palette.
-        material.roughness = 0.9 # Match surrounding matte low-poly surfaces.
-        _materials[colour] = material # Retain the reusable material for later visits.
-    return _materials[colour] # Return the canonical study surface.

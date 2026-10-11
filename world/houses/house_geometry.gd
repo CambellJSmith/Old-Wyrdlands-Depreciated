@@ -129,6 +129,9 @@ func _collision(centre: Vector3, size: Vector3):
     _body.add_child(node)
 
 func _module(origin: Vector3, w: float, d: float, floors: int, wall: int, hip: bool, main: bool):
+    var modules: Array = _root.get_meta("house_modules", []) # Retain exact generated room volumes for connected interior construction.
+    modules.append({"position": origin, "width": w, "depth": d, "floors": floors, "main": main}) # Preserve actual annex dimensions and storey counts from this generator path.
+    _root.set_meta("house_modules", modules) # Share detached architectural metadata with the entrance controller.
     var fh: float = _parameters["floor_height"]
     var height: float = FOUNDATION+floors*fh
     var extension: float = _parameters["foundation_extension"]
@@ -666,6 +669,9 @@ func _roof_incremental(origin: Vector3, w: float, d: float, rise: float, hip: bo
         _body.add_child(collider)
 
 func _module_incremental(origin: Vector3, w: float, d: float, floors: int, wall: int, hip: bool, main: bool, scheduler: GenerationScheduler):
+    var modules: Array = _root.get_meta("house_modules", []) # Retain exact generated room volumes for connected interior construction.
+    modules.append({"position": origin, "width": w, "depth": d, "floors": floors, "main": main}) # Preserve actual annex dimensions and storey counts from this generator path.
+    _root.set_meta("house_modules", modules) # Share detached architectural metadata with the entrance controller.
     var fh: float = _parameters["floor_height"]
     var height: float = FOUNDATION+floors*fh
     var extension: float = _parameters["foundation_extension"]

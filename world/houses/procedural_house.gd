@@ -42,4 +42,5 @@ func rebuild() -> void:
     generated = HouseGeometry.new().build(active_recipe, generate_collision)
     add_child(generated)
     set_meta("house_parameters", generated.get_meta("house_parameters"))
+    set_meta("house_modules", generated.get_meta("house_modules", [])) # Preserve exact room modules on hand-placed building wrappers.
     # Generated children are not serialized; the small recipe is the source of truth.
