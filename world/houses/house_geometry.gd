@@ -219,7 +219,7 @@ func _door(origin: Vector3, basis: Basis):
     for y in [.40,1.60]:
         _box("iron",origin+basis*Vector3(0,y,-.21),Vector3(.88,.055,.025),basis)
     _box("iron",origin+basis*Vector3(.32,1.02,-.235),Vector3(.07,.12,.04),basis)
-    _box("stone2",origin+basis*Vector3(0,-.20,-.42),Vector3(1.6,.34,.95),basis)
+    _box("stone2",origin+basis*Vector3(0,-.20,-.42),Vector3(1.6,.34,.74 if _parameters["layout"] == HouseRecipe.Layout.WIZARD_TOWER else .95),basis) # Keep wizard entrance steps within the already validated ground reservation.
 
 func _window(origin: Vector3, basis: Basis, shutters: bool):
     _box("glass",origin,Vector3(.72,.95,.065),basis)
