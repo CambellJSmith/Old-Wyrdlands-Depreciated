@@ -80,7 +80,7 @@ func run():
     while travel.busy: await process_frame
     var city := travel.active
     assert(city.house_count == 52 and city.resident_count == 52)
-    assert(city.king_count == 1 and city.knight_count == 6 and city.shadow_count == 1)
+    assert(city.king_count == 1 and city.knight_count == 6 and city.shadow_count == 1 and city.wizard_count == 1)
     var scenery_batches := 0
     for child in city.get_children():
         if child is MeshInstance3D and child.mesh != null and str(child.name).begins_with("SceneryBatch"):
@@ -94,6 +94,8 @@ func run():
     var king_total := 0
     var shadow_total := 0
     var peasants := 0
+    var wizard: Villager # Retain the persistent teacher for city save and reload checks.
+    var wizard_total: int = 0 # Count actual wizard actors independently from declared population counters.
     for child in city.get_children():
         if not child is Villager: continue
         if child.model_index == 11:
@@ -102,6 +104,9 @@ func run():
         if child.model_index == 12:
             shadow = child
             shadow_total += 1
+        if child.model_index == SettlementWizardPopulation.MODEL_INDEX: # Resolve the local wizard through the canonical model index.
+            wizard = child # Retain the actor whose route, dialogue and persistence are exercised.
+            wizard_total += 1 # Reject duplicate local teachers.
         if child.model_index in [0,1]: peasants += 1
         if child.model_index == 9: assert(child.affection.score == 11)
         for i in child.route.size():
@@ -110,6 +115,8 @@ func run():
             for sample in range(21): assert(city.is_walkable(a.lerp(b,sample/20.0)))
     assert(peasants == 52 and king != null and king.affection.score == 100)
     assert(king_total==1 and shadow_total==1 and shadow.affection.score==100)
+    assert(wizard_total == 1 and wizard != null and wizard.affection.score == 100) # Require one neutral persistent wizard in the city square.
+    assert(wizard.get_loot_title() == "Wizard's belongings") # Retain ordinary wizard dialogue and loot identity.
     assert(shadow.get_loot_title()=="Shadow person's belongings")
     for clip in Villager.CLIPS.values():
         assert(shadow._animation.has_animation("Quaternius/"+clip))
@@ -126,6 +133,7 @@ func run():
     assert(SaveCodec.valid(encoded) and save._valid_state(SaveCodec.decode(encoded)))
     king.affection.score = 73
     shadow.affection.score = 64
+    wizard.affection.score = 82 # Mark the wizard's saved relationship for reconstruction.
     save.ready_to_save = true
     save.folder = "/tmp/upper-sky-city-save-%d"%Time.get_ticks_usec()
     assert(save.save_slot("quick"))
@@ -148,11 +156,12 @@ func run():
     player.set_physics_process(false)
     LootSession.records = disk.loot
     await travel.restore(disk.city)
-    assert(travel.active != null and travel.active.king_count == 1 and travel.active.shadow_count == 1)
+    assert(travel.active != null and travel.active.king_count == 1 and travel.active.shadow_count == 1 and travel.active.wizard_count == 1)
     assert(travel.active.to_local(player.global_position).distance_to(snapshot.city.position) < .1)
     for child in travel.active.get_children():
         if child is Villager and child.model_index == 11: assert(child.affection.score == 73)
         if child is Villager and child.model_index == 12: assert(child.affection.score == 64)
+        if child is Villager and child.model_index == SettlementWizardPopulation.MODEL_INDEX: assert(child.affection.score == 82) # Restore the wizard's established relationship rather than rerolling it.
     var house: Node3D = travel.active.get_node("CityHouse_0")
     await interiors._enter_room(house)
     assert(interiors._active_room != null and player._terrain == null)
