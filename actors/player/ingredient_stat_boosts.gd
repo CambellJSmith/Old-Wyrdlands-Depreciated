@@ -3,6 +3,8 @@ class_name IngredientStatBoosts # Provides consistent ingredient effects to play
 
 const ORIGINAL_FOOD_COUNT: int = 32 # Preserves the initial food positions used to assign existing boosts.
 const ORIGINAL_INGREDIENT_COUNT: int = 32 # Preserves the initial gathered-ingredient positions used to assign existing boosts.
+const PREVIOUS_FOOD_COUNT: int = 48 # Preserves the second food batch before adding further entries.
+const PREVIOUS_INGREDIENT_COUNT: int = 48 # Preserves the second foraged batch before adding further entries.
 static var _effects: Dictionary[StringName, Dictionary] = {} # Caches immutable effect definitions keyed by stable item identity.
 
 static func get_effect(item_id: StringName) -> Dictionary: # Returns the authored boost for an ingredient.
@@ -14,8 +16,10 @@ static func _prepare() -> void: # Assigns each ingredient a duration and one or 
     var rows: Array[Array] = [] # Builds a stable effect order independently from the expanded loot catalogues.
     rows.append_array(FantasyFoodCatalogue.ROWS.slice(0, ORIGINAL_FOOD_COUNT)) # Keeps the original food bonuses at their previous positions.
     rows.append_array(FantasyIngredientCatalogue.ROWS.slice(0, ORIGINAL_INGREDIENT_COUNT)) # Keeps the original gathered bonuses at their previous positions.
-    rows.append_array(FantasyFoodCatalogue.ROWS.slice(ORIGINAL_FOOD_COUNT)) # Adds newly authored food after all original ingredients.
-    rows.append_array(FantasyIngredientCatalogue.ROWS.slice(ORIGINAL_INGREDIENT_COUNT)) # Adds newly authored forage without changing earlier effects.
+    rows.append_array(FantasyFoodCatalogue.ROWS.slice(ORIGINAL_FOOD_COUNT, PREVIOUS_FOOD_COUNT)) # Retains the previous food cohort's boost positions.
+    rows.append_array(FantasyIngredientCatalogue.ROWS.slice(ORIGINAL_INGREDIENT_COUNT, PREVIOUS_INGREDIENT_COUNT)) # Retains the previous forage cohort's boost positions.
+    rows.append_array(FantasyFoodCatalogue.ROWS.slice(PREVIOUS_FOOD_COUNT)) # Assigns effects to new prepared foods after existing identities.
+    rows.append_array(FantasyIngredientCatalogue.ROWS.slice(PREVIOUS_INGREDIENT_COUNT)) # Assigns effects to new forage after existing identities.
     for index: int in range(rows.size()): # Visits each stable catalogue definition once.
         var item_id: StringName = StringName(rows[index][0]) # Uses the actual inventory identity for refresh and stacking.
         var health: float = 0.0 # Tracks this ingredient's health maximum increase.

@@ -52,4 +52,28 @@ const ROWS: Array[Array] = [ # Store stable identity, title, weight, description
     ["cinnamon_bark", "Cinnamon Bark", 0.05, "Curled fragrant bark traded from warmer lands.", 2], # Adds a gathered or cultivated ingredient to the shared catalogue.
     ["starlight_berries", "Starlight Berries", 0.06, "Silver speckled berries that glimmer in twilight.", 2], # Adds a gathered or cultivated ingredient to the shared catalogue.
     ["sunblossom_petals", "Sunblossom Petals", 0.02, "Golden petals with a faint citrus fragrance.", 2], # Adds a gathered or cultivated ingredient to the shared catalogue.
+    ["cloudberries", "Cloudberries", 0.08, "Amber berries found in high wet moorland.", 3], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["rosehips", "Rosehips", 0.06, "Scarlet fruit gathered after the hedges flower.", 4], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["blackcurrants", "Blackcurrants", 0.09, "A cluster of tart ink coloured berries.", 4], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["star_anise", "Star Anise", 0.03, "A star shaped spice with a sweet liquorice aroma.", 2], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["cardamom_pods", "Cardamom Pods", 0.04, "Small green spice pods sealed in a folded paper twist.", 2], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["saffron_threads", "Saffron Threads", 0.01, "Fine crimson strands picked from autumn crocuses.", 1], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["watercress", "Watercress", 0.06, "Peppery leaves gathered from a clear running stream.", 4], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["samphire", "Samphire", 0.07, "Crisp salty stems from the edge of the tidal marsh.", 3], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["sea_kelp", "Sea Kelp", 0.13, "Dried ribbons of deep green seaweed.", 3], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["wild_rice", "Wild Rice", 0.16, "Long dark grains harvested from shallow lake reeds.", 3], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["chickpeas", "Chickpeas", 0.18, "A pouch of round dried beans for stews.", 4], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["red_lentils", "Red Lentils", 0.17, "Small orange pulses sorted into a linen bag.", 4], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["pomegranate", "Pomegranate", 0.28, "A leathery red fruit full of jewel coloured seeds.", 3], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["prickly_pear", "Prickly Pear", 0.18, "A desert fruit carefully stripped of its spines.", 2], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["lotus_root", "Lotus Root", 0.21, "A crisp water root with neat circular chambers.", 3], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["truffle_shavings", "Truffle Shavings", 0.03, "Thin curls of fragrant underground fungus.", 1], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["thunder_truffle", "Thunder Truffle", 0.09, "A blue veined fungus that grows after violent rain.", 1], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["lantern_kelp", "Lantern Kelp", 0.11, "A strand of seaweed dotted with warm glowing nodules.", 2], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["duskgrain", "Duskgrain", 0.14, "Violet grain gathered from fields that flower at sunset.", 2], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["ember_pepper", "Ember Pepper", 0.05, "A curled orange pepper with a smoky scent.", 2], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["comet_fig", "Comet Fig", 0.08, "A striped fig grown on trees beneath open skies.", 2], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["mistmelon", "Mistmelon", 0.45, "A pale small melon with cool translucent flesh.", 2], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["hollowcap_mushroom", "Hollowcap Mushroom", 0.07, "A trumpet shaped woodland mushroom with a nutty aroma.", 3], # Adds varied forage and cooking ingredients to ordinary loot.
+    ["silverleaf_tea", "Silverleaf Tea", 0.04, "Dried silver backed leaves bundled for steeping.", 2], # Adds varied forage and cooking ingredients to ordinary loot.
 ] # Complete the reusable authored family without allocating scene resources.

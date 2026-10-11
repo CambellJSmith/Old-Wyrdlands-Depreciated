@@ -52,4 +52,28 @@ const ROWS: Array[Array] = [ # Store stable identity, title, weight, description
     ["cranberry_jam", "Cranberry Jam", 0.24, "A small jar of tart berry preserve.", 3], # Adds an edible ingredient to the shared inventory catalogue.
     ["honey_glazed_ham", "Honey Glazed Ham", 0.38, "A thick slice of ham glazed with orchard honey.", 3], # Adds an edible ingredient to the shared inventory catalogue.
     ["spring_water", "Spring Water", 0.5, "Clear fresh water sealed in a travel flask.", 4], # Adds an edible ingredient to the shared inventory catalogue.
+    ["sourdough_loaf", "Sourdough Loaf", 0.4, "A tangy loaf with a crackling flour dusted crust.", 4], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["seeded_roll", "Seeded Roll", 0.12, "A small soft roll topped with toasted seeds.", 4], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["cheese_scone", "Cheese Scone", 0.14, "A crumbly baked scone rich with sharp cheese.", 4], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["fish_chowder", "Fish Chowder", 0.56, "A sealed bowl of creamy broth with river fish.", 3], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["rabbit_stew", "Rabbit Stew", 0.58, "Tender rabbit simmered with carrots and herbs.", 3], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["stuffed_peppers", "Stuffed Peppers", 0.29, "Roasted peppers filled with rice and spiced beans.", 3], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["berry_pancakes", "Berry Pancakes", 0.24, "A stack of griddle cakes dotted with forest berries.", 4], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["roasted_apple", "Roasted Apple", 0.2, "A baked apple softened with honey and spice.", 4], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["pear_compote", "Pear Compote", 0.22, "Stewed pears stored in a little earthen jar.", 3], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["plum_pudding", "Plum Pudding", 0.3, "A dense sweet pudding packed with dried fruit.", 3], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["smoked_mackerel", "Smoked Mackerel", 0.31, "An oily sea fish cured above fragrant wood.", 3], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["peppered_beef", "Peppered Beef", 0.27, "Slices of roast beef crusted with cracked pepper.", 3], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["herbed_rice", "Herbed Rice", 0.34, "Steamed rice tossed with chopped garden herbs.", 4], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["chickpea_patties", "Chickpea Patties", 0.23, "Crisp golden patties made from mashed chickpeas.", 4], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["sweet_milk", "Sweet Milk", 0.48, "Fresh milk lightly sweetened in a stoppered bottle.", 4], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["rosehip_tea", "Rosehip Tea", 0.42, "A flask of tart red tea steeped from rosehips.", 3], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["mooncap_risotto", "Mooncap Risotto", 0.36, "Creamy rice threaded with pale cave mushrooms.", 2], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["emberroot_chutney", "Emberroot Chutney", 0.18, "A fiery preserve that warms the tongue.", 2], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["stormberry_tart", "Stormberry Tart", 0.2, "Dark berries glisten beneath a sugared pastry lattice.", 2], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["sunblossom_honey", "Sunblossom Honey", 0.2, "Amber honey carrying a bright floral scent.", 2], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["glimmer_moss_broth", "Glimmer Moss Broth", 0.52, "A clear savoury broth with faintly luminous herbs.", 2], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["frost_thistle_sorbet", "Frost Thistle Sorbet", 0.17, "A cold sweet served in a lidded ceramic cup.", 2], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["travellers_hotpot", "Traveller's Hotpot", 0.62, "Beans, roots and smoked meat simmered together.", 3], # Adds a distinctive prepared ingredient to ordinary loot.
+    ["orchard_cider_bread", "Orchard Cider Bread", 0.3, "A soft loaf with a gentle apple fragrance.", 3], # Adds a distinctive prepared ingredient to ordinary loot.
 ] # Complete the reusable authored family without allocating scene resources.
