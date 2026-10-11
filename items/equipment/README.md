@@ -6,7 +6,7 @@ Equipment is split into inventory ownership, data definitions, held runtime beha
 
 Held equipment uses reusable native 3D model scenes under `items/equipment/models/`. The iron sword has a diamond-section blade, crossguard, wrapped leather grip and pommel; the pickaxe has a curved iron head, socket and bound wooden handle. Materials use solid colours without image textures.
 
-Model dimensions are in metres, with the grip at the origin and the blade or handle pointing up (+Y). The camera equipment mount scales models to 55% for first-person framing. The held scene controls the ready angle and the existing runtime controls the swing. Meshes use ordinary depth testing and world lighting; held models do not cast shadows onto the player's surroundings.
+Model dimensions are in metres, with the grip at the origin and the blade or handle pointing up (+Y). The camera equipment mount scales models to 55% for first-person framing. The held scene controls the ready angle and the existing runtime controls the swing. Axe and pickaxe held scenes rotate the Model child around Y so the authored +X cutting head faces forward (-Z); passive world model scenes retain their authored axes. NPC grips compose this Model transform with the animated hand, preserving its rotation and model scale while excluding first-person root scale. Meshes use ordinary depth testing and world lighting; held models do not cast shadows onto the player's surroundings.
 
 ## Add a new melee weapon or tool
 
@@ -29,7 +29,7 @@ The player can only equip definitions for item IDs they currently own.
 
 ## Melee motion
 
-Melee equipment uses staged first-person motion. Swords use a diagonal slash, axes and the pickaxe use an overhead chop, and knives use a short forward thrust. Held scenes select SLASH, CHOP or STAB through `motion_profile`.
+Melee equipment uses staged first-person motion. Swords use a diagonal slash, axes and the pickaxe use an overhead chop, and knives use a short forward thrust. Held scenes select SLASH, CHOP or STAB through `motion_profile`. Rapiers share the STAB profile with knives. At contact, stab tips point along camera forward and chopping heads face downward through the forward stroke. Attack tweens run on physics frames so their contact ray runs with physics timing.
 
 Gameplay contact is resolved at the strike phase of the animation rather than at initial button press, so the hit timing matches the visible motion more closely.
 
@@ -62,3 +62,7 @@ The starting inventory includes the original sword and pickaxe plus fifteen new 
 Each has a separate model scene, held scene and definition with its own weight, damage, reach and cooldown. Axes also supply `chopping` tags and tool power to compatible world hit receivers. The greatsword and battleaxe hit harder with longer recovery; knives trade reach and damage for speed. No enemies are added.
 
 `authoring/build_weapon_collection.gd` can regenerate the fifteen model scenes and optionally export GLB files. Runtime equipment instances the saved native scenes directly and does not run the authoring script. Models use bevelled, flat-shaded geometry and editable named components.
+
+## Weapon orientation regression
+
+After importing the project, run `godot --headless --path . --script res://items/equipment/tests/check_weapon_orientation.gd`. The audit covers all 17 definitions, upright ready poses, cutting-plane alignment, forward knife and rapier thrusts, one contact per attack, recovery within the cooldown, unequip cancellation, and NPC model transforms across different synthetic rig scales.
