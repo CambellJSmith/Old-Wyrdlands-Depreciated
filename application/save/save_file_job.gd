@@ -83,7 +83,10 @@ static func valid_state(s: Variant) -> bool: # Validate a private decoded snapsh
             if not (maximum is int or maximum is float) or not is_finite(maximum) or maximum <= 0.0: return false # Rejects malformed maxima.
     if s.has("ingredient_effects"): # Validates optional timed ingredient state for older saves.
         if not s.ingredient_effects is Dictionary: return false # Requires a bounded mapping of known item identities.
-        if s.ingredient_effects.size() > FantasyFoodCatalogue.ROWS.size() + FantasyIngredientCatalogue.ROWS.size() + PotionHerbCatalogue.ROWS.size() + PotionFlowerCatalogue.ROWS.size() + PotionRootCatalogue.ROWS.size() + PotionFungusCatalogue.ROWS.size() + PotionMineralCatalogue.ROWS.size() + PotionCreatureCatalogue.ROWS.size(): return false # Bounds the active set across every ingredient family.
+        var ingredient_count: int = FantasyFoodCatalogue.ROWS.size() # Start the active-effect bound with separately authored food.
+        for family_index: int in range(IngredientCatalogue.get_family_count()): # Count non-food ingredients through the canonical catalogue without allocating combined rows.
+            ingredient_count += IngredientCatalogue.get_family_rows(family_index).size() # Include each authored family in the active-effect bound.
+        if s.ingredient_effects.size() > ingredient_count: return false # Reject active sets exceeding the complete consumable catalogue.
         for item_id: Variant in s.ingredient_effects: # Checks each saved timer and identity.
             var duration: Variant = s.ingredient_effects[item_id] # Reads the remaining duration.
             if not item_id is String or IngredientStatBoosts.get_effect(StringName(item_id)).is_empty(): return false # Rejects unknown ingredients.
