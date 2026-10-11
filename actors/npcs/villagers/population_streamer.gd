@@ -230,7 +230,8 @@ func _run_refresh(point: Vector2, scheduler: GenerationScheduler):
 
 func _link_party(group: Array[Villager]) -> void:
 	var leaders: Dictionary = {}
-	for npc in group: leaders[npc.get_meta("spawn_seed")] = npc
+	for npc in group:
+		if not npc.is_adventuring_with_player(): leaders[npc.get_meta("spawn_seed")] = npc # Detached companions cannot remain formation leaders for ordinary NPCs left at their original route.
 	for npc in group:
 		var leader = leaders.get(npc.get_meta("leader_seed"))
 		if is_instance_valid(leader) and leader != npc and not npc.is_adventuring_with_player(): npc.follow_leader = weakref(leader) # Never restore generated formation leadership over a recruited player's party follower.
