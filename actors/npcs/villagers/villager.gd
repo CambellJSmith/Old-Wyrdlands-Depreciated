@@ -4,6 +4,9 @@ class_name Villager
 const MODEL_PATHS = ["res://actors/npcs/villagers/models/humble_pilgrim.glb","res://actors/npcs/villagers/models/village_weaver.glb","res://actors/npcs/villagers/models/orc.glb","res://actors/npcs/villagers/models/demon.glb","res://actors/npcs/villagers/models/ghost.glb","res://actors/npcs/villagers/models/zombie.glb","res://actors/npcs/villagers/models/fish_man.glb","res://actors/npcs/villagers/models/wizard.glb","res://actors/npcs/villagers/models/werewolf.glb","res://actors/npcs/villagers/models/knight.glb","res://actors/npcs/villagers/models/vampire.glb","res://actors/npcs/villagers/models/king.glb","res://actors/npcs/villagers/models/shadow_person.glb"]
 const LIBRARY_PATHS = ["res://actors/npcs/villagers/animations/humble_pilgrim.res","res://actors/npcs/villagers/animations/village_weaver.res","res://actors/npcs/villagers/animations/orc.res","res://actors/npcs/villagers/animations/demon.res","res://actors/npcs/villagers/animations/ghost.res","res://actors/npcs/villagers/animations/zombie.res","res://actors/npcs/villagers/animations/fish_man.res","res://actors/npcs/villagers/animations/wizard.res","res://actors/npcs/villagers/animations/werewolf.res","res://actors/npcs/villagers/animations/knight.res","res://actors/npcs/villagers/animations/vampire.res","res://actors/npcs/villagers/animations/king.res","res://actors/npcs/villagers/animations/shadow_person.res"]
 const CLIPS = {"idle":"Idle_Loop","walk":"Walk_Loop","run":"Jog_Fwd_Loop","punch":"Punch_Jab","kick":"Kick","weapon_slash":"WeaponSlash","weapon_chop":"WeaponChop","weapon_stab":"WeaponStab"}
+const ADVENTURE_FOLLOW_STOP_DISTANCE: float = 2.5 # Leave comfortable space behind the player instead of crowding their collision body.
+const ADVENTURE_CATCHUP_DISTANCE: float = 6.0 # Switch to sprint-capable pursuit before the player can outrun a companion.
+const ADVENTURE_SPEED_MARGIN: float = 1.5 # Let followers close distance instead of exactly matching the player's current movement speed.
 var _loot_record: Dictionary = {}
 const SPECIES = ["human","human","orc","demon","ghost","zombie","fish_man","wizard","werewolf","knight","vampire","human","shadow_person"]
 const DIALOGUE_SPECIES: Array[String] = ["human", "orc", "ghost", "shadow_person"] # Define peaceful species that can enter the shared conversation system.
@@ -11,6 +14,7 @@ var affection: AffectionState = AffectionState.new()
 var _damage_source: Node3D
 var equipment: NpcEquipment
 var combat: NpcCombat
+var adventure: NpcAdventureCompanion # Compose persistent player-party behaviour independently from ordinary patrol state.
 var _was_in_combat: bool = false
 var _combat_path: Array[Vector2] = []
 var _combat_path_timer: float = 0.0
@@ -199,6 +203,10 @@ func _profile__ready() -> void:
     combat.name = "Combat"
     add_child(combat)
     combat.configure(self,affection,_loot_record.health)
+    adventure = NpcAdventureCompanion.new() # Compose party membership, protection and corpse looting as a dedicated behaviour.
+    adventure.name = "AdventureCompanion" # Provide a stable scene-tree identity for debugging and inspection.
+    add_child(adventure) # Keep the behaviour lifetime tied to this persistent actor instance.
+    adventure.configure(self, _loot_record) # Restore saved membership through the existing NPC record.
     collision_layer = 4
     collision_mask = 1|4
     floor_snap_length = .4
@@ -252,7 +260,7 @@ func _process(delta: float) -> void:
 func _profile__process(delta: float) -> void:
     _update_werewolf_form() # Keep explicit time changes immediately visible independently of pose cadence.
     equipment.sync_inventory() # Apply inventory revisions immediately, including looted corpse weapons.
-    delta = _update_cadence.animation_step(delta, combat.active or _action_remaining > 0.0) # Reduce distant skeleton work while retaining elapsed playback time.
+    delta = _update_cadence.animation_step(delta, combat.active or _action_remaining > 0.0 or (adventure != null and adventure.is_active())) # Keep active companions visually responsive while retaining distant throttling for ordinary NPCs.
     if delta <= 0.0: # Keep the preceding pose between scheduled evaluations.
         return # Avoid bone and equipment updates on skipped frames.
     if _loot_record.health.is_dead():
@@ -360,9 +368,13 @@ func _profile__physics_process(delta: float) -> void:
         if not is_instance_valid(_update_player): # Support actors spawned before the player exists.
             _update_player = get_tree().get_first_node_in_group("player") as Node3D # Refresh the cached player reference.
         _update_cadence.distance_squared = global_position.distance_squared_to(_update_player.global_position) if is_instance_valid(_update_player) else 0.0 # Retain full updates when no player can be resolved.
-    delta = _update_cadence.physics_step(delta, combat.needs_immediate_update() or _action_remaining > 0.0 or is_instance_valid(ferry_route)) # Keep fights, actions and ferry boarding on the ordinary physics cadence.
+    var adventuring: bool = adventure != null and adventure.is_active() # Resolve party state once for this movement update.
+    delta = _update_cadence.physics_step(delta, combat.needs_immediate_update() or _action_remaining > 0.0 or is_instance_valid(ferry_route) or (adventure != null and adventure.needs_immediate_update())) # Keep companions, fights, actions and ferry boarding on the ordinary physics cadence.
     if delta <= 0.0: # Defer distant patrol and terrain work between updates.
         return # Preserve the current route state until the next scheduled update.
+    if adventure != null: # Maintain persistent party state before selecting combat and movement behaviour.
+        adventure.tick(delta) # Refresh protection and bounded corpse looting without a second physics callback.
+        adventuring = adventure.is_active() # Respect death or hostility-driven party exits immediately.
     var fighting = combat.tick(delta)
     if _was_in_combat and not fighting:
         _action_remaining = 0
@@ -374,16 +386,16 @@ func _profile__physics_process(delta: float) -> void:
         velocity = Vector3.ZERO # Stop route motion for the conversation.
         _play("idle") # Keep the speaker visibly at rest.
         return # Preserve the route waypoint until the conversation ends.
-    if _visit_remaining > 0 and not fighting:
+    if _visit_remaining > 0 and not fighting and not adventuring:
         _visit_remaining = maxf(0,_visit_remaining-delta)
         velocity = Vector3.ZERO
         _play("idle")
         return
     var boarding_side := -1
-    if is_instance_valid(ferry_route):
+    if not adventuring and is_instance_valid(ferry_route): # Party followers ignore authored ferry-route boarding while following the player.
         if journey.is_empty() and _waypoint in [1,3]: boarding_side = 0 if _waypoint==1 else 1
         elif not journey.is_empty(): boarding_side = int(journey.get("ferry_stops",{}).get(_waypoint,-1))
-    if not fighting and boarding_side >= 0:
+    if not fighting and not adventuring and boarding_side >= 0:
         var dock: Dictionary = ferry_route.definition.docks[boarding_side]
         if Vector2(world_position.x,world_position.z).distance_to(dock.tip)<1:
             ferry_route.request(self,boarding_side)
@@ -392,6 +404,8 @@ func _profile__physics_process(delta: float) -> void:
             return
     if fighting:
         _fight_movement(delta)
+    elif adventuring:
+        _adventure_movement(delta) # Follow the player directly while peaceful, yielding immediately to combat above.
     elif _action_remaining > 0:
         _action_remaining -= delta
         velocity.x = 0
@@ -453,15 +467,15 @@ func _profile__physics_process(delta: float) -> void:
 
     velocity.y = 0.0 if is_on_floor() else maxf(velocity.y-24*delta,-20)
     var before = global_position
-    if _update_cadence.uses_distant_movement() and not fighting and not is_instance_valid(ferry_route): # Use checked route travel for remote actors.
+    if _update_cadence.uses_distant_movement() and not fighting and not adventuring and not is_instance_valid(ferry_route): # Use checked route travel only for remote non-party actors.
         global_position += Vector3(velocity.x, 0.0, velocity.z) * delta # Preserve patrol speed without invoking movement collision for distant steps.
-    else: # Retain collision-backed movement during nearby interactions and combat.
+    else: # Retain collision-backed movement during nearby interactions, party following and combat.
         move_and_slide() # Resolve close movement against active world collision.
     var actual = _to_world(global_position)
     var point = Vector2(actual.x,actual.z)
     var ground = _ground_height(point)
     # Sampled ground also supports routes at the edge of the collision stream.
-    if (_update_cadence.uses_distant_movement() and not fighting) or actual.y < ground-.10 or actual.y > ground+1.0:
+    if (_update_cadence.uses_distant_movement() and not fighting and not adventuring) or actual.y < ground-.10 or actual.y > ground+1.0:
         actual.y = ground+.04
         velocity.y = 0
     world_position = actual
@@ -474,13 +488,54 @@ func _profile__physics_process(delta: float) -> void:
     if Vector2(velocity.x,velocity.z).length() > .1 and global_position.distance_to(before) < delta*.12:
         _blocked += delta
         if _blocked > 1.3:
-            _wait = 2
-            _advance_after_wait = false
-            if journey.is_empty():
-                _travel_direction *= -1
-                _advance_route()
-            _blocked = 0
+            if adventuring: # Let direct player-following choose a fresh detour next frame instead of mutating the NPC's authored route.
+                _blocked = 0.0 # Restart obstruction timing without adding patrol wait state.
+            else:
+                _wait = 2
+                _advance_after_wait = false
+                if journey.is_empty():
+                    _travel_direction *= -1
+                    _advance_route()
+                _blocked = 0
     else: _blocked = 0
+
+func _adventure_movement(delta: float) -> void: # Follow the player with collision-backed movement while ordinary combat remains authoritative.
+    var party_player: FirstPersonPlayer = adventure.get_player() if adventure != null else null # Resolve the saved party leader through the companion component.
+    if not is_instance_valid(party_player): # Hold safely during scene setup or player replacement.
+        velocity.x = 0.0 # Stop stale horizontal movement while no leader is available.
+        velocity.z = 0.0 # Keep vertical grounding independent from party resolution.
+        _play("idle") # Show a stable waiting pose.
+        return # Retry leader resolution on the next active update.
+    var player_world: Vector3 = _to_world(party_player.global_position) # Convert the player's live scene position into this actor's authoritative world frame.
+    var point: Vector2 = Vector2(world_position.x, world_position.z) # Follow on the traversable horizontal plane.
+    var target: Vector2 = Vector2(player_world.x, player_world.z) # Preserve the player's actual current location instead of rewriting the NPC's patrol route.
+    var distance: float = point.distance_to(target) # Resolve spacing once for stop and catch-up decisions.
+    if distance <= ADVENTURE_FOLLOW_STOP_DISTANCE: # Avoid crowding or orbiting the player at close range.
+        velocity.x = 0.0 # Stop forward party movement while retaining vertical physics.
+        velocity.z = 0.0 # Stop lateral party movement while retaining vertical physics.
+        _play("idle") # Settle beside the player until spacing opens again.
+        return # Leave combat and looting free to resume independently.
+    var direct: Vector2 = (target - point).normalized() # Resolve the shortest horizontal direction to the leader.
+    var player_speed: float = Vector2(party_player.velocity.x, party_player.velocity.z).length() # Match actual walking or sprinting pace without reading player input.
+    var speed: float = maxf(FirstPersonPlayer.WALK_SPEED, player_speed + ADVENTURE_SPEED_MARGIN) # Close distance instead of merely preserving it.
+    if distance > ADVENTURE_CATCHUP_DISTANCE: # Recover promptly after sprinting, obstacles or short interaction delays.
+        speed = maxf(speed, FirstPersonPlayer.SPRINT_SPEED + ADVENTURE_SPEED_MARGIN) # Allow bounded catch-up above the player's normal sprint pace.
+    speed *= magic.get_effects().movement_multiplier() # Preserve the same temporary movement effects used by patrol and combat movement.
+    var direction: Vector2 = Vector2.ZERO # Retain the first locally walkable pursuit direction.
+    for turn: float in [0.0, 0.55, -0.55, 1.1, -1.1]: # Reuse a small bounded detour fan instead of pathfinding every frame.
+        var candidate: Vector2 = direct.rotated(turn) # Test direct travel before progressively wider avoidance angles.
+        if _walkable(point + candidate * maxf(0.6, speed * delta)): # Require the next movement sample to remain on traversable ground.
+            direction = candidate # Select the first inexpensive valid detour.
+            break # Avoid additional terrain queries once a direction is usable.
+    if direction.is_zero_approx(): # Hold position when no immediate safe step exists.
+        velocity.x = 0.0 # Avoid pushing continuously into blocked terrain.
+        velocity.z = 0.0 # Keep the actor stable until the next detour sample.
+        _play("idle") # Show the blocked companion waiting rather than foot sliding.
+        return # Retry against the player's updated position on the next frame.
+    velocity.x = direction.x * speed # Apply the chosen party-following speed through ordinary collision movement.
+    velocity.z = direction.y * speed # Keep both horizontal axes under the same movement and magic rules.
+    rotation.y = lerp_angle(rotation.y, atan2(direction.x, direction.y), minf(1.0, delta * 8.0)) # Face movement quickly enough for responsive following.
+    _play("run") # Use the existing locomotion clip for active adventure travel.
 
 func _walkable(point: Vector2) -> bool:
     if is_instance_valid(ferry_route) and ferry_route.deck_height(point)!=null:
@@ -516,6 +571,8 @@ func _synchronize_world_position() -> void: # Keep absolute actor state aligned 
         global_position = expected # Apply only an actual position correction.
 
 func set_active(active: bool) -> void:
+    if not active and adventure != null and adventure.is_active(): # Keep recruited companions simulated even when ordinary population distance would throttle them.
+        active = true # Preserve party following, protection and looting until explicit dismissal or death.
     if is_processing() == active and is_physics_processing() == active: # Avoid repeating processing and collision changes every streamer frame.
         return # Retain the current activation state.
     _update_cadence.reset() # Drop deferred time whenever streaming changes activation.
@@ -538,6 +595,7 @@ func receive_equipment_hit(hit: EquipmentHit):
     if applied > 0.0:
         NpcRelationships.damage_received(self,hit.source,applied)
 func _on_death():
+    if adventure != null and adventure.is_active(): adventure.leave() # Remove dead companions from the persistent and runtime player party immediately.
     if is_instance_valid(ferry_riding): ferry_riding.release(self,ferry_riding.side)
     _loot_record.position = world_position
     var player = get_tree().get_first_node_in_group("player")
@@ -607,6 +665,23 @@ func get_loot_title() -> String:
 func get_affection() -> float: return affection.get_score()
 func set_affection(value: float): affection.set_score(value)
 func change_affection(amount: float): affection.change_score(amount)
+
+func can_adventure_with_player(player: FirstPersonPlayer) -> bool: # Expose recruitment eligibility without leaking component persistence to dialogue.
+    return adventure != null and adventure.can_join(player) # Require the dedicated component and its strict affection gate.
+func start_adventuring_with_player(player: FirstPersonPlayer) -> bool: # Transition an eligible NPC from authored route travel into player-party following.
+    if adventure == null or not adventure.join(player): # Let the component validate and persist the membership change atomically.
+        return false # Leave patrol state untouched after a rejected request.
+    follow_leader = null # Detach generated NPC formations so the player becomes the sole movement leader.
+    _wait = 0.0 # Cancel patrol waiting immediately after recruitment.
+    _visit_remaining = 0.0 # Cancel settlement visit idling while the NPC is adventuring.
+    _advance_after_wait = false # Preserve the existing waypoint until the NPC eventually leaves the party.
+    return true # Confirm that dialogue can present the successful recruitment result.
+func stop_adventuring_with_player() -> void: # Return an active companion to ordinary authored NPC behaviour.
+    if adventure != null: adventure.leave() # Persist dismissal and release player protection through the component.
+    _wait = 0.0 # Resume the existing route without an inherited party wait.
+    _advance_after_wait = false # Continue from the retained waypoint rather than skipping a route step.
+func is_adventuring_with_player() -> bool: # Report runtime and persisted party membership through the actor API.
+    return adventure != null and adventure.is_active() # Keep dialogue and other callers decoupled from record keys.
 
 func get_social_record() -> Dictionary: return _loot_record
 func get_default_affection() -> float: return AffectionState.starting_score(SPECIES[model_index])
