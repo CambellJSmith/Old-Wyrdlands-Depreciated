@@ -1,7 +1,7 @@
 extends RefCounted # Keep authored food metadata separate from runtime loot generation.
 class_name FantasyFoodCatalogue # Supply one focused family of fantasy inventory goods.
 
-const CATEGORY: int = InventoryCategory.Type.INGREDIENTS # Reuse the stable inventory tab classification.
+const CATEGORY: int = InventoryCategory.Type.FOOD # Keep actual food in its dedicated inventory tab.
 const MAXIMUM_QUANTITY: int = 3 # Bound the quantity contributed by one random loot roll.
 const ROWS: Array[Array] = [ # Store stable identity, title, weight, description and relative loot frequency.
     ["red_apple", "Red Apple", 0.18, "A crisp orchard apple with a waxy red skin.", 4], # Describe one authored inventory item for this family.
