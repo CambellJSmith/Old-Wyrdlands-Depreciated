@@ -10,6 +10,7 @@ var resident_count := 0
 var knight_count := 0
 var king_count := 0
 var shadow_count := 0
+var wizard_count: int = 0 # Track the persistent wizard available in the central square.
 
 func build(source: Dictionary) -> void:
     definition = source
@@ -93,6 +94,9 @@ func build(source: Dictionary) -> void:
     chest.position = Vector3(15,0,-74)
     add_child(chest)
     obstacles.append(Rect2(14,-75,2,2))
+    var wizard: Dictionary = SettlementWizardPopulation.city_resident(int(source.seed)) # Resolve a stable local wizard without altering existing population identities or random generation.
+    _npc(int(wizard.model), String(wizard.role), int(wizard.seed), wizard.route, int(wizard.start)) # Spawn the wizard through the existing persistent city actor composition.
+    wizard_count = 1 # Record the city wizard after actor creation.
     build_progress.emit("Preparing city scenery…")
     await CityStaticBatch.build(self)
 
