@@ -57,6 +57,11 @@ func _check_motion(definition: EquipmentDefinition) -> void: # Advance real prod
         var contact_basis: Basis = probe.contact_transform.basis * model.basis # Resolve the full visual orientation at contact.
         assert(contact_basis.y.normalized().dot(Vector3.FORWARD) > 0.95) # Extend the shaft into the forward stroke.
         assert(contact_basis.x.normalized().dot(Vector3.DOWN) > 0.95) # Drive the cutting head downward through contact.
+        var head_name: String = "CurvedIronHead" if definition.category == EquipmentDefinition.Category.TOOL else "BevelledAxeHead" # Resolve the authored cutting-head geometry.
+        var head: MeshInstance3D = model.get_node(head_name) as MeshInstance3D # Inspect the actual cutting head rather than the shaft origin.
+        var mount: Transform3D = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.55), Vector3(0.12, -0.28, -0.55)) # Match the composed two-handed camera mount.
+        var head_center: Vector3 = mount * probe.contact_transform * model.transform * head.transform * head.get_aabb().get_center() # Project the actual head center through every authored transform.
+        assert(head_center.z < -0.05 and absf(head_center.y / head_center.z) < tan(deg_to_rad(37.5))) # Keep the cutting head within the first-person vertical view at contact.
     probe._play_use_motion() # Begin another attack to check recovery against its canonical cooldown.
     probe._swing_tween.pause() # Retain deterministic time advancement.
     probe._swing_tween.custom_step(definition.primary_cooldown) # Advance only the time allowed before another primary action.
