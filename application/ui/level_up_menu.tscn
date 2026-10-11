@@ -135,9 +135,9 @@ anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
 offset_left = -190.0
-offset_top = -165.0
+offset_top = -145.0
 offset_right = 190.0
-offset_bottom = 165.0
+offset_bottom = 145.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 0
@@ -166,7 +166,7 @@ layout_mode = 2
 
 [node name="HealthButton" type="Button" parent="UpgradePanel/ContentMargin/UpgradeStack"]
 layout_mode = 2
-focus_neighbor_top = NodePath("../CancelButton")
+focus_neighbor_top = NodePath("../StaminaButton")
 focus_neighbor_bottom = NodePath("../ManaButton")
 theme_override_colors/font_color = Color(0.94, 0.95, 0.97, 1)
 theme_override_font_sizes/font_size = 16
@@ -191,7 +191,7 @@ text = "Mana"
 [node name="StaminaButton" type="Button" parent="UpgradePanel/ContentMargin/UpgradeStack"]
 layout_mode = 2
 focus_neighbor_top = NodePath("../ManaButton")
-focus_neighbor_bottom = NodePath("../CancelButton")
+focus_neighbor_bottom = NodePath("../HealthButton")
 theme_override_colors/font_color = Color(0.94, 0.95, 0.97, 1)
 theme_override_font_sizes/font_size = 16
 theme_override_styles/normal = SubResource("StyleBoxFlat_button")
@@ -199,18 +199,3 @@ theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_button_pressed")
 theme_override_styles/focus = SubResource("StyleBoxFlat_button_hover")
 text = "Stamina"
-
-[node name="DividerBottom" type="HSeparator" parent="UpgradePanel/ContentMargin/UpgradeStack"]
-layout_mode = 2
-
-[node name="CancelButton" type="Button" parent="UpgradePanel/ContentMargin/UpgradeStack"]
-layout_mode = 2
-focus_neighbor_top = NodePath("../StaminaButton")
-focus_neighbor_bottom = NodePath("../HealthButton")
-theme_override_colors/font_color = Color(0.78, 0.8, 0.84, 1)
-theme_override_font_sizes/font_size = 14
-theme_override_styles/normal = SubResource("StyleBoxFlat_button")
-theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_button_pressed")
-theme_override_styles/focus = SubResource("StyleBoxFlat_button_hover")
-text = "Cancel"
