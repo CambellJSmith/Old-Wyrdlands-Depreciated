@@ -6,7 +6,6 @@ class_name LevelUpMenu # Exposes the leveling interface as a reusable typed cont
 @onready var _health_button: Button = $UpgradePanel/ContentMargin/UpgradeStack/HealthButton # Resolves the health upgrade choice.
 @onready var _mana_button: Button = $UpgradePanel/ContentMargin/UpgradeStack/ManaButton # Resolves the mana upgrade choice.
 @onready var _stamina_button: Button = $UpgradePanel/ContentMargin/UpgradeStack/StaminaButton # Resolves the stamina upgrade choice.
-@onready var _cancel_button: Button = $UpgradePanel/ContentMargin/UpgradeStack/CancelButton # Resolves the authored cancel control that remains hidden once a level-up batch is activated.
 
 var _player: FirstPersonPlayer # Stores the player whose gameplay input is suspended while choosing upgrades.
 var _vitals: PlayerLevelingVitals # Stores the authoritative banked XP and upgrade-capable resource model.
@@ -18,7 +17,6 @@ func _ready() -> void: # Resolves dependencies and connects the authored control
     mouse_filter = Control.MOUSE_FILTER_IGNORE # Lets ordinary gameplay input pass through every empty part of the full-screen root control.
     _upgrade_panel.hide() # Starts with no modal choice until the player explicitly requests a level-up sequence.
     _level_up_button.hide() # Starts hidden until authoritative XP reports at least one affordable level.
-    _cancel_button.hide() # Removes the old escape action because activating Level Up commits the player to every currently affordable level choice.
     _level_up_button.pressed.connect(_open_upgrade_panel) # Routes the spendable-XP button into the stat-choice sequence.
     _health_button.pressed.connect(_on_health_pressed) # Routes the health button into one typed upgrade transaction.
     _mana_button.pressed.connect(_on_mana_pressed) # Routes the mana button into one typed upgrade transaction.
