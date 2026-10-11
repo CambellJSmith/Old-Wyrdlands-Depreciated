@@ -62,7 +62,7 @@ static func valid_state(s: Variant) -> bool: # Validate a private decoded snapsh
     if s.time < 0 or s.time >= 24 or s.time_speed < 0 or s.time_speed > DayNightCycle.MAXIMUM_SPEED_MULTIPLIER: return false # Reject incompatible or malformed saved state.
     for i in [0,2,4]: # Validate every persisted entry before accepting the snapshot.
         if s.vitals[i+1] <= 0 or s.vitals[i] < 0 or s.vitals[i] > s.vitals[i+1]: return false # Reject incompatible or malformed saved state.
-    if vitals_size >= 7 and (s.vitals[6] < 0 or s.vitals[6] > (s.vitals[7] if vitals_size >= 8 else PlayerVitals.EXPERIENCE_TO_LEVEL)): return false # Keeps persisted XP inside either the current or legacy bar range.
+    if vitals_size >= 7 and s.vitals[6] < 0: return false # Requires non-negative banked XP while allowing valid rollover to exceed the current visible bar cost.
     if vitals_size >= 8 and s.vitals[7] <= 0: return false # Requires a positive persisted XP threshold for current-format saves.
     if s.has("city"): # Validate the optional persisted gameplay field.
         if not s.city is Dictionary: return false # Reject incompatible or malformed saved state.
