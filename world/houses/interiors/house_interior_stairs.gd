@@ -18,7 +18,7 @@ static func build(geometry: InteriorGeometry, plan: Dictionary) -> void: # Conne
         var upper: float = float(level + 1) * height # Resolve guardrail placement at the actual upper floor.
         geometry.box("Stairwell Guard", Vector3(rect.end.x + 0.04, upper + 0.55, rect.get_center().y), Vector3(0.07, 0.94, rect.size.y), Color("57402e"), true) # Protect the open floor edge without narrowing the stair flight.
         geometry.box("Stairwell Rear Guard", Vector3(rect.get_center().x, upper + 0.55, rect.end.y + 0.035), Vector3(rect.size.x, 0.94, 0.07), Color("57402e"), true) # Guard the far end of the open stairwell.
-        geometry.box("Stairwell Front Guard", Vector3(first_x, upper + 0.55, rect.position.y - 0.035), Vector3(flight_width, 0.94, 0.07), Color("57402e"), true) # Leave the returning flight's upper entrance open beside the guard.
+        if level + 1 == floors - 1: geometry.box("Stairwell Front Guard", Vector3(first_x, upper + 0.55, rect.position.y - 0.035), Vector3(flight_width, 0.94, 0.07), Color("57402e"), true) # Leave the returning flight's upper entrance open beside the guard.
 
 static func _flight(geometry: InteriorGeometry, x: float, z: float, y: float, run: float, rise: float, width: float, returning: bool) -> void: # Match visible stair treads to a smooth native collision ramp.
     var steps: int = ceili(rise / 0.15) # Keep tread heights visually appropriate without using step colliders that snag the player.
@@ -34,6 +34,6 @@ static func _flight(geometry: InteriorGeometry, x: float, z: float, y: float, ru
     for edge_x: float in [x - width * 0.5, x + width * 0.5]: # Build both sides of the smooth wedge.
         points.append(Vector3(edge_x, y - 0.1, low_z)) # Retain the lower support face.
         points.append(Vector3(edge_x, y, low_z)) # Align the start of the ramp with the floor.
-        points.append(Vector3(edge_x, y - 0.1, high_z)) # Extend support beneath the raised end.
+        points.append(Vector3(edge_x, y + rise - 0.1, high_z)) # Follow the raised underside so stacked flights preserve full player headroom.
         points.append(Vector3(edge_x, y + rise, high_z)) # Align the raised surface with the next landing.
     geometry.hull("Walkable Stair Flight", points) # Let ordinary CharacterBody movement climb smoothly without bespoke stepping code.
