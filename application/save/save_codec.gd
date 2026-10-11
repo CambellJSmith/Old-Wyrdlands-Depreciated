@@ -104,4 +104,5 @@ static func _decode_stack(values: Array) -> InventoryStack: # Restores one stack
     var definition: FantasyItemDefinition = FantasyItemCatalogue.get_definition(item_id) # Resolves canonical ordinary-item metadata when this save entry belongs to the authored catalogue.
     if definition != null: # Detects authored food, ingredients, books, supplies, curios, or household items whose category may evolve safely.
         category = definition.get_category() # Migrates the saved stack to the current canonical category without changing its stable identity or quantity.
+    category = ConsumableClassification.resolve_category(item_id, category) # Migrate legacy bread and reviewed exceptions even when no ordinary definition exists.
     return InventoryStack.new(item_id, values[1], values[2], int(values[3]), category) # Reconstructs the stack using the migrated category and persisted descriptive data.
