@@ -14,8 +14,8 @@ var _maximum_mana: float = DEFAULT_MAXIMUM_MANA # Stores the authoritative curre
 var _infinite_stamina_enabled: bool = false # Tracks whether developer controls currently prevent stamina from being consumed.
 var _infinite_mana_enabled: bool = false # Tracks whether developer controls currently prevent mana from dropping below maximum.
 var _revision: int = 0 # Increments whenever any displayed resource changes so polling interfaces can refresh without signals.
-var _experience: float = 0.0 # Stores XP accumulated toward the next spendable level.
-var _experience_to_level: float = EXPERIENCE_TO_LEVEL # Stores the current XP cost required to fill the level bar.
+var _experience: float = 0.0 # Stores all banked XP, including surplus earned after the current level bar is full.
+var _experience_to_level: float = EXPERIENCE_TO_LEVEL # Stores the current XP cost required to fill the visible level bar.
 var _health_regen_delay: float = 0.0
 var _last_health: float = HealthState.DEFAULT_MAXIMUM
 const HEALTH_REGEN_DELAY := 3.0
@@ -36,21 +36,21 @@ func get_health_state() -> HealthState: return _health_state
 func heal(amount: float) -> float: return _health_state.heal(amount)
 func is_dead() -> bool: return _health_state.is_dead()
 func get_health_ratio() -> float: return _health_state.get_health_ratio()
-func get_experience() -> float: return _experience # Returns XP accumulated toward the current level cost.
-func get_experience_to_level() -> float: return _experience_to_level # Returns the current XP cost required to fill the bar.
-func set_experience_to_level(value: float) -> void: # Replaces the current XP cost while keeping the accumulated XP valid for the new range.
+func get_experience() -> float: return _experience # Returns the complete banked XP pool, including hidden rollover above a full bar.
+func get_experience_to_level() -> float: return _experience_to_level # Returns the current XP cost required to fill the visible bar.
+func get_experience_ratio() -> float: return clampf(_experience / maxf(_experience_to_level, MINIMUM_MAXIMUM_VALUE), 0.0, 1.0) # Keeps the visible XP ring full while surplus XP remains banked in the background.
+func set_experience_to_level(value: float) -> void: # Replaces the current XP cost without discarding any already banked rollover XP.
     if not is_finite(value): return # Rejects invalid persisted or gameplay-supplied thresholds.
     var next_value: float = maxf(value, MINIMUM_MAXIMUM_VALUE) # Guarantees a positive XP range for HUD ratio calculations.
     if is_equal_approx(next_value, _experience_to_level): return # Avoids unnecessary revision changes for an unchanged threshold.
-    _experience_to_level = next_value # Stores the authoritative current level cost.
-    _experience = minf(_experience, _experience_to_level) # Keeps accumulated XP inside the new bar range.
+    _experience_to_level = next_value # Stores the authoritative current level cost while leaving the banked XP pool untouched.
     _revision += 1 # Refreshes HUD and leveling availability after the threshold changes.
-func add_experience(amount: float) -> void: # Adds positive XP while capping the pool at the current level cost.
+func add_experience(amount: float) -> void: # Adds positive XP to the persistent bank even when the visible bar is already full.
     if not is_finite(amount) or amount <= 0.0: return # Rejects invalid and non-positive awards without mutating progression.
-    var next_experience: float = minf(_experience_to_level, _experience + amount) # Caps XP at a completely filled current bar.
-    if is_equal_approx(next_experience, _experience): return # Avoids redundant HUD refreshes when the bar is already full.
-    _experience = next_experience # Stores the validated XP award.
-    _revision += 1 # Refreshes the XP ring and level-up availability.
+    var next_experience: float = _experience + amount # Preserves every valid award instead of capping at the current level cost.
+    if not is_finite(next_experience): return # Rejects overflow rather than corrupting the progression state with infinity.
+    _experience = next_experience # Stores the complete accumulated XP pool for later chained level-ups.
+    _revision += 1 # Refreshes the XP ring and level-up availability after every accepted award.
 
 func get_health() -> float: # Returns the current health value.
     return _health_state.get_health()
@@ -83,7 +83,7 @@ func is_infinite_stamina_enabled() -> bool: # Reports whether the developer infi
     return _infinite_stamina_enabled # Exposes the current stamina-cheat state without allowing direct mutation.
 
 func is_infinite_mana_enabled() -> bool: # Reports whether the developer infinite-mana mode is active.
-    return _infinite_mana_enabled # Exposes the current mana-cheat state without allowing direct mutation.
+    return _infinite_mana_enabled # Exposes the authoritative mana-cheat state without allowing direct mutation.
 
 func set_infinite_health_enabled(enabled: bool) -> void: # Enables or disables authoritative prevention of player health loss.
     _health_state.set_infinite_health_enabled(enabled)
@@ -100,7 +100,7 @@ func set_infinite_mana_enabled(enabled: bool) -> void: # Enables or disables aut
         return # Avoids redundant resource work for an unchanged mode.
     _infinite_mana_enabled = enabled # Stores the requested mana-cheat state before normalizing the current value.
     if _infinite_mana_enabled: # Detects activation that must immediately restore the protected resource.
-        _set_mana_internal(_maximum_mana) # Restores mana to maximum through the shared revision-tracked mutation path.
+        _set_mana_internal(_maximum_mana) # Restores mana to maximum through the shared clamped revision-tracked mutation path.
 
 func apply_damage(amount: float) -> float: # Removes positive health through the existing clamped revision-tracked player resource model and reports actual damage applied.
     var applied := _health_state.apply_damage(amount)
