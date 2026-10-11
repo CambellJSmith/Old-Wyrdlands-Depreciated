@@ -3,15 +3,17 @@ class_name MagicInterface # Keep spellbook UI separate from actor magic and inve
 var _is_open: bool = false # Track exclusive spellbook input ownership.
 var _elapsed: float = 0.0 # Bound compact HUD text refresh work.
 var _inventory_revision: int = -1 # Rebuild rows only when owned tomes change.
+var _equipment_revision: int = -1 # Track exclusive attack changes made through the separate inventory menu.
 var _magic_revision: int = -1 # Rebuild rows only when learned or selected spells change.
 @onready var _player: FirstPersonPlayer = $"../DynamicEntities/Player" # Resolve the composed player input owner.
 @onready var _caster: MagicCaster = $"../DynamicEntities/Player/MagicCaster" # Resolve authoritative casting and learned ability state.
+@onready var _equipment: PlayerEquipment = $"../DynamicEntities/Player/PlayerEquipment" # Read active spell ownership from the shared attack slot.
 @onready var _inventory: PlayerInventory = $"../DynamicEntities/Player/PlayerInventory" # Resolve actual physical spell tome ownership.
 @onready var _shade: Control = $Shade # Resolve the scene-authored modal background.
 @onready var _list: Tree = $Shade/Margin/Panel/Content/Spells # Resolve the scene-authored native spell table.
 @onready var _description: Label = $Shade/Margin/Panel/Content/Description # Resolve readable selected spell details.
 @onready var _learn: Button = $Shade/Margin/Panel/Content/Actions/Learn # Resolve the native owned-tome learning action.
-@onready var _assign: Button = $Shade/Margin/Panel/Content/Actions/Assign # Resolve native learned-spell slot assignment.
+@onready var _assign: Button = $Shade/Margin/Panel/Content/Actions/Assign # Resolve native learned-spell equipment selection.
 @onready var _hud: Label = $Hud/Status # Resolve compact selected spell and status feedback.
 
 func _ready() -> void: # Configure the authored controls and native interactions once.
@@ -23,7 +25,7 @@ func _ready() -> void: # Configure the authored controls and native interactions
     _list.item_selected.connect(_selection_changed) # Update actual selected spell details and available actions.
     _list.item_activated.connect(_activate_selection) # Support keyboard and pointer activation through native Tree behavior.
     _learn.pressed.connect(_learn_selected) # Consume only an actual owned tome for newly acquired ability knowledge.
-    _assign.pressed.connect(_assign_selected) # Select the learned ability for its correct delivery slot.
+    _assign.pressed.connect(_assign_selected) # Replace the active attack choice with the learned ability.
     $Shade/Margin/Panel/Content/Header/Close.pressed.connect(set_open.bind(false)) # Restore gameplay through a native close button.
     _refresh() # Build the initial shared catalogue and owned tome state.
     _refresh_hud() # Show actual innate spell selection immediately.
@@ -58,13 +60,12 @@ func _process(delta: float) -> void: # Keep compact feedback and open table cont
     if _elapsed < 0.15: return # Avoid per-frame status string and table work.
     _elapsed = 0.0 # Restart the bounded display refresh interval.
     _refresh_hud() # Show actual selected abilities, casting result and active status durations.
-    if _is_open and (_inventory.get_revision() != _inventory_revision or _caster.get_revision() != _magic_revision): _refresh() # Rebuild native rows only when displayed knowledge changes.
+    if _is_open and (_inventory.get_revision() != _inventory_revision or _caster.get_revision() != _magic_revision or _equipment.get_revision() != _equipment_revision): _refresh() # Rebuild native rows only when displayed knowledge changes.
 
 func _refresh_hud() -> void: # Present actual selected spells and active effects in a compact native label.
-    var primary: SpellDefinition = SpellCatalogue.get_spell(_caster.get_primary()) # Resolve actual selected travelling ability rules.
-    var personal: SpellDefinition = SpellCatalogue.get_spell(_caster.get_self_spell()) # Resolve actual selected personal ability rules.
+    var spell: SpellDefinition = SpellCatalogue.get_spell(_equipment.get_equipped_spell_id()) # Resolve the actual exclusively equipped ability.
     var status: String = _caster.get_effects().summary() # Format only currently active actor-local statuses.
-    _hud.text = "Q / R1: %s   R / L1: %s   K / D-Pad Up: Spellbook\n%s%s" % [primary.get_title() if primary != null else "No Projectile Spell", personal.get_title() if personal != null else "No Self Spell", _caster.get_message(), " · " + status if not status.is_empty() else ""] # Show concrete controls and actual current casting feedback.
+    _hud.text = "%sK / D-Pad Up: Spellbook\n%s%s" % ["Left Click / R2: %s   " % spell.get_title() if spell != null else "", _caster.get_message(), " · " + status if not status.is_empty() else ""] # Show the shared primary attack control only while magic is equipped.
     _hud.visible = not _is_open and _player._gameplay_input_enabled # Avoid overlapping other menus that own player input.
 
 func _tome_count(id: StringName) -> int: # Read actual physical tome ownership without creating inventory copies.
@@ -83,15 +84,16 @@ func _refresh() -> void: # Rebuild the native authored spell table after ownersh
         var row: TreeItem = _list.create_item(root) # Create one native spell entry.
         row.set_metadata(0, String(id)) # Retain canonical ability identity for activation and learning.
         row.set_text(0, spell.get_title()) # Show the actual readable spell name.
-        row.set_text(1, "Projectile" if spell.get_delivery() == SpellDefinition.Delivery.PROJECTILE else "Self") # Identify the correct assignment slot.
+        row.set_text(1, "Projectile" if spell.get_delivery() == SpellDefinition.Delivery.PROJECTILE else "Self") # Describe delivery without creating separate active attack slots.
         row.set_text(2, "%d" % roundi(spell.get_cost())) # Display the actual completed-cast mana cost.
         var owned: int = _tome_count(id) # Read actual learning stock for this spell.
-        row.set_text(3, "Selected" if id in [_caster.get_primary(), _caster.get_self_spell()] else "Known" if _caster.knows(id) else "Tome Owned" if owned > 0 else "Find A Tome") # Distinguish learned abilities from physical book ownership.
+        row.set_text(3, "Equipped" if id == _equipment.get_equipped_spell_id() else "Known" if _caster.knows(id) else "Tome Owned" if owned > 0 else "Find A Tome") # Distinguish learned abilities from physical book ownership.
         row.set_tooltip_text(0, spell.get_description()) # Explain actual effect behaviour using canonical spell rules.
         if not _caster.knows(id) and owned == 0: row.set_custom_color(0, Color(0.55, 0.58, 0.62)) # Visually distinguish unsupported learning attempts from available abilities.
         if id == selected: row.select(0) # Preserve native selection when its displayed row is rebuilt.
     if _list.get_selected() == null and root.get_first_child() != null: root.get_first_child().select(0) # Offer a valid first native choice on opening.
     _inventory_revision = _inventory.get_revision() # Remember the actual owned-tome state represented by these rows.
+    _equipment_revision = _equipment.get_revision() # Remember the exclusive attack choice represented by these rows.
     _magic_revision = _caster.get_revision() # Remember the actual learned and selected spell state represented by these rows.
     _selection_changed() # Update native actions for the selected real row.
 
@@ -106,17 +108,17 @@ func _selection_changed() -> void: # Show concrete rules and enable only support
     _description.text = "%s\nMana: %.0f · Preparation: %.2fs · Recovery: %.2fs" % [spell.get_description(), spell.get_cost(), spell.get_cast_time(), spell.get_cooldown()] # Show actual casting rules and selected effect behaviour.
     _learn.disabled = _caster.knows(id) or _tome_count(id) == 0 # Require an unlearned spell and a real owned tome.
     _assign.disabled = not _caster.knows(id) # Require actual learned ability ownership for assignment.
-    _assign.text = "Assign Projectile Spell" if spell.get_delivery() == SpellDefinition.Delivery.PROJECTILE else "Assign Self Spell" # Make the destination spell slot explicit.
+    _assign.text = "Equipped" if id == _equipment.get_equipped_spell_id() else "Equip Spell" # Make replacing the active weapon or spell explicit.
 
 func _learn_selected() -> void: # Learn through actual physical book ownership.
     if not _is_open: return # Keep hidden native controls from mutating gameplay.
     SpellLearning.learn_tome(_caster, _inventory, SpellCatalogue.tome_id(_selected_id())) # Consume one real supported book only for newly acquired knowledge.
     _refresh() # Reflect actual remaining book stock and learned ability state immediately.
 
-func _assign_selected() -> void: # Assign a learned spell through the shared actor validation.
+func _assign_selected() -> void: # Equip a learned spell through shared actor validation.
     if not _is_open: return # Reject hidden control activation.
-    _caster.select(_selected_id()) # Require canonical knowledge and correct slot delivery in the actor component.
-    _refresh() # Show the actual selected spell slots immediately.
+    _caster.select(_selected_id()) # Require canonical knowledge and exclusive active attack ownership in the actor component.
+    _refresh() # Show the actual exclusively equipped spell immediately.
 
 func _activate_selection() -> void: # Give pointer and native keyboard activation a useful consistent result.
     if _caster.knows(_selected_id()): _assign_selected() # Assign an actually learned selected ability.
