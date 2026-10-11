@@ -1,7 +1,7 @@
 extends PlayerVitals # Extends the existing authoritative vitals model with XP spending and compounded stat upgrades.
 class_name PlayerLevelingVitals # Exposes typed leveling operations while remaining compatible with every PlayerVitals consumer.
 
-const LEVEL_UP_MULTIPLIER: float = 1.05 # Defines the compounded growth applied to the selected maximum resource.
+const LEVEL_UP_MULTIPLIER: float = 1.05 # Defines the compounded growth applied to both the selected maximum resource and the next XP requirement.
 
 enum UpgradeStat { # Provides stable typed identifiers for each resource the player may improve.
     HEALTH, # Selects health as the resource upgraded by a completed level.
@@ -9,8 +9,8 @@ enum UpgradeStat { # Provides stable typed identifiers for each resource the pla
     STAMINA, # Selects stamina as the resource upgraded by a completed level.
 } # Completes the fixed set of leveling choices.
 
-func can_level_up() -> bool: # Reports whether the capped experience pool currently contains a complete level.
-    return _experience >= EXPERIENCE_TO_LEVEL # Requires the existing XP threshold before allowing a stat choice.
+func can_level_up() -> bool: # Reports whether the current experience pool contains a complete level.
+    return _experience >= get_experience_to_level() # Requires the current compounded XP threshold before allowing a stat choice.
 
 func get_upgraded_maximum(stat: UpgradeStat) -> float: # Calculates the next compounded maximum for one displayed upgrade option.
     match stat: # Routes the request to the authoritative maximum belonging to the chosen resource.
@@ -22,9 +22,9 @@ func get_upgraded_maximum(stat: UpgradeStat) -> float: # Calculates the next com
             return get_maximum_stamina() * LEVEL_UP_MULTIPLIER # Compounds from the player's current stamina maximum.
     return 0.0 # Supplies a safe fallback if an invalid enum value is forced in dynamically.
 
-func try_level_up(stat: UpgradeStat) -> bool: # Spends one complete XP bar and applies exactly one selected compounded stat increase.
+func try_level_up(stat: UpgradeStat) -> bool: # Spends one complete XP bar, applies one selected stat increase, and raises the next XP cost.
     if not can_level_up(): # Rejects attempts made before the XP bar is completely filled.
-        return false # Leaves both XP and player resources unchanged when no level is available.
+        return false # Leaves XP, XP cost, and player resources unchanged when no level is available.
     match stat: # Applies the selected upgrade through the existing public resource mutation API.
         UpgradeStat.HEALTH: # Handles a health level choice.
             _upgrade_health() # Raises maximum and current health proportionally.
@@ -34,9 +34,10 @@ func try_level_up(stat: UpgradeStat) -> bool: # Spends one complete XP bar and a
             _upgrade_stamina() # Raises maximum and current stamina proportionally.
         _: # Handles an invalid dynamically supplied choice without spending XP.
             return false # Preserves the full XP bar until a valid upgrade is selected.
-    _experience = 0.0 # Consumes the complete capped XP bar only after a valid upgrade succeeds.
-    _revision += 1 # Marks the XP change so the HUD and level-up control refresh immediately.
-    return true # Confirms that one level was spent and one resource was upgraded.
+    var next_experience_cost: float = get_experience_to_level() * LEVEL_UP_MULTIPLIER # Calculates the next level's requirement from the current level's cost.
+    _experience = 0.0 # Consumes the complete current XP bar only after a valid upgrade succeeds.
+    set_experience_to_level(next_experience_cost) # Stores the compounded requirement and refreshes HUD/level availability through the shared progression model.
+    return true # Confirms that one level was spent, one resource was upgraded, and the next XP cost increased.
 
 func _upgrade_health() -> void: # Compounds health while preserving the player's current health percentage.
     var previous_health: float = get_health() # Captures the current pool before its maximum changes.
