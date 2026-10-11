@@ -77,6 +77,17 @@ static func valid_state(s: Variant) -> bool: # Validate a private decoded snapsh
             if not room.is_empty(): # Validate the optional persisted gameplay field.
                 if not room.get("house") is String or not room.house.begins_with("CityHouse_") or "/" in room.house: return false # Reject incompatible or malformed saved state.
                 if not room.get("position") is Vector3 or not room.position.is_finite(): return false # Reject incompatible or malformed saved state.
+    if s.has("base_vitals"): # Validates permanent maxima independently from temporary effects.
+        if not s.base_vitals is Array or s.base_vitals.size() != 3: return false # Requires one permanent maximum per resource.
+        for maximum: Variant in s.base_vitals: # Checks each permanent maximum.
+            if not (maximum is int or maximum is float) or not is_finite(maximum) or maximum <= 0.0: return false # Rejects malformed maxima.
+    if s.has("ingredient_effects"): # Validates optional timed ingredient state for older saves.
+        if not s.ingredient_effects is Dictionary: return false # Requires a bounded mapping of known item identities.
+        if s.ingredient_effects.size() > FantasyFoodCatalogue.ROWS.size() + FantasyIngredientCatalogue.ROWS.size(): return false # Bounds the active set.
+        for item_id: Variant in s.ingredient_effects: # Checks each saved timer and identity.
+            var duration: Variant = s.ingredient_effects[item_id] # Reads the remaining duration.
+            if not item_id is String or IngredientStatBoosts.get_effect(StringName(item_id)).is_empty(): return false # Rejects unknown ingredients.
+            if not (duration is int or duration is float) or not is_finite(duration) or duration <= 0.0 or duration > float(IngredientStatBoosts.get_effect(StringName(item_id))["duration"]): return false # Rejects invalid timers.
     if not MagicSave.valid(s.get("magic", {})): return false # Validate optional player magic while accepting legacy saves.
     if not ExplorationRecord.valid_snapshot(s.get("exploration", {})): return false # Validate optional map knowledge while accepting legacy saves.
     for stack in s.inventory: # Validate every persisted entry before accepting the snapshot.

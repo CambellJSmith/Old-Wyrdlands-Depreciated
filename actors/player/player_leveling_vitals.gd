@@ -15,11 +15,11 @@ func can_level_up() -> bool: # Reports whether the banked experience pool can pa
 func get_upgraded_maximum(stat: UpgradeStat) -> float: # Calculates the next compounded maximum for one displayed upgrade option.
     match stat: # Routes the request to the authoritative maximum belonging to the chosen resource.
         UpgradeStat.HEALTH: # Handles the health upgrade preview.
-            return get_maximum_health() * LEVEL_UP_MULTIPLIER # Compounds from the player's current health maximum.
+            return get_base_maximum_health() * LEVEL_UP_MULTIPLIER # Compounds from the player's current health maximum.
         UpgradeStat.MANA: # Handles the mana upgrade preview.
-            return get_maximum_mana() * LEVEL_UP_MULTIPLIER # Compounds from the player's current mana maximum.
+            return get_base_maximum_mana() * LEVEL_UP_MULTIPLIER # Compounds from the player's current mana maximum.
         UpgradeStat.STAMINA: # Handles the stamina upgrade preview.
-            return get_maximum_stamina() * LEVEL_UP_MULTIPLIER # Compounds from the player's current stamina maximum.
+            return get_base_maximum_stamina() * LEVEL_UP_MULTIPLIER # Compounds from the player's current stamina maximum.
     return 0.0 # Supplies a safe fallback if an invalid enum value is forced in dynamically.
 
 func try_level_up(stat: UpgradeStat) -> bool: # Spends exactly one current level cost, applies one stat increase, and preserves all surplus XP for subsequent choices.
@@ -44,18 +44,18 @@ func try_level_up(stat: UpgradeStat) -> bool: # Spends exactly one current level
 
 func _upgrade_health() -> void: # Compounds health while preserving the player's current health percentage.
     var previous_health: float = get_health() # Captures the current pool before its maximum changes.
-    var next_maximum: float = get_maximum_health() * LEVEL_UP_MULTIPLIER # Calculates the compounded health ceiling from the authoritative maximum.
+    var next_maximum: float = get_base_maximum_health() * LEVEL_UP_MULTIPLIER # Calculates the compounded health ceiling from the authoritative maximum.
     set_maximum_health(next_maximum) # Applies the larger health range through the existing HealthState model.
     set_health(previous_health * LEVEL_UP_MULTIPLIER) # Scales current health by the same factor so its fill percentage is preserved.
 
 func _upgrade_mana() -> void: # Compounds mana while preserving the player's current mana percentage.
     var previous_mana: float = get_mana() # Captures the current pool before its maximum changes.
-    var next_maximum: float = get_maximum_mana() * LEVEL_UP_MULTIPLIER # Calculates the compounded mana ceiling from the authoritative maximum.
+    var next_maximum: float = get_base_maximum_mana() * LEVEL_UP_MULTIPLIER # Calculates the compounded mana ceiling from the authoritative maximum.
     set_maximum_mana(next_maximum) # Applies the larger mana range through the existing clamped setter.
     set_mana(previous_mana * LEVEL_UP_MULTIPLIER) # Scales current mana by the same factor while respecting infinite-mana policy.
 
 func _upgrade_stamina() -> void: # Compounds stamina while preserving the player's current stamina percentage.
     var previous_stamina: float = get_stamina() # Captures the current pool before its maximum changes.
-    var next_maximum: float = get_maximum_stamina() * LEVEL_UP_MULTIPLIER # Calculates the compounded stamina ceiling used by movement and carrying capacity.
+    var next_maximum: float = get_base_maximum_stamina() * LEVEL_UP_MULTIPLIER # Calculates the compounded stamina ceiling used by movement and carrying capacity.
     set_maximum_stamina(next_maximum) # Applies the larger stamina range through the existing authoritative setter.
     set_stamina(previous_stamina * LEVEL_UP_MULTIPLIER) # Scales current stamina by the same factor while respecting infinite-stamina policy.
