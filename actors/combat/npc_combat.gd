@@ -8,10 +8,12 @@ const DISENGAGE_DISTANCE: float = 36.0
 const REACH: float = 1.8
 const PERCEPTION_INTERVAL: float = 0.25 # Bound target searches independently of target availability.
 const ATTACK_INTERVAL: float = 1.4
+const PROTECTION_PRIORITY_SCORE: float = -1.0 # Rank threats to a protected ally ahead of ordinary relationship hostility.
 var actor: CharacterBody3D
 var affection: AffectionState
 var health: HealthState
 var target: Node3D
+var _protected_actor: Node3D # Retain an optional ally whose attackers should become combat targets.
 var _selection_timer: float = 0.0 # Retain the remaining perception delay.
 var active: bool = false
 var attacking: bool = false
@@ -40,6 +42,24 @@ func provoke(source: Node3D):
     record.npc_aggressors[source.get_social_record().npc_id] = true
     _selection_timer = 0
 
+func set_protected_actor(body: Node3D) -> void: # Defend one allied actor without changing persistent NPC relationships.
+    if body == actor: # Prevent self-protection from altering target selection.
+        return # Preserve the existing protection contract.
+    if _protected_actor == body: # Avoid restarting perception every companion physics frame.
+        return # Keep the current target and bounded cadence intact.
+    _protected_actor = body # Retain the party leader or other defended ally.
+    _selection_timer = 0.0 # Re-evaluate nearby threats immediately after protection changes.
+    if is_instance_valid(target) and target == _protected_actor: # Never keep attacking the actor this combatant now protects.
+        cancel() # Clear any incompatible pending strike.
+        target = null # Release the protected ally as a target.
+
+func clear_protected_actor() -> void: # Return targeting to ordinary relationship rules when party protection ends.
+    if not is_instance_valid(_protected_actor): # Treat stale references as already cleared.
+        _protected_actor = null # Release any invalid object reference.
+        return # Avoid an unnecessary perception reset.
+    _protected_actor = null # Remove the ally-protection contract.
+    _selection_timer = 0.0 # Re-evaluate the current target under ordinary hostility rules.
+
 func target_health(body: Node3D) -> HealthState:
     if body.has_method("get_health_state"): return body.get_health_state()
     if body.has_method("get_health_component"):
@@ -51,11 +71,12 @@ func score_for(body: Node3D):
     return affection.score if body.is_in_group("player") else NpcRelationships.get_score(actor,body)
 
 func eligible(body: Node3D) -> bool:
-    if not is_instance_valid(body) or body == actor or not body.is_inside_tree() or not body.is_visible_in_tree(): return false
+    if not is_instance_valid(body) or body == actor or body == _protected_actor or not body.is_inside_tree() or not body.is_visible_in_tree(): return false
     var vitality = target_health(body)
     if vitality == null or vitality.is_dead(): return false
     if not body.is_in_group("player"):
         if not body.can_process() or actor.get_social_space() != body.get_social_space(): return false
+    if _threatens_protected_actor(body): return true # Treat an NPC targeting the protected ally as an immediate hostile threat.
     var score = score_for(body)
     if score == null: return false
     var provoked := false
@@ -65,17 +86,29 @@ func eligible(body: Node3D) -> bool:
 
 func select_target():
     var best: Node3D = target if eligible(target) and actor.global_position.distance_to(target.global_position) <= DISENGAGE_DISTANCE else null
-    var best_score: float = float(score_for(best)) if best != null else INF
+    var best_score: float = _target_priority_score(best) if best != null else INF # Rank protected-ally threats ahead of ordinary hostility.
     var candidates: Array[Node3D] = NearbyActorIndex.nearby(get_tree(), actor.global_position, NOTICE_DISTANCE) # Share nearby candidates across this physics frame.
     for body in candidates:
         if body == actor or not eligible(body): continue # Reject self and apply social checks only to nearby candidates.
-        var score: float = float(score_for(body))
+        var score: float = _target_priority_score(body) # Give direct threats to the protected ally first refusal.
         if score < best_score and line_of_sight_to(body):
             best = body
             best_score = score
     if best != target:
         cancel()
         target = best
+
+func _target_priority_score(body: Node3D) -> float: # Convert relationship or protection state into one comparable target priority.
+    if _threatens_protected_actor(body): # Prefer enemies actively targeting the protected ally.
+        return PROTECTION_PRIORITY_SCORE # Keep protection ahead of the normal affection range.
+    var score = score_for(body) # Reuse the existing directed relationship score for ordinary enemies.
+    return float(score) if score != null else INF # Leave unknown relationships behind all eligible scored targets.
+
+func _threatens_protected_actor(body: Node3D) -> bool: # Detect NPC combatants currently choosing the protected ally as their target.
+    if not is_instance_valid(_protected_actor) or not is_instance_valid(body) or body == _protected_actor or body.is_in_group("player"): # Require a separate live NPC threat.
+        return false # Keep player and invalid actors outside protection escalation.
+    var other_combat: NpcCombat = body.get_node_or_null("Combat") as NpcCombat # Read the existing composed combat state instead of maintaining a second threat list.
+    return other_combat != null and is_instance_valid(other_combat.target) and other_combat.target == _protected_actor # Join the fight as soon as another NPC commits to the protected ally.
 
 func cancel():
     attacking = false
@@ -102,6 +135,8 @@ func tick(delta: float) -> bool:
     if health.is_dead() or not actor.is_visible_in_tree(): # Skip perception for unavailable combatants.
         cancel() # Clear any pending strike.
         return false # Stop without building spatial candidates.
+    if _protected_actor != null and not is_instance_valid(_protected_actor): # Release a party leader that left the scene.
+        _protected_actor = null # Return naturally to ordinary relationship targeting.
     _selection_timer -= delta
     if _selection_timer <= 0: # Respect perception cadence even when no hostile target exists.
         select_target()
