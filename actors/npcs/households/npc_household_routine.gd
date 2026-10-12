@@ -31,6 +31,7 @@ func configure(actor: Villager, definition: Dictionary, record: Dictionary) -> v
     if String(saved.get("key", "")) == String(home.key): # Restore only state belonging to this same generated home.
         _inside = bool(saved.get("inside", false)) # Preserve off-screen home occupancy.
         _room_position = saved.get("room_position", Vector3.ZERO) # Retain observed furniture travel for a later visit.
+        _intention = String(saved.get("activity", "")) # Preserve the saved activity through reparenting before the observed room reconciles its clock.
         var exterior: Vector3 = saved.get("exterior_position", _outside_position) # Restore ordinary resident patrol position as well as inside occupancy.
         if exterior.is_finite(): actor.world_position = _outside_position if _inside else exterior # Keep detached room coordinates out of outdoor streaming.
     actor._synchronize_world_position() # Align restored exterior facts with the current floating origin.
@@ -53,9 +54,9 @@ func detach() -> void: # Release room ownership before disposable geometry is re
         _room_position = _actor.world_position # Retain the current furniture or stair location.
         persist() # Freeze the actor's indoor state before changing coordinate frames.
         interrupt() # Return model and collider ownership to ordinary actor behavior.
-        _actor._space = _original_space # Restore the original exterior coordinate frame.
+        _actor._space = _original_space if is_instance_valid(_original_space) else null # Avoid restoring a city owner that was removed independently.
         _actor.world_position = _outside_position # Keep indoor occupancy anchored to its retained exterior entrance.
-        _actor._synchronize_world_position() # Move any retained corpse with its actor into the original frame.
+        if _actor._space != null or is_instance_valid(_actor._terrain): _actor._synchronize_world_position() # Restore only coordinate frames whose original owner still exists.
     _observer = null # Release disposable room references.
     _activity.clear() # Release room-local furniture anchors.
     _path.clear() # Release the preceding room's native graph path.
@@ -80,6 +81,7 @@ func tick(delta: float, interrupted: bool) -> bool: # Advance household intentio
             _path.clear() # Release a superseded furniture or departure walk.
             _exterior_path.clear() # Release a superseded exterior trip.
             interrupt() # Stand or wake before beginning the new activity.
+            if desired == "outside" and not _inside: _return_to_street() # Leave conservative entrance bounds through a checked path before ordinary patrol resumes.
     if _inside: # Advance logical or observed household occupancy.
         if not is_materialized() and is_instance_valid(_observer): _materialize() # Bring logical occupancy into the real visited room.
         if _intention == "outside": # Walk back out through the actual entrance before resuming street life.
@@ -168,6 +170,7 @@ func _materialize() -> void: # Place logical indoor occupancy into its one actua
     _path.clear() # Plan against this room's current actual graph.
     _activity.clear() # Reserve actual furniture in the newly observed room.
     _leaving = false # Begin as an occupant rather than a departing actor.
+    _retry_remaining = 0.0 # Plan immediately against the newly observed real room instead of retaining an exterior retry delay.
     apply_visibility() # Show the same resident in its observed household.
     var clock: DayNightCycle = _actor.get_tree().get_first_node_in_group(DayNightCycle.GROUP_NAME) as DayNightCycle # Resolve the authoritative clock immediately for sleeping residents.
     _intention = NpcHouseholdSchedule.activity(clock.get_time_of_day_hours() if clock != null else 8.0, int(_actor.get_meta("spawn_seed", _actor._rng.seed)), bool(home.wizard)) # Reconcile saved activity with elapsed world time.
@@ -205,7 +208,9 @@ func _walk_inside(delta: float) -> bool: # Move along actual three-dimensional i
     _actor.velocity.y = 0.0 if _actor.is_on_floor() else maxf(_actor.velocity.y - 24.0 * delta, -20.0) # Apply ordinary native grounded gravity.
     _actor.rotation.y = lerp_angle(_actor.rotation.y, atan2(direction.x, direction.y), minf(1.0, delta * 6.0)) # Face the actual interior walk.
     _actor._play("walk") # Reuse the actor's real locomotion animation.
+    var before: Vector3 = _actor.global_position # Retain actual motion before checking a small native stair-slab lip.
     _actor.move_and_slide() # Let stairs, furniture and other residents participate in real physics.
+    if Vector2(_actor.global_position.x - before.x, _actor.global_position.z - before.z).length() < delta * 0.1: _step_lip(direction) # Permit only a checked small floor seam when ordinary capsule movement is blocked.
     _actor.world_position = _observer.to_local(_actor.global_position) # Retain actual room-local progress without exterior grounding correction.
     persist() # Keep floor and activity travel safe through saves and room disposal.
     return false # Continue until the connected destination is physically reached.
@@ -228,18 +233,15 @@ func _leave_home() -> void: # Return through the same exterior doorway without c
     _inside = false # Release logical household occupancy.
     _leaving = false # Release the completed room departure.
     _path.clear() # Release detached room waypoints.
-    var nearest: Vector2 = _actor.route[0] # Return to a real authored street waypoint.
-    for point: Vector2 in _actor.route: # Find the closest safe patrol return.
-        if point.distance_squared_to(Vector2(_outside_position.x, _outside_position.z)) < nearest.distance_squared_to(Vector2(_outside_position.x, _outside_position.z)): nearest = point # Preserve the shortest checked return to street life.
-    _actor._waypoint = _actor.route.find(nearest) # Resume the authored patrol from the reached street rather than cutting diagonally across the block.
-    _actor._advance_after_wait = false # Preserve the selected patrol return point until it is reached.
-    _plan_exterior(Vector3(nearest.x, _outside_position.y, nearest.y)) # Walk back to the existing patrol circuit.
+    _return_to_street() # Walk back to the existing patrol circuit before releasing home travel.
     apply_visibility() # Show the resident outside only when the player is outside this home.
     persist() # Retain the completed household departure.
 
 func interrupt() -> void: # Yield domestic behavior cleanly to dialogue, combat or a changed schedule.
+    _decision_elapsed = 1.0 # Reconcile explicit time changes before reclaiming a just-interrupted activity.
     var resting: bool = pose.activity in ["sleep", "eat", "sit"] # Remember whether the actor occupies a seat or mattress rather than walking ground.
-    pose.restore(_actor) # Restore ordinary imported visual ownership.
+    if _record.health.is_dead(): pose.activity = "" # Leave the imported visual under physical corpse ownership.
+    else: pose.restore(_actor) # Restore ordinary imported visual ownership for living residents.
     if resting and is_materialized() and not _activity.is_empty() and not _record.health.is_dead(): # Stand on the reached body-clear approach before movement resumes.
         _actor.world_position = _activity.approach # Recover the real standing point beside the furnishing.
         _actor._synchronize_world_position() # Align the existing body with the free walking surface.
@@ -250,7 +252,7 @@ func interrupt() -> void: # Yield domestic behavior cleanly to dialogue, combat 
 func apply_visibility() -> void: # Keep an actor in exactly one visible household or exterior domain.
     var show: bool = _actor.is_adventuring_with_player() or is_materialized() or (not _inside and not is_instance_valid(_observer)) # Hide outdoor bodies while the player observes their detached home.
     _actor.visible = show # Keep the same imported model without an exterior duplicate.
-    var alive: bool = not _record.health.is_dead() # Preserve existing dead-body collision ownership.
+    var alive: bool = not _record.health.is_dead() and _actor.is_physics_processing() # Preserve dead-body ownership and ordinary streaming deactivation.
     _actor.collision_layer = 4 if show and alive else 0 # Keep visible living residents available to interaction and combat rays.
     _actor.collision_mask = 0 if not show or not alive or pose.activity in ["sleep", "eat", "sit"] else 1 | 4 # Hold resting bodies on furniture without resolving them through its physical shell.
     if is_instance_valid(_actor._ragdoll): # Preserve retained corpse presentation and physics ownership.
@@ -266,3 +268,34 @@ func persist() -> void: # Save only existing codec-supported values inside the p
 
 func room_floor_height(point: Vector2, y: float) -> float: # Expose real household storey support to ordinary combat movement.
     return _observer.navigation.floor_height(point, y) if is_materialized() else y # Keep exterior and detached room grounding separate.
+
+func _step_lip(direction: Vector2) -> void: # Step across a small stair-to-slab seam without jumping or crossing furniture.
+    var motion: Vector3 = Vector3(direction.x, 0.0, direction.y) * 0.2 # Inspect the immediate standing step ahead.
+    var point: Vector3 = _actor.global_position + motion # Resolve the prospective feet location.
+    var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.2, point - Vector3.UP * 0.05, 1) # Require actual nearby floor support ahead.
+    query.exclude = [_actor.get_rid()] # Keep the resident's own body out of floor probing.
+    var hit: Dictionary = _actor.get_world_3d().direct_space_state.intersect_ray(query) # Query actual room collision rather than sampled floor metadata.
+    if hit.is_empty(): return # Never step across an unsupported gap.
+    var rise: float = float(hit.position.y) - _actor.global_position.y # Resolve the actual physical seam height.
+    if rise <= 0.005 or rise > 0.16: return # Reject furniture tops and meaningful vertical obstacles.
+    var raised: Transform3D = _actor.global_transform # Preserve the current standing body transform.
+    raised.origin.y += rise + 0.003 # Inspect a tiny clearance above the supported step.
+    if _actor.test_move(_actor.global_transform, Vector3.UP * (rise + 0.003)) or _actor.test_move(raised, motion): return # Require both headroom and a body-clear forward step.
+    _actor.global_position.y = raised.origin.y # Complete only the checked supported floor-seam adjustment.
+
+func on_death() -> void: # Keep an observed household death tagged to the room where it actually occurred.
+    if is_instance_valid(_observer) and absf(_actor.global_position.y - _observer.global_position.y) < 32.0: # Recognize an actual observed-room occupant, including a newly recruited companion.
+        _inside = true # Retain the corpse's logical household ownership.
+        _actor._space = _observer # Keep ordinary corpse coordinates in the correct visited room frame.
+        _actor.world_position = _observer.to_local(_actor.global_position) # Capture actual room-local death location without moving the visual.
+        _observer.release(_actor) # Release furniture and narrow stair claims after death.
+    persist() # Preserve safe exterior spawning alongside tagged interior corpse position.
+
+func _return_to_street() -> void: # Rejoin a validated authored route through a checked home-entrance corridor.
+    var point: Vector2 = Vector2(_actor.world_position.x, _actor.world_position.z) # Resolve the actor's actual original-space position.
+    var nearest: Vector2 = _actor.route[0] # Select a real authored patrol waypoint.
+    for candidate: Vector2 in _actor.route: # Find the shortest existing street return.
+        if candidate.distance_squared_to(point) < nearest.distance_squared_to(point): nearest = candidate # Keep the return short without inventing unsafe street points.
+    _actor._waypoint = _actor.route.find(nearest) # Resume the authored circuit from its actually reached waypoint.
+    _actor._advance_after_wait = false # Preserve the selected return until the checked trip completes.
+    _plan_exterior(Vector3(nearest.x, _outside_position.y, nearest.y)) # Own movement until the actor is outside conservative house navigation bounds.

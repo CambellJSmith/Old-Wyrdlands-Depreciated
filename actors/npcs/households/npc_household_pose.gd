@@ -4,6 +4,8 @@ class_name NpcHouseholdPose # Keep furniture-use presentation separate from rout
 const MAPPER: GDScript = preload("res://actors/npcs/villagers/authoring/rig_map.gd") # Reuse the existing cross-model semantic bone lookup.
 var activity: String = "" # Retain the active reversible furniture pose.
 var _base: Transform3D = Transform3D.IDENTITY # Retain the imported visual transform before using furniture.
+var _collider_shape: Shape3D # Retain the original standing interaction shape before seating.
+var _collider_base: Transform3D = Transform3D.IDENTITY # Retain the standing interaction body before lying on a mattress.
 var _elapsed: float = 0.0 # Advance subtle working hand motion independently from schedule timing.
 var _bones: Dictionary[String, int] = {} # Cache semantic bone indexes once per actor model.
 var _joint_poses: Dictionary[int, Quaternion] = {} # Retain the ordinary joint poses before adding household gestures.
@@ -15,9 +17,21 @@ func set_activity(actor: Villager, value: String) -> void: # Begin or release a 
     activity = value # Retain the new furniture-use intention.
     if actor._visual != null: _base = actor._visual.transform # Preserve this model's ordinary grounded visual frame.
     _elapsed = 0.0 # Restart bounded hand motion for the new task.
+    if actor._corpse_collider != null: # Keep the living interaction body aligned with the furniture posture.
+        _collider_base = actor._corpse_collider.transform # Retain the normal standing body frame.
+        _collider_shape = actor._corpse_collider.shape # Retain the original imported standing body dimensions.
+        if value in ["eat", "sit"] and _collider_shape is CapsuleShape3D: # Fit seated interaction rays to the actual lower body posture.
+            var seated: CapsuleShape3D = (_collider_shape as CapsuleShape3D).duplicate() # Keep other actors' collision resources unchanged.
+            seated.height *= 0.78 # Match the lower seated headroom while retaining ordinary body width.
+            actor._corpse_collider.shape = seated # Use a native posture-sized interaction body.
+            actor._corpse_collider.position.y = seated.height * 0.5 # Keep the seated capsule feet-relative.
+        if value == "sleep": actor._corpse_collider.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5) * _collider_base.basis, Basis(Vector3.RIGHT, PI * 0.5) * _collider_base.origin) # Lay the interaction capsule along the same actual mattress as the visible body.
 
 func restore(actor: Villager) -> void: # Return visual ownership to ordinary animation before moving or fighting.
     before_animation(actor) # Release additive joint ownership as well as visual orientation.
+    if actor._corpse_collider != null and activity in ["sleep", "eat", "sit"]: # Restore the ordinary physical body when waking or standing.
+        actor._corpse_collider.transform = _collider_base # Restore the original standing body frame.
+        actor._corpse_collider.shape = _collider_shape # Restore the original standing interaction dimensions.
     if actor._visual != null and not activity.is_empty(): actor._visual.transform = _base # Preserve the original imported model scale and offset.
     activity = "" # Release furniture presentation ownership.
 

@@ -273,7 +273,7 @@ func _profile__process(delta: float) -> void:
         if is_instance_valid(_ragdoll): # Keep loot reach and streaming anchored to the moving corpse.
             global_position = _ragdoll.get_body_position() # Follow the simulated pelvis without moving its sibling visual container.
             world_position = _to_world(global_position) # Preserve the corpse's current absolute position.
-            _loot_record.position = world_position # Persist falls and dragging through streaming and saves.
+            _loot_record["position"] = world_position # Persist corpse movement with a string key supported by the save codec.
             if home_routine != null: home_routine.persist() # Keep household corpse coordinates tagged to their original home.
         equipment.update_pose()
         return
@@ -610,7 +610,8 @@ func receive_equipment_hit(hit: EquipmentHit):
 func _on_death():
     if adventure != null and adventure.is_active(): adventure.leave() # Remove dead companions from the persistent and runtime player party immediately.
     if is_instance_valid(ferry_riding): ferry_riding.release(self,ferry_riding.side)
-    _loot_record.position = world_position
+    _loot_record["position"] = world_position # Keep newly recorded death positions compatible with serialized dictionary keys.
+    if home_routine != null: home_routine.on_death() # Keep deaths in a visited home tagged to their household while preserving safe exterior identity.
     var player = get_tree().get_first_node_in_group("player")
     if player != null and _damage_source == player:
         var vitals = player.get_node_or_null("PlayerVitals")

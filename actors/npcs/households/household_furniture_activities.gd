@@ -28,7 +28,9 @@ static func create(room: Node3D, navigation: HouseholdInteriorNavigation) -> Arr
             var horizontal: bool = bounds.size.x > bounds.size.z # Support sideways beds in shallow single-storey cross-house wings.
             facing = PI * 0.5 if horizontal else 0.0 # Face the pillow end of the generated bed.
             pose = Vector3(centre.x - 0.8 if horizontal else centre.x, bounds.end.y + 0.18, centre.z if horizontal else centre.z - 0.8) # Place the lying body's feet on the mattress instead of the walking aisle.
-        elif kind in ["eat", "sit"]: pose = Vector3(centre.x, y, centre.z) # Settle onto the actual stool or bench after reaching its approach.
+        elif kind in ["eat", "sit"]: # Face the actual table or sitting room after settling onto its seat.
+            pose = Vector3(centre.x, y, centre.z) # Use the actual stool or bench centre after reaching its approach.
+            facing = 0.0 if kind == "eat" else PI * 0.5 # Face the table behind its stool or the room beside its wall-side bench.
         result.append({"key": "%s:%d" % [kind, result.size()], "kind": kind, "approach": approach, "pose": pose, "yaw": facing, "level": level}) # Retain bounded room-local activity facts.
     return result # Supply deterministic accessible furniture uses.
 
