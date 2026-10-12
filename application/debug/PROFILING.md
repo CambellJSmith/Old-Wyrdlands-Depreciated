@@ -11,7 +11,7 @@ Commands:
 - `profile mark entering a town`: label a moment and its position/counters.
 - `profile folder`: open the report folder after export.
 
-`profiler` is an alias for `profile`. The folder is `user://performance_reports` in Godot's UpperSky user data directory; use the displayed path rather than assuming a platform-specific location.
+`profiler` is an alias for `profile`. The folder is `user://performance_reports` in Godot's Wyrdlands user data directory; use the displayed path rather than assuming a platform-specific location.
 
 The report includes wall frame times, averages, p50/p95/p99, spike counts, the 40 longest frames with system breakdowns and context, hardware/renderer/settings, rendering/physics/memory counters, NPC counts, streaming counts and queue sizes, markers, and half-second timeline samples. Timeline samples contain cumulative system timings; differences between samples show work in each interval. Backend render CPU/GPU measurements are included when available, otherwise null.
 
