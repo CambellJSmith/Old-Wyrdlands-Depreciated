@@ -14,6 +14,9 @@ var wizard_count: int = 0 # Track the persistent wizard available in the central
 
 func build(source: Dictionary) -> void:
     definition = source
+    var tower_house: Node3D # Retain the generated wizard residence without changing city recipe randomness.
+    var tower_peasant: Villager # Rehouse the original tower-plot peasant in an ordinary multi-bedroom household.
+    var shared_house: Node3D # Retain a domestic home with separate upper bedrooms for shared ownership.
     var rng := RandomNumberGenerator.new()
     rng.seed = source.seed
     CityGeometry.box(self,Vector3(228,1,228),Vector3(0,-.5,0),Color(.32,.39,.25))
@@ -57,6 +60,12 @@ func build(source: Dictionary) -> void:
             house_count += 1
             var block_route: Array[Vector2] = [Vector2(x-12,z-12),Vector2(x+12,z-12),Vector2(x+12,z+12),Vector2(x-12,z+12)]
             _npc(0 if house_count%2==0 else 1,"city_peasant",source.seed+house_count*113,block_route,house_count%4)
+            var resident: Villager = get_child(get_child_count() - 1) as Villager # Resolve the exact original resident just composed for this plot.
+            var parameters: Dictionary = house.get_meta("house_parameters") # Resolve actual household capacity and magical identity.
+            if int(parameters.layout) == HouseRecipe.Layout.WIZARD_TOWER: tower_house = house; tower_peasant = resident # Reserve the tower for the actual local wizard.
+            else: # Give ordinary plot residents their own generated house.
+                resident.set_household_home(NpcHouseholdIdentity.from_exterior(house)) # Bind the same persistent NPC to its domestic home.
+                if shared_house == null and int(parameters.floors) >= 3: shared_house = house # Retain a household with separate upper sleeping spaces.
             resident_count += 1
             build_progress.emit("Building city… %d houses"%house_count)
             # Building and actor import are spread over frames behind the loading screen.
@@ -97,6 +106,9 @@ func build(source: Dictionary) -> void:
     obstacles.append(Rect2(14,-75,2,2))
     var wizard: Dictionary = SettlementWizardPopulation.city_resident(int(source.seed)) # Resolve a stable local wizard without altering existing population identities or random generation.
     _npc(int(wizard.model), String(wizard.role), int(wizard.seed), wizard.route, int(wizard.start)) # Spawn the wizard through the existing persistent city actor composition.
+    var tower_wizard: Villager = get_child(get_child_count() - 1) as Villager # Resolve the existing wizard rather than spawning another character.
+    if tower_house != null: tower_wizard.set_household_home(NpcHouseholdIdentity.from_exterior(tower_house)) # Give the wizard the city's actual tower residence.
+    if tower_peasant != null and shared_house != null: tower_peasant.set_household_home(NpcHouseholdIdentity.from_exterior(shared_house, 1)) # Rehouse the retained ordinary resident with a distinct preferred bedroom.
     wizard_count = 1 # Record the city wizard after actor creation.
     build_progress.emit("Preparing city scenery…")
     await CityStaticBatch.build(self)
@@ -116,5 +128,6 @@ func is_walkable(point: Vector2) -> bool:
 func persist_actors() -> void:
     for child in get_children():
         if child is Villager:
+            if child.home_routine != null: child.home_routine.persist() # Keep tagged household occupancy separate from ordinary city patrol coordinates.
             child._loot_record["city_position"] = child.world_position
             child._loot_record["city_waypoint"] = child._waypoint
