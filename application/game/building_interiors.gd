@@ -10,6 +10,7 @@ var _active_exterior: Node3D
 var _active_world_position := Vector3.ZERO
 var _busy := false
 var _return_yaw: float = 0.0 # Retain the exterior door facing independently from disposable interior look input.
+var _exterior_state: InteriorExteriorState = InteriorExteriorState.new() # Own exact suspended exterior states for this room visit.
 
 func initialize(player: FirstPersonPlayer, terrain: InfiniteTerrain) -> void:
     _player = player
@@ -63,10 +64,11 @@ func _exterior_door(exterior: Node3D) -> Vector3: # Resolve the usable entrance 
     return exterior.to_global(Vector3(0.0, 1.0, -float(parameters.depth) * 0.5 - 0.8)) # Keep exterior interaction aligned with the front doorway.
 
 func _enter_room(exterior: Node3D) -> void:
-    _busy = true
-    var loading: LoadingScreen = get_node_or_null("../LoadingScreen")
-    if loading != null: await loading.begin("Entering building…")
-    _active_exterior = exterior
+    if _busy or _active_room != null or not is_instance_valid(exterior): return # Reject overlapping travel and stale streamed entrances.
+    _busy = true # Claim building travel before any asynchronous loading.
+    _player.set_physics_process(false) # Stop movement before freezing the exterior collision space.
+    _player.velocity = Vector3.ZERO # Discard outdoor motion before entering the detached room.
+    _active_exterior = exterior # Retain the selected house before loading can yield.
     _return_yaw = exterior.global_rotation.y # Preserve the outward door direction for returning to rotated houses.
     _active_world_position = _terrain.local_to_world_position(exterior.global_position)
     var parameters: Dictionary = exterior.get_meta("house_parameters", {"width": 8.0, "depth": 8.0, "floors": 1})
@@ -74,31 +76,36 @@ func _enter_room(exterior: Node3D) -> void:
     parameters = parameters.duplicate() # Keep interior context changes separate from retained exterior metadata.
     parameters["modules"] = exterior.get_meta("house_modules", []) # Include every exact generated wing and upper-floor volume.
     parameters["interior_key"] = "house:%d:%s" % [int(parameters.get("seed", 1)), String(exterior.name)] # Preserve household container stock across disposable room visits.
+    _exterior_state.suspend(get_parent(), _player) # Keep outdoor streaming and actors at the retained entrance rather than the interior origin.
+    var loading: LoadingScreen = get_node_or_null("../LoadingScreen") # Resolve the existing loading overlay independently from exterior suspension.
+    if loading != null: await loading.begin("Entering building…") # Present travel after its exterior state is protected.
     _active_room = _build_room(parameters)
     add_child(_active_room)
-    _player.set_physics_process(false)
-    _player.velocity = Vector3.ZERO
     _player.initialize_environment(null)
     _player.global_position = _active_room.to_global(_active_room.get_meta("spawn_position", Vector3(0.0, 0.2, -float(parameters.depth) * 0.5 + 1.1))) # Enter through a clear ground-floor doorway instead of spawning among rear furniture.
     _player.rotation.y = PI
     await get_tree().physics_frame
+    await get_tree().physics_frame # Let new static collision register before resuming grounded movement.
     _player.set_physics_process(true)
     if loading != null: loading.finish()
     _busy = false
 
 func _leave_room() -> void:
-    _busy = true
+    if _busy or _active_room == null: return # Keep direct callers from overlapping or leaving a missing room.
+    _busy = true # Claim exit travel before loading yields.
+    _player.set_physics_process(false) # Guard saving and movement throughout the loading overlay.
+    _player.velocity = Vector3.ZERO # Stop room movement before asynchronous exit preparation.
     var loading: LoadingScreen = get_node_or_null("../LoadingScreen")
     if loading != null: await loading.begin("Leaving building…")
-    _player.set_physics_process(false) # Suspend movement before removing the room beneath the player.
-    _player.velocity = Vector3.ZERO # Clear falling or stair motion before restoring the exterior doorway.
     _active_room.queue_free()
     _active_room = null
     var cities: CityTravel = get_node_or_null("../CityTravel")
     _player.initialize_environment(null if cities != null and cities.active != null else _terrain)
     _player.global_position = _terrain.world_to_local_position(_active_world_position)
     _player.rotation.y = _return_yaw # Face away from the correct exterior door after leaving the room.
+    _exterior_state.restore() # Reactivate the retained doorway collision while preserving city-owned wilderness suspension.
     await get_tree().physics_frame
+    await get_tree().physics_frame # Synchronize restored physics objects before moving the player again.
     if loading != null: loading.finish()
     _player.set_physics_process(true) # Resume gameplay only after exterior collision has synchronized.
     _active_exterior = null
@@ -109,3 +116,9 @@ func _build_room(parameters: Dictionary) -> Node3D: # Delegate deterministic con
 
 func get_save_position() -> Vector3: # Keep wilderness saves outside disposable building interiors.
     return _active_world_position if _active_room != null else _terrain.local_to_world_position(_player.global_position) # Preserve a safe return doorway while leaving ordinary exterior saves unchanged.
+
+func get_save_yaw() -> float: # Pair exterior save positions with their safe outward doorway facing.
+    return _return_yaw if _active_room != null else _player.rotation.y # Preserve ordinary look direction when the player is outside.
+
+func _exit_tree() -> void: # Release suspended roots if this controller is removed independently from the game.
+    _exterior_state.restore() # Avoid leaving surviving exterior systems disabled after controller teardown.

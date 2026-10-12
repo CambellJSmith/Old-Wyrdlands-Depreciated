@@ -13,5 +13,6 @@ static func build(parameters: Dictionary, origin: Vector3 = Vector3.ZERO) -> Nod
     HouseInteriorShell.build(geometry, plan) # Build floors, connected walls, apertures, ceilings and bounded room lighting.
     HouseInteriorStairs.build(geometry, plan) # Connect all main storeys through real walkable flights and landings.
     HouseInteriorFurniture.build(geometry, plan) # Give every floor and connected wing a deliberate room purpose.
+    room.set_meta("interior_theme", HouseInteriorDetails.build(geometry, plan)) # Dress existing surfaces with a stable household identity without changing circulation collision.
     geometry.finish() # Upload all opaque noninteractive architecture and furniture as one static draw batch.
     return room # Supply the complete enterable scene without retaining global room ownership.

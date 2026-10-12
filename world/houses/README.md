@@ -35,14 +35,24 @@ add_child(house)
 
 ## Variation
 
-- Layouts: cottage, long hall, L-shaped annex, cross-shaped wings, jettied upper storeys, narrow tower.
+- Layouts: cottage, long hall, L-shaped annex, cross-shaped wings, jettied upper storeys, narrow tower and wizard tower.
 - Walls: staggered stone blocks, reddish brick courses, vertical wooden boards, plaster and timber framing. Jettied upper floors switch to timber framing and include support brackets.
 - Roofs: blue-grey slate with overlapping tiles, or golden thatch with raised reed bundles, uneven eaves and a rounded ridge. Towers and some cottages use hipped roofs; other houses use gables.
 - Details: pitched gable framing, multi-pane windows, shutters, plank doors, iron fittings, stone thresholds, optional supported porches, and optional brick chimneys with caps and dark flue openings.
 
 Masonry blocks, siding planks, slate tiles and thatch bundles use broader spacing for a slightly simpler appearance and less generated geometry. Shared spacing constants keep immediate and incremental generation consistent; the wall relief, overlapping roofs, raised thatch folds and structural framing remain.
 
-The geometry batches detail into one mesh per material rather than one node per brick, board or roof tile. Foundation, floor footprint, roof and chimney collisions are separate shapes under one static body. Houses are solid exterior buildings: doors and windows are decorative, and interior rooms are not generated.
+The exterior geometry batches detail into one mesh per material rather than one node per brick, board or roof tile. Foundation, floor footprint, roof and chimney collisions are separate shapes under one static body. Exterior doors remain closed geometry: gameplay uses Interact near the entrance to enter a separate furnished interior.
+
+## Furnished Interiors
+
+Settlement and city houses have deterministic interiors based on their exact generated main and annex volumes. Each storey has floors, ceilings and window openings; native stair ramps connect all main floors. Lower domestic floors contain cooking and dining areas, upper floors have sleeping and writing spaces, and side wings become kitchens, sitting rooms or bedrooms. Wizard towers contain an alchemy workshop, library and private study.
+
+Households have seeded Herbalist, Craftsperson, Scholar or Traveller dressing. Pantry shelves and sealed jars, cups and utensils, ink and writing tools, folded linens, woven bedding borders and wall hangings give rooms a consistent identity. Wizard rooms use arcane textiles, reagent vessels, folios and scroll cases. Dressing stays on existing furniture and wall surfaces; it does not add walking obstacles. Opaque architecture, furniture and decorative props share one static mesh surface. Windows and interactive household chests remain separate native components.
+
+Room generation is composed in `interiors/`: the plan resolves actual volumes, the shell builds architecture, stairs connect storeys, furniture owns physical layouts, and details/props dress existing surfaces. `HouseInteriorBuilder.build(parameters, origin)` returns a disposable room with spawn, exit, theme and verification metadata. Direct callers may provide `modules` and a stable `interior_key`; older main-volume-only callers remain supported.
+
+Building travel freezes exterior streaming and actors before moving the player into the detached room. It restores prior processing, visibility and entrance collision before movement resumes. Leaving a city house preserves the city's existing wilderness suspension. The clock, shared environment and player UI remain active. Wilderness saves made indoors use the retained outside entrance and its outward yaw; city saves retain the existing room restoration flow. Household chest contents persist through the existing loot/save records.
 
 Generated children are temporary and not serialized with the house node; the saved recipe is the source of truth. Geometry/materials require no imported art assets.
 
@@ -54,6 +64,12 @@ After the usual Godot editor import, run:
 godot --headless --path . --script res://world/houses/tests/check_generation.gd
 godot --headless --path . --script res://world/houses/tests/check_build_paths.gd
 godot --headless --path . --script res://world/houses/tests/check_showcase.gd
+godot --headless --path . --script res://world/houses/tests/check_house_interiors.gd
+godot --headless --fixed-fps 60 --path . --script res://world/houses/tests/check_interior_stairs.gd
+godot --headless --path . --script res://world/houses/tests/check_interior_details.gd
+godot --headless --path . --script res://world/houses/tests/check_interior_travel.gd
 ```
 
 These cover all 48 explicit layout/wall/roof combinations, seed repeatability, geometry winding and normals, dimension overrides, physical collision, recipe-driven regeneration, and in-game preview lifecycle and origin shifts.
+
+The interior checks cover connected furnished rooms, persistent storage, player-sized stair traversal, every household theme, exact native collision preservation, deterministic batched dressing, contained visible details and nested exterior/city travel ownership. The travel fixture isolates unrelated player movement dependencies; full rendered gameplay remains a separate playtest.

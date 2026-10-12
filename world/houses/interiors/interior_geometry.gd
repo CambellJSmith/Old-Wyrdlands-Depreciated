@@ -36,6 +36,12 @@ func proxy(title: String, position: Vector3, size: Vector3) -> void: # Retain so
 func add_component(node: Node3D) -> void: # Attach interactive objects, glass and bounded room lighting to the interior owner.
     _root.add_child(node) # Preserve local room coordinates and disposal ownership.
 
+func get_feature_bounds(title: String) -> Array[AABB]: # Expose detached placement anchors for furnishings already composed in this room.
+    var bounds: Array[AABB] = [] # Return only value-type bounds instead of mutable construction records.
+    for feature: Dictionary in _features: # Inspect the bounded semantic room inventory.
+        if String(feature.name) == title: bounds.append(feature.bounds) # Retain matching placement surfaces without exposing internal buffers.
+    return bounds # Keep decorative placement inside existing furniture envelopes.
+
 func collider_box(title: String, position: Vector3, size: Vector3) -> void: # Add physical glass or structural collision without an opaque visual.
     var shape: BoxShape3D = BoxShape3D.new() # Use a cheap native primitive collider.
     shape.size = size # Match the intended solid footprint.
