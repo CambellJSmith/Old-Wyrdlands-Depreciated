@@ -16,9 +16,10 @@ static func build(geometry: InteriorGeometry, plan: Dictionary) -> void: # Give 
             if main and layout == HouseRecipe.Layout.CROSS: # Keep the central stair hall clear between both connected side wings.
                 if level > 0 and (modules.size() < 2 or int(modules[1].floors) <= level): bed(geometry, Vector3(rect.position.x + 0.6, y, rect.get_center().y), 0.8, blanket) # Furnish the upper dead-end alcove only when no side room needs this passage.
             elif not main: # Give annexes independent purposes linked to their floor.
-                _annex(geometry, rect, y, level, blanket, index) # Furnish lower side rooms as kitchens or stores and upper wings as bedrooms.
+                _annex(geometry, rect, y, level, blanket, index, layout == HouseRecipe.Layout.CROSS and int(modules[0].floors) == 1 and index == 2) # Furnish lower side rooms as kitchens or stores and upper wings as bedrooms.
             elif layout == HouseRecipe.Layout.WIZARD_TOWER: # Give every tower storey a distinct magical use.
-                WizardTowerInterior.furnish(geometry, rect, y, level, blanket) # Build alchemy, library and private study floors.
+                WizardTowerInterior.furnish(geometry, rect, y, 2 if int(module.floors) == 2 and level == 1 else level, blanket) # Give a short tower's final storey a bedroom while preserving full tower floor themes.
+                if int(module.floors) == 1: bed(geometry, Vector3(rect.position.x + 0.75, y, rect.get_center().y - 0.25), 1.1, blanket) # Give a single-storey wizard home actual sleeping furniture beside its workshop.
             elif level == 0: # Keep ordinary ground floors useful as living spaces.
                 if layout != HouseRecipe.Layout.L_SHAPED or modules.size() < 2: _kitchen(geometry, rect, y, int(module.floors) > 1) # Add working surfaces, food stores and a fireplace or oven.
                 _table(geometry, Vector3(rect.end.x - 0.58, y, rect.position.y + 1.85), minf(0.75, rect.size.x - 3.15), 0.9) # Keep dining furniture in the side strip beside the entrance aisle.
@@ -99,7 +100,10 @@ static func desk(geometry: InteriorGeometry, position: Vector3, width: float) ->
     geometry.box("Writing Paper", position + Vector3(-0.12, 0.855, 0.0), Vector3(0.28, 0.02, 0.3), Color("e5d4b3")) # Give the desktop readable purpose.
     for index: int in range(3): geometry.box("Desk Book", position + Vector3(width * 0.25, 0.875 + float(index) * 0.05, 0.0), Vector3(0.18, 0.04, 0.26), Color("604975") if index % 2 == 0 else Color("447375")) # Build bounded coloured book stacks.
 
-static func _annex(geometry: InteriorGeometry, rect: Rect2, y: float, level: int, blanket: Color, index: int) -> void: # Give real side wings useful domestic room layouts.
+static func _annex(geometry: InteriorGeometry, rect: Rect2, y: float, level: int, blanket: Color, index: int, bedroom: bool = false) -> void: # Give real side wings useful domestic room layouts.
+    if bedroom and level == 0: # Give a single-storey cross household a real sleeping room instead of two living wings.
+        HouseInteriorCompactBed.build(geometry, rect, y, blanket) # Fit the bed along the shallow wing's wider axis.
+        return # Preserve the remaining connected entrance as clear walking space.
     if level == 0: # Keep ground annexes useful as dedicated kitchens and stores.
         if index % 2 == 0: # Give the second cross-house wing a separate sitting-room purpose.
             geometry.proxy("Settle Bench", Vector3(rect.position.x + 0.35, y + 0.35, rect.get_center().y), Vector3(0.55, 0.7, maxf(0.7, rect.size.y - 0.8))) # Keep seating against the far outer wall rather than the connected entrance.
