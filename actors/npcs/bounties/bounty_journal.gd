@@ -83,6 +83,8 @@ func restore(data: Dictionary) -> void: # Restore validated contracts without sp
     if not valid_snapshot(data): return # Keep malformed saved terms out of gameplay.
     for key: String in data: # Restore primitive history while indexing only unfinished work.
         _records[key] = data[key].duplicate(true) # Restore exact independently owned contract terms.
+        for field: String in ["model", "seed", "attempt", "reward"]: _records[key][field] = int(_records[key][field]) # Normalize validated JSON numbers before typed gameplay use.
+        for field: String in ["model", "seed"]: _records[key].giver[field] = int(_records[key].giver[field]) # Restore the original source actor's typed identity from decoded numeric primitives.
         if data[key].state in ["active", "slain"]: _active[key] = true # Preserve the bounded runtime-work index after loading.
 
 static func valid_snapshot(data: Variant) -> bool: # Delegate pure saved-state validation without runtime scene dependencies.

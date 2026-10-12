@@ -128,6 +128,8 @@ func _revealed_texture(tile: Vector2i) -> ImageTexture: # Build textures solely 
 
 func _glyph(kind: String) -> String: # Map marker types to simple font-supported symbols.
     match kind: # Select a concise location icon.
+        "bounty": return "×" # Identify an accepted reported monster hunt independently from geography.
+        "bounty_return": return "$" # Identify the original issuer's earned reward destination.
         "city": return "♜" # Identify a city destination.
         "camp": return "△" # Identify a camp destination.
         "cave": return "▣" # Identify a cave entrance.

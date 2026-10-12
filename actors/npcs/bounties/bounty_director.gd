@@ -107,7 +107,7 @@ func _process(delta: float) -> void: # Scan accepted contracts only at a bounded
         var destination: Vector3 = record.monster_position if record.spawned else record.position # Resume the same encountered target at its last actual world location.
         var distance: float = point.distance_to(destination) # Resolve actual visit distance independently from map terrain visibility.
         if not record.armed and distance > VISIT_RADIUS + 12.0: journal.rearm(key) # Require leaving after another cause killed an uncredited target.
-        var monster: Villager = _monsters.get(key) as Villager # Resolve the currently retained original target.
+        var monster: Villager = _monsters[key] if is_instance_valid(_monsters.get(key)) else null # Validate retained references before assigning a potentially freed target.
         if is_instance_valid(monster): # Keep native actor movement and health authoritative while nearby.
             journal.set_spawned(key, monster.world_position) # Preserve wounds separately in its existing persistent loot record.
             if point.distance_to(monster.world_position) > RETIRE_DISTANCE: # Retire remote encounters without healing or rerolling their original identity.
@@ -164,8 +164,8 @@ func _spawn_giver(key: String, record: Dictionary) -> void: # Recover the same r
 
 func _retire_return_actors(point: Vector3) -> void: # Release distant recovered issuers and corpses without removing visible nearby participants.
     for key: String in _givers.keys(): # Inspect only original actors recovered by this director.
-        var giver: Villager = _givers[key] # Resolve the retained source instance.
-        if not is_instance_valid(giver): _givers.erase(key); continue # Tolerate independent cleanup or scene removal.
+        if not is_instance_valid(_givers[key]): _givers.erase(key); continue # Validate retained sources before assigning a freed typed instance.
+        var giver: Villager = _givers[key] # Resolve the surviving original source.
         if point.distance_to(giver.world_position) > RETIRE_DISTANCE and not giver.is_adventuring_with_player(): # Preserve recruited source actors under existing party ownership.
             giver.queue_free() # Leave its original persistent record available for another unpaid return visit.
             _givers.erase(key) # Release departed native source ownership.

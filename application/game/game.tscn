@@ -40,6 +40,7 @@
 
 [ext_resource type="PackedScene" path="res://application/ui/magic/magic_interface.tscn" id="42_magic_ui"]
 [ext_resource type="PackedScene" path="res://application/ui/wait_menu.tscn" id="43_wait_ui"]
+[ext_resource type="Script" path="res://actors/npcs/bounties/bounty_director.gd" id="44_bounties"]
 
 [node name="Game" type="Node3D" unique_id=1438919531]
 script = ExtResource("1_game")
@@ -156,3 +157,6 @@ script = ExtResource("40_map")
 [node name="WaitMenu" parent="." instance=ExtResource("43_wait_ui")]
 
 [node name="MagicInterface" parent="." instance=ExtResource("42_magic_ui")]
+
+[node name="Bounties" type="Node" parent="."]
+script = ExtResource("44_bounties")
