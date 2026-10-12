@@ -33,6 +33,24 @@ func run() -> void: # Exercise production building travel with native geometry a
     entities.name = "DynamicEntities" # Match the production actor path.
     game.add_child(entities) # Attach the player's simulation owner.
     var player: FirstPersonPlayer = TravelPlayer.new() # Use the production player type while isolating authored movement dependencies.
+    var vitals: PlayerVitals = PlayerVitals.new() # Supply the player's inherited authoritative resource reference.
+    vitals.name = "PlayerVitals" # Match the inherited onready path.
+    vitals.set_process(false) # Keep unrelated resource simulation outside the travel fixture.
+    player.add_child(vitals) # Satisfy the production player's inherited scene dependency.
+    var player_collider: CollisionShape3D = CollisionShape3D.new() # Supply the player's inherited body reference.
+    player_collider.name = "CollisionShape3D" # Match the inherited onready collider path.
+    var capsule: CapsuleShape3D = CapsuleShape3D.new() # Compose a native player-sized body.
+    capsule.radius = 0.4 # Match the standing player's horizontal profile.
+    capsule.height = 1.8 # Match the standing player's headroom.
+    player_collider.shape = capsule # Bind physical player collision.
+    player_collider.position.y = 0.9 # Keep the body feet-relative.
+    player.add_child(player_collider) # Register the minimal standing actor body.
+    var head: Node3D = Node3D.new() # Supply inherited look ownership.
+    head.name = "Head" # Match the inherited head path.
+    player.add_child(head) # Satisfy the production player's look reference.
+    var camera: Camera3D = Camera3D.new() # Supply inherited interaction-view ownership.
+    camera.name = "Camera3D" # Match the inherited view path beneath the head.
+    head.add_child(camera) # Keep the player type's onready paths complete.
     player.set_process(false) # Avoid unrelated movement composition in this travel fixture.
     entities.add_child(player) # Keep the player separate from suspended actors.
     player.set_physics_process(false) # Avoid uninitialized movement callbacks during fixture setup.
@@ -80,6 +98,7 @@ func run() -> void: # Exercise production building travel with native geometry a
     assert(hidden.process_mode == Node.PROCESS_MODE_DISABLED and not hidden.visible) # Preserve originally disabled and hidden subsystems.
     assert(interiors._active_room == null and not interiors._busy) # Release room and travel ownership after exit.
     var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(player.global_position + Vector3.UP * 0.5, player.global_position - Vector3.UP * 2.0) # Probe the returned doorway after native physics synchronization.
+    query.exclude = [player.get_rid()] # Probe exterior floor collision independently from the player's own body.
     var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(query) # Exercise actual restored exterior collision.
     assert(not hit.is_empty() and hit.collider == ground) # Require a real floor beneath the restored player before movement resumes.
     var city: Node3D = Node3D.new() # Model the active native city exterior.
