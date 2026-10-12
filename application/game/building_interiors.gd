@@ -10,6 +10,7 @@ var _active_exterior: Node3D
 var _active_world_position := Vector3.ZERO
 var _busy := false
 var _return_yaw: float = 0.0 # Retain the exterior door facing independently from disposable interior look input.
+var _household_residents: HouseholdInteriorResidents # Own same-instance resident observation during the current room visit.
 var _exterior_state: InteriorExteriorState = InteriorExteriorState.new() # Own exact suspended exterior states for this room visit.
 
 func initialize(player: FirstPersonPlayer, terrain: InfiniteTerrain) -> void:
@@ -76,11 +77,17 @@ func _enter_room(exterior: Node3D) -> void:
     parameters = parameters.duplicate() # Keep interior context changes separate from retained exterior metadata.
     parameters["modules"] = exterior.get_meta("house_modules", []) # Include every exact generated wing and upper-floor volume.
     parameters["interior_key"] = "house:%d:%s" % [int(parameters.get("seed", 1)), String(exterior.name)] # Preserve household container stock across disposable room visits.
+    var population: VillagerPopulationStreamer = get_node_or_null("../World/Villagers") as VillagerPopulationStreamer # Resolve the normal outdoor household population owner.
+    if population != null: population.prepare_household(exterior, String(parameters.interior_key)) # Admit appropriate existing residents before suspending their source subtree.
     _exterior_state.suspend(get_parent(), _player) # Keep outdoor streaming and actors at the retained entrance rather than the interior origin.
     var loading: LoadingScreen = get_node_or_null("../LoadingScreen") # Resolve the existing loading overlay independently from exterior suspension.
     if loading != null: await loading.begin("Entering building…") # Present travel after its exterior state is protected.
     _active_room = _build_room(parameters)
     add_child(_active_room)
+    _household_residents = HouseholdInteriorResidents.new() # Observe this home's existing occupants without spawning clones.
+    _household_residents.name = "Household Residents" # Identify native household observation ownership.
+    _active_room.add_child(_household_residents) # Tie navigation and reservations to the current real room.
+    _household_residents.initialize(_active_room, String(parameters.interior_key)) # Restore household occupants and real furniture routines.
     _player.initialize_environment(null)
     _player.global_position = _active_room.to_global(_active_room.get_meta("spawn_position", Vector3(0.0, 0.2, -float(parameters.depth) * 0.5 + 1.1))) # Enter through a clear ground-floor doorway instead of spawning among rear furniture.
     _player.rotation.y = PI
@@ -97,6 +104,8 @@ func _leave_room() -> void:
     _player.velocity = Vector3.ZERO # Stop room movement before asynchronous exit preparation.
     var loading: LoadingScreen = get_node_or_null("../LoadingScreen")
     if loading != null: await loading.begin("Leaving building…")
+    if _household_residents != null: _household_residents.release_residents() # Restore actual resident ownership before deleting their disposable home.
+    _household_residents = null # Release the preceding household observation owner.
     _active_room.queue_free()
     _active_room = null
     var cities: CityTravel = get_node_or_null("../CityTravel")
@@ -121,4 +130,5 @@ func get_save_yaw() -> float: # Pair exterior save positions with their safe out
     return _return_yaw if _active_room != null else _player.rotation.y # Preserve ordinary look direction when the player is outside.
 
 func _exit_tree() -> void: # Release suspended roots if this controller is removed independently from the game.
+    if is_instance_valid(_household_residents): _household_residents.release_residents() # Retain surviving resident identities through controller teardown.
     _exterior_state.restore() # Avoid leaving surviving exterior systems disabled after controller teardown.
