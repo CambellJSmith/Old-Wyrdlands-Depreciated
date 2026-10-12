@@ -17,6 +17,12 @@ Peaceful wizard conversations provide a second acquisition route without inventi
 
 ## Spells
 
+**Raise Boulder** is a learnable held spell. Equip it through the Spellbook and hold the ordinary Primary Attack control. After its preparation, one rounded solid rock forms on the upward-facing surface under the camera aim, within 40 metres. Its base and width stay fixed while it grows at 1.5 metres per second. Creation costs 10 mana; accepted growth costs another 8 mana per second. Releasing the control stops growth, leaving the solid rock for 90 seconds. Growth is capped at 12 metres and stops before the full next hull would overlap an actor, wall or ceiling. Failed placement or denied growth spends no mana. At most 12 summoned boulders exist across the active scene.
+
+Ordinary tome loot and wizard lessons can teach this spell. The Spellbook labels it Channel and displays both initial and sustained costs. Weapon/spell switching, gameplay menus, silence, death, focus loss and travel end held growth. Existing completed stone inherits the actual room lifetime or exterior floating-origin root. Completed constructs are temporary scene objects, like spell projectiles, and are not serialized into world saves; learned and equipped spell ownership uses the existing save format.
+
+The construct scene owns native stone mesh, exact convex hull and one expiry timer. Shared rounded geometry is built once; only each growing stone's private hull changes. Idle completed stones run no physics callback. `boulder_spell_channel.gd` owns aim and channel state; `spell_boulder.gd` owns physical growth and expiry; `boulder_spell_geometry.gd` owns immutable appearance. Run `godot --headless --path . --fixed-fps 60 --script application/streaming/tests/run_regression.gd -- actors/magic/tests/check_boulder_spell.gd` for native targeting, channel, collision, mana, interruption, rebasing, limits and lifetime checks.
+
 | Spell | Delivery | Mana | Effect |
 | --- | --- | ---: | --- |
 | Fire Bolt | Projectile | 12 | 18 Damage; Burning 3/Second For 4 Seconds |

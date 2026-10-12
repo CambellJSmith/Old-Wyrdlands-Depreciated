@@ -90,6 +90,11 @@ func _process(_delta: float) -> void:
         _observed_inventory_revision = _inventory.get_revision()
         _validate_equipped_item()
 
+func _input(event: InputEvent) -> void: # Observe primary release even if another interface consumes the event.
+    if event.is_action_released(PRIMARY_ACTION): # Release sustained magic without changing ordinary physical equipment input.
+        var caster: MagicCaster = get_node_or_null("../MagicCaster") as MagicCaster # Resolve the composed actor-owned channel service.
+        if caster != null: caster.release_cast_input() # Stop only held spell growth or its unfinished windup.
+
 func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventKey and (event as InputEventKey).echo: return # Ignore held-key repeats for discrete attack and equipment actions.
     if not _can_use_equipment():
