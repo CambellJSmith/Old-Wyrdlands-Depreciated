@@ -20,8 +20,8 @@ func suspend(game: Node, player: Node) -> void: # Freeze exterior streaming befo
 
 func restore() -> void: # Restore the exterior before the player resumes movement at its doorway.
     for state: Dictionary in _states: # Visit each retained root once.
-        var node: Node = state.node # Resolve the original exterior instance.
-        if not is_instance_valid(node): continue # Tolerate roots removed during scene teardown.
+        if not is_instance_valid(state.node): continue # Validate retained references before assigning a freed instance to a typed node.
+        var node: Node = state.node # Resolve the surviving exterior instance.
         node.process_mode = state.mode # Restore the exact prior mode instead of enabling already-suspended wilderness.
         if node is Node3D: (node as Node3D).visible = state.visible # Preserve originally hidden roots.
     _states.clear() # Release scene references after returning exterior ownership.
