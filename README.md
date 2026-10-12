@@ -1,6 +1,6 @@
-# UpperSky
+# Wyrdlands
 
-UpperSky is a first-person procedural open-world RPG in active development with Godot 4.7.
+Wyrdlands is a first-person procedural open-world RPG in active development with Godot 4.7.
 
 The current game is built around exploring a deterministic, continuously streamed world on foot: crossing wilderness and distinct biome regions, finding camps, homesteads and towns, entering procedural cave dungeons, fighting and looting NPCs, collecting and equipping weapons, discovering wayshrines, and returning to the same persistent world through the save system.
 
@@ -8,7 +8,7 @@ This README describes the game as it currently exists on `main`. It is intended 
 
 ## Current Game
 
-UpperSky currently combines these playable systems:
+Wyrdlands currently combines these playable systems:
 
 - Infinite deterministic terrain with streamed collision, water and floating-origin rebasing.
 - First-person walking, sprinting, jumping, climbing and swimming.
@@ -29,7 +29,7 @@ UpperSky currently combines these playable systems:
 - A heading compass for nearby points of interest, with provisional fallback markers.
 - A developer console, runtime profiler and generation diagnostics.
 
-UpperSky is still a development project rather than a finished, content-complete RPG. The current focus is the systemic world, exploration, combat, persistence and streaming foundation.
+Wyrdlands is still a development project rather than a finished, content-complete RPG. The current focus is the systemic world, exploration, combat, persistence and streaming foundation.
 
 ## World
 
@@ -99,7 +99,7 @@ Where both banks have validated settlement connections, travelling NPCs walk fro
 
 ## Dungeons
 
-UpperSky generates paired cliff and hillside entrances in the overworld. Interacting with an entrance builds the corresponding deterministic cave interior and moves the player into an isolated underground dungeon space.
+Wyrdlands generates paired cliff and hillside entrances in the overworld. Interacting with an entrance builds the corresponding deterministic cave interior and moves the player into an isolated underground dungeon space.
 
 Dungeon identity, topology and entrance pairing are deterministic. Interior doors route back to the correct overworld endpoint instead of acting as generic teleports. The overworld streaming presentation is suspended while a dungeon is active and restored when the player exits.
 
@@ -231,7 +231,7 @@ Fast travel rebuilds destination terrain collision, rebases the floating origin 
 
 ## Saving And Persistence
 
-UpperSky automatically resumes the `current` save slot on startup when one exists.
+Wyrdlands automatically resumes the `current` save slot on startup when one exists.
 
 The game:
 
@@ -249,14 +249,14 @@ Terrain, settlements and other deterministic generated structures are reconstruc
 On Linux, saves normally live under:
 
 ```text
-~/.local/share/godot/app_userdata/UpperSky/saves
+~/.local/share/godot/app_userdata/Wyrdlands/saves
 ```
 
 The developer console command `save folder` opens the configured save directory directly.
 
 ## Controls
 
-UpperSky supports keyboard/mouse and controller input.
+Wyrdlands supports keyboard/mouse and controller input.
 
 | Action | Keyboard / Mouse | Controller |
 | --- | --- | --- |
@@ -419,6 +419,6 @@ See each subsystem README for the checks relevant to that system.
 
 ## License
 
-UpperSky is licensed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE).
+Wyrdlands is licensed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE).
 
 Some bundled third-party assets have their own attribution/license information alongside the relevant source files; for example, NPC animation sources include the Quaternius license under `actors/npcs/villagers/animations/`.

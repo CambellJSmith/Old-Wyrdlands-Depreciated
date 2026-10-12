@@ -10,7 +10,7 @@ config_version=5
 
 [application]
 
-config/name="UpperSky"
+config/name="Wyrdlands"
 run/main_scene="res://application/game/game.tscn"
 config/features=PackedStringArray("4.7")
 
