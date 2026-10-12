@@ -23,7 +23,8 @@ static func build(geometry: InteriorGeometry, plan: Dictionary) -> String: # Dre
 static func _wall_hangings(geometry: InteriorGeometry, plan: Dictionary, colour: Color, style: int, wizard: bool) -> void: # Keep household textiles on a clear strip beside the entrance.
     var main: Dictionary = plan.modules[0] # Resolve the main entrance-bearing room.
     for level: int in range(int(main.floors)): # Give each main storey coherent household identity.
-        var point: Vector3 = Vector3(-float(main.width) * 0.5 + 0.65, float(level) * float(plan.height) + 1.5, -float(main.depth) * 0.5 + 0.12) # Stay beside the door and outside centered window openings.
+        var rect: Rect2 = HouseInteriorPlan.floor_rect(main, level, int(plan.parameters.get("layout", 0))) # Match projecting upper storeys rather than floating in front of their walls.
+        var point: Vector3 = Vector3(rect.position.x + 0.65, float(level) * float(plan.height) + 1.5, rect.position.y + 0.12) # Stay beside the door and outside centered window openings.
         geometry.box("Arcane Wall Hanging" if wizard else "%s Wall Hanging" % THEMES[style], point, Vector3(0.65, 0.8, 0.025), colour) # Hang a small woven panel flat against the wall.
         for side: float in [-1.0, 1.0]: geometry.box("Hanging Border", point + Vector3(side * 0.28, 0.0, 0.018), Vector3(0.025, 0.75, 0.012), Color("c8b37a")) # Give textiles restrained contrasting borders.
         geometry.box("Hanging Rail", point + Vector3(0.0, 0.43, 0.0), Vector3(0.74, 0.045, 0.07), Color("62462e")) # Support the hanging with a visible wooden rod.
@@ -38,6 +39,7 @@ static func _pantry(geometry: InteriorGeometry, bounds: AABB, colour: Color, sty
     var point: Vector3 = bounds.get_center() # Resolve the existing cabinet's centre.
     var shelf: Vector3 = Vector3(point.x, bounds.end.y + 0.65, point.z) # Stay clear of existing worktop supplies.
     geometry.box("Pantry Shelf", shelf, Vector3(bounds.size.x, 0.065, bounds.size.z), Color("75573b")) # Keep the shelf inside the cabinet's tested horizontal envelope.
+    for side: float in [-1.0, 1.0]: geometry.box("Shelf Bracket", shelf + Vector3(bounds.size.x * 0.4, -0.16, side * bounds.size.z * 0.3), Vector3(0.045, 0.3, 0.06), Color("5a452e")) # Support the pantry shelf from its wall-facing edge.
     for index: int in range(3): HouseInteriorProps.vessel(geometry, shelf + Vector3(0.0, 0.04, float(index - 1) * 0.29), 0.09, 0.22 + float(index % 2) * 0.04, colour.lightened(float(index) * 0.08), true) # Stock the pantry with varied sealed pottery.
     if style == 0: HouseInteriorProps.herbs(geometry, shelf + Vector3(-0.16, 0.04, -0.2), Color("819464")) # Give herbalist pantries dried botanical supplies.
     elif style == 1: geometry.box("Pantry Spice Box", shelf + Vector3(-0.16, 0.09, -0.2), Vector3(0.17, 0.1, 0.18), Color("b18a56")) # Give craft households a small fitted wooden container.
