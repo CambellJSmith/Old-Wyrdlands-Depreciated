@@ -56,6 +56,8 @@ Building travel freezes exterior streaming and actors before moving the player i
 
 Generated children are temporary and not serialized with the house node; the saved recipe is the source of truth. Geometry/materials require no imported art assets.
 
+Resident home ownership and daily furniture routines are documented in [Household Routines](../../actors/npcs/households/README.md).
+
 ## Verification
 
 After the usual Godot editor import, run:
