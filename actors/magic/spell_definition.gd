@@ -38,5 +38,7 @@ func get_description() -> String: # Expose concrete spell behaviour for selectio
     return str(_data[11]) # Read the authored description.
 func get_colour() -> Color: # Expose the spell's lightweight visual identity.
     return _data[12] as Color # Read the shared cast and impact colour.
+func is_channelled() -> bool: # Distinguish held construct growth from ordinary completed spell delivery.
+    return get_effect() == &"raise_boulder" # Keep the existing saved projectile and personal delivery slots compatible.
 func is_hostile() -> bool: # Identify impacts that should trigger combat consequences.
     return get_damage() > 0.0 or get_effect() in [&"burn", &"poison", &"frost", &"silence", &"drain_mana", &"root", &"weakness", &"vulnerability", &"dispel", &"steal_mana", &"leech"] # Recognize damaging and disabling effects independently from healing.

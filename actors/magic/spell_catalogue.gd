@@ -32,6 +32,7 @@ const ROWS: Dictionary[StringName, Array] = { # Author spell costs, preparation,
     &"battle_trance": ["Battle Trance", 0, 24.0, 0.45, 1.3, 0.0, 0.0, "empower", 0.35, 12.0, 0.0, "Empower Your Weapon And Spell Damage Temporarily.", Color(1.0, 0.45, 0.15)], # Define a temporary shared offensive enhancement.
     &"blood_pact": ["Blood Pact", 0, 8.0, 0.5, 2.0, 0.0, 0.0, "blood_mana", 35.0, 20.0, 0.0, "Sacrifice Health To Restore Mana; Cannot Be Cast Without Enough Health.", Color(0.7, 0.1, 0.3)], # Define an explicit health-for-resource trade that cannot kill its caster.
     &"leeching_mark": ["Leeching Mark", 1, 26.0, 0.5, 1.4, 0.0, 0.0, "leech", 4.0, 8.0, 28.0, "Drain Health Over Time And Heal The Caster From Actual Damage Dealt.", Color(0.65, 0.1, 0.55)], # Define attributed periodic life theft with shield-aware recovery.
+    &"raise_boulder": ["Raise Boulder", 1, 10.0, 0.3, 0.6, 0.0, 0.0, "raise_boulder", 1.5, 90.0, 0.0, "Hold Attack To Raise One Solid Boulder At Your Aimed Surface. Growth Uses 8 Mana Per Second And Keeps Its Base And Width Fixed. Release To Stop; Stone Remains For 90 Seconds. Growth Stops At Obstructions Or Its Height Limit.", Color(0.55, 0.48, 0.34)], # Define a learnable aimed stone construct with sustained player-controlled vertical growth.
 } # Finish the shared authored spell collection.
 static var _definitions: Dictionary[StringName, SpellDefinition] = {} # Lazily retain immutable definitions instead of rebuilding spell resources.
 

@@ -84,8 +84,8 @@ func _refresh() -> void: # Rebuild the native authored spell table after ownersh
         var row: TreeItem = _list.create_item(root) # Create one native spell entry.
         row.set_metadata(0, String(id)) # Retain canonical ability identity for activation and learning.
         row.set_text(0, spell.get_title()) # Show the actual readable spell name.
-        row.set_text(1, "Projectile" if spell.get_delivery() == SpellDefinition.Delivery.PROJECTILE else "Self") # Describe delivery without creating separate active attack slots.
-        row.set_text(2, "%d" % roundi(spell.get_cost())) # Display the actual completed-cast mana cost.
+        row.set_text(1, "Channel" if spell.is_channelled() else "Projectile" if spell.get_delivery() == SpellDefinition.Delivery.PROJECTILE else "Self") # Describe held growth without creating separate active attack slots.
+        row.set_text(2, "%.0f + %.0f/s" % [spell.get_cost(), BoulderSpellChannel.MANA_PER_SECOND] if spell.is_channelled() else "%d" % roundi(spell.get_cost())) # Show both initial and sustained mana costs for the held spell.
         var owned: int = _tome_count(id) # Read actual learning stock for this spell.
         row.set_text(3, "Equipped" if id == _equipment.get_equipped_spell_id() else "Known" if _caster.knows(id) else "Tome Owned" if owned > 0 else "Find A Tome") # Distinguish learned abilities from physical book ownership.
         row.set_tooltip_text(0, spell.get_description()) # Explain actual effect behaviour using canonical spell rules.

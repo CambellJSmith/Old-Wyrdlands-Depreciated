@@ -54,7 +54,7 @@ func reset(caster: MagicCaster, mana: float = 100.0) -> void: # Reset only mutab
     caster.set_physics_process(false) # Keep explicit test advances deterministic between real collision waits.
 
 func run() -> void: # Verify actual spell mechanics rather than only authored catalogue values.
-    assert(SpellCatalogue.get_ids().size() == 30) # Require the complete authored personal and travelling spell collection.
+    assert(SpellCatalogue.get_ids().size() == 31) # Require the complete authored personal, travelling and aimed construct spell collection.
     for id: StringName in SpellCatalogue.get_ids(): # Verify every canonical ability has coherent shared rule metadata.
         var spell: SpellDefinition = SpellCatalogue.get_spell(id) # Resolve the cached immutable definition.
         assert(spell != null and spell.get_cost() > 0.0 and spell.get_cast_time() > 0.0 and spell.get_cooldown() > 0.0) # Require finite actual casting restrictions.

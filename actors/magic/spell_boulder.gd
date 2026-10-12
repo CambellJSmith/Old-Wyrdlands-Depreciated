@@ -14,6 +14,7 @@ var _query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new() 
 
 func _ready() -> void: # Compose shared appearance and private collision once.
     _visual.mesh = BoulderSpellGeometry.mesh() # Share immutable geometry between summoned stones.
+    _shape.points = BoulderSpellGeometry.collision_points(INITIAL_HEIGHT) # Bind a complete valid native hull before attaching it to the physics body.
     _collider.shape = _shape # Bind only this boulder's mutable physical hull.
     _query.shape = _probe # Keep speculative growth separate from actual collision.
     _query.collision_mask = 1 | 2 | 4 # Respect world surfaces, the player and other physical actors.

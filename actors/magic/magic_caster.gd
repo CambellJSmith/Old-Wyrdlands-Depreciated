@@ -14,6 +14,7 @@ var _mana: float = MAXIMUM_NPC_MANA # Store NPC mana when no player vitals are p
 var _cooldown: float = 0.0 # Retain casting recovery independently from weapon attacks.
 var _regen_delay: float = 0.0 # Retain resource recovery delay after a completed cast.
 var _pending: SpellDefinition # Retain one interruptible prepared spell per actor.
+var _channel: BoulderSpellChannel = BoulderSpellChannel.new() # Own held stone growth independently from ordinary one-shot spell preparation.
 var _cast_remaining: float = 0.0 # Retain time before prepared magic is delivered.
 var _target: WeakRef # Retain NPC aim targets without owning their lifetime.
 var _cast_space: Object # Reject preparation spanning travel between independent spaces.
@@ -67,7 +68,7 @@ func get_maximum_mana() -> float: # Read the actor's finite mana range.
 func get_cooldown() -> float: # Expose remaining casting recovery.
     return _cooldown # Preserve cooldown mutation inside the shared caster.
 func is_casting() -> bool: # Expose interruptible preparation state.
-    return _pending != null # Retain at most one prepared spell per actor.
+    return _pending != null or _channel.is_active() # Retain one preparation or active held channel per actor.
 func knows(id: StringName) -> bool: # Check actual learned ability ownership.
     return _known.has(id) # Keep learned spells separate from physical book stacks.
 func get_primary() -> StringName: # Expose the selected travelling spell.
@@ -114,9 +115,10 @@ func request_cast(id: StringName, target: Node3D = null) -> bool: # Begin one sh
         var equipment: PlayerEquipment = _actor.get_node_or_null("PlayerEquipment") as PlayerEquipment # Resolve the exclusive equipment owner.
         if equipment == null or equipment.get_equipped_spell_id() != id: return _reject("Equip Spell In Spellbook") # Require this spell to replace the held weapon before preparing it.
     if spell.get_effect() == &"stamina" and _vitals == null: return _reject("No Stamina Resource") # Reject resource spells when the actor has no existing matching resource.
+    if spell.is_channelled() and _vitals == null: return _reject("Player Spell") # Require actual player aim and held input for construct growth.
     if not _available(): return _reject("Cannot Cast Now") # Reject dead, suspended and menu-owned actors.
     if _effects.has_effect(&"silence"): return _reject("Silenced") # Prevent preparation while hostile silence is active.
-    if _pending != null or _cooldown > 0.0: return _reject("Magic Is Recovering") # Prevent duplicate preparations and casts during recovery.
+    if is_casting() or _cooldown > 0.0: return _reject("Magic Is Recovering") # Prevent duplicate preparations, constructs and casts during recovery.
     if not can_afford(id): return _reject("Not Enough Mana") # Reject the whole cast without spending a partial mana pool.
     if spell.get_delivery() == SpellDefinition.Delivery.PROJECTILE and _vitals == null and not is_instance_valid(target): return _reject("No Spell Target") # Require a real NPC aim target for travelling magic.
     _pending = spell # Reserve the actor's single preparation slot.
@@ -128,10 +130,23 @@ func request_cast(id: StringName, target: Node3D = null) -> bool: # Begin one sh
     return true # Report accepted preparation rather than pretending impact already occurred.
 
 func cancel_cast() -> void: # Interrupt preparation without spending mana for an undelivered spell.
+    if _channel.is_active(): # End held growth without deleting the already accepted physical stone.
+        _cooldown = maxf(_cooldown, _channel.get_spell().get_cooldown()) # Begin normal casting recovery only after channel completion.
+        _channel.stop() # Retain completed stone while releasing active growth ownership.
+        wake() # Advance accepted cast recovery after the channel releases.
+    _clear_preparation() # Discard any undelivered preparation without spending its mana.
+
+func _clear_preparation() -> void: # Release windup facts independently from an already delivered held channel.
     _pending = null # Release the prepared ability slot.
     _target = null # Release its weak aiming target.
     _cast_remaining = 0.0 # Clear preparation timing.
     _cast_space = null # Release the discarded coordinate-space identity.
+
+func release_cast_input() -> void: # End only the ability that requires held primary attack.
+    if _channel.is_active() or (_pending != null and _pending.is_channelled()): cancel_cast() # Leave ordinary single-press windups unchanged while releasing construct growth.
+
+func _notification(what: int) -> void: # Prevent a lost release event from retaining held growth after window focus changes.
+    if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT: release_cast_input() # Stop held input ownership when the game loses focus.
 
 func _available() -> bool: # Share physical and interaction eligibility between starting and releasing casts.
     return _health != null and not _health.is_dead() and is_instance_valid(_actor) and _actor.is_inside_tree() and _actor.can_process() and _actor.is_physics_processing() and _actor.is_visible_in_tree() and (_vitals == null or (_actor as FirstPersonPlayer)._gameplay_input_enabled) # Exclude corpse, transition, suspended and player-menu casting.
@@ -148,8 +163,9 @@ func _physics_process(delta: float) -> void: # Advance only active casting, reso
     var focus_elapsed: float = maxf(minf(delta, _effects.get_remaining(&"focus")) - _regen_delay, 0.0) # Count concentration only during its actual overlap with resource recovery.
     var recovering: float = maxf(delta - _regen_delay, 0.0) # Count only time beyond the existing mana recovery delay.
     _regen_delay = maxf(_regen_delay - delta, 0.0) # Advance the resource recovery delay.
-    if recovering > 0.0 and get_mana() < get_maximum_mana(): _set_mana(get_mana() + recovering * MANA_REGEN_RATE + focus_elapsed * _effects.get_power(&"focus")) # Restore actual mana with an optional concentration bonus.
+    if recovering > 0.0 and not _channel.is_active() and get_mana() < get_maximum_mana(): _set_mana(get_mana() + recovering * MANA_REGEN_RATE + focus_elapsed * _effects.get_power(&"focus")) # Restore mana only outside sustained casting, including long-frame concentration overlap.
     _effects.advance(delta) # Apply active periodic effects independently from NPC animation cadence.
+    if _channel.is_active(): _advance_channel(delta) # Spend resources only for accepted growth while the original gameplay space remains available.
     if _pending != null: # Revalidate preparation before delivering its impact.
         if not _available() or _effects.has_effect(&"silence") or get_space() != _cast_space: # Reject death, menus, silence and travel crossing during preparation.
             _message = "Casting Interrupted" # Explain the discarded preparation without claiming mana was spent.
@@ -163,6 +179,23 @@ func _physics_process(delta: float) -> void: # Advance only active casting, reso
         _persist() # Preserve current elapsed magic state through streaming ownership.
     _update_processing() # Stop per-frame work as soon as resources and statuses become idle.
 
+func _advance_channel(delta: float) -> void: # Revalidate a held cast and charge only the time that actually expands its stone.
+    if not _available() or _effects.has_effect(&"silence"): # Respect gameplay menus, authoritative death and hostile interruption.
+        _message = "Casting Interrupted" # Explain completed growth stopping without deleting accepted stone.
+        cancel_cast() # Release sustained growth before any additional resource spending.
+        return # Prevent growth while gameplay input is unavailable.
+    var protected_mana: bool = _vitals.is_infinite_mana_enabled() # Reuse the player's existing developer resource protection.
+    var admitted: float = delta if protected_mana else minf(delta, get_mana() / BoulderSpellChannel.MANA_PER_SECOND) # Limit growth to exactly affordable elapsed time.
+    var grown: float = _channel.advance(admitted, get_space()) # Recheck the original space and complete proposed hull against actual collision.
+    if grown <= 0.0: # Stop safely at exhausted mana, obstructions, travel changes or the height limit.
+        _message = "Boulder Growth Finished" # Confirm the completed physical construct remains usable.
+        cancel_cast() # Release the channel and begin ordinary recovery.
+        return # Spend no mana for denied growth.
+    if not protected_mana: _set_mana(get_mana() - grown * BoulderSpellChannel.MANA_PER_SECOND) # Charge only accepted additional height through actual player vitals.
+    _regen_delay = MANA_REGEN_DELAY # Prevent ordinary mana recovery from offsetting sustained casting costs.
+    _message = "Raising Boulder" # Keep the player's compact cast feedback accurate during held growth.
+    if not protected_mana and get_mana() <= 0.000001: cancel_cast() # End the channel immediately after consuming its final affordable fraction.
+
 func _release() -> void: # Deliver a prepared spell atomically after final availability and mana checks.
     var spell: SpellDefinition = _pending # Retain authored rules before clearing preparation ownership.
     if spell == null or not can_afford(spell.get_id()): # Handle mana drained during an otherwise valid preparation.
@@ -171,7 +204,9 @@ func _release() -> void: # Deliver a prepared spell atomically after final avail
         return # Stop before creating an uncharged projectile or applying an effect.
     var world: MagicProjectileWorld = MagicProjectileWorld.for_caster(self) # Resolve ownership in the actual current coordinate space.
     var delivered: bool = false # Charge resources only when delivery is accepted.
-    if spell.get_delivery() == SpellDefinition.Delivery.SELF: # Apply personal spells through the same impact rules used by travelling magic.
+    if spell.is_channelled(): # Anchor one construct at the actual player aim before spending initial mana.
+        delivered = _channel.begin(self, spell) # Admit sustained stone growth only after successful physical surface placement.
+    elif spell.get_delivery() == SpellDefinition.Delivery.SELF: # Apply personal spells through the same impact rules used by travelling magic.
         delivered = MagicImpact.apply(spell, _actor, _actor, _actor.global_position + Vector3.UP) # Deliver to the actual living caster.
         if delivered: world.pulse(_actor.global_position + Vector3.UP, spell.get_colour()) # Provide bounded personal cast feedback.
     else: # Deliver travelling magic through finite-width collision rather than direct target damage.
@@ -188,11 +223,11 @@ func _release() -> void: # Deliver a prepared spell atomically after final avail
         if not direction.is_zero_approx(): delivered = world.spawn(self, spell, origin, direction) # Accept only a valid bounded travelling delivery.
     if delivered: # Spend resources only after actual delivery succeeds.
         if _vitals == null or not _vitals.is_infinite_mana_enabled(): _set_mana(get_mana() - spell.get_cost()) # Honor player developer protection without granting ordinary free casts.
-        _cooldown = spell.get_cooldown() # Start recovery only for an accepted delivered spell.
+        _cooldown = 0.0 if spell.is_channelled() else spell.get_cooldown() # Keep the held channel exclusive and start its recovery when growth ends.
         _regen_delay = MANA_REGEN_DELAY # Delay resource recovery after the completed cast.
         _message = spell.get_title() # Confirm the ability that was actually delivered.
     else: _message = "Spell Could Not Be Released" # Explain obstruction, changed targets or a full projectile budget.
-    cancel_cast() # Release preparation and target references after either outcome.
+    _clear_preparation() # Release windup references while retaining an accepted held construct channel.
     _persist() # Preserve the completed cast's resources and effects immediately.
 
 func mana_changed(previous: float, current: float) -> void: # React to authoritative player mana changes without polling idle full-resource actors.
@@ -270,7 +305,7 @@ func wake() -> void: # Enable simulation only when an actor-local change creates
 
 func _update_processing() -> void: # Remove idle full-resource actors from per-frame magic simulation.
     if _effects == null: return # Wait for actual effect composition.
-    set_physics_process(_health != null and not _health.is_dead() and (_pending != null or _cooldown > 0.0 or _regen_delay > 0.0 or get_mana() < get_maximum_mana() or _effects.is_active())) # Tick only actual resource recovery, preparation or active statuses.
+    set_physics_process(_health != null and not _health.is_dead() and (is_casting() or _cooldown > 0.0 or _regen_delay > 0.0 or get_mana() < get_maximum_mana() or _effects.is_active())) # Tick only actual resource recovery, preparation, held growth or active statuses.
 
 func _reject(message: String) -> bool: # Provide concrete cast failure feedback without resource mutations.
     _message = message # Retain actor-local failure details for the player's HUD.
@@ -282,6 +317,7 @@ func _on_death() -> void: # Interrupt shared casting immediately when authoritat
     set_physics_process(false) # Retire all active actor magic work on a corpse.
 
 func _exit_tree() -> void: # Preserve elapsed NPC state before disposable actor components leave the scene.
+    cancel_cast() # Release held constructs before their caster's scene ownership disappears.
     _persist() # Keep streamed replacement actors from receiving fresh mana or status durations.
 
 func restore_mana(amount: float) -> void: # Restore an instant resource transfer through authoritative capped mana ownership.
