@@ -204,7 +204,7 @@ func _profile__ready() -> void:
     magic = MagicCaster.new() # Compose shared magic after authoritative persistent health is ready.
     magic.name = "MagicCaster" # Match shared spell impact and NPC decision component lookup.
     add_child(magic) # Restore actor magic through existing loot-record persistence.
-    combat = NpcCombat.new()
+    combat = _create_combat() # Let specialized encounters compose targeting while retaining the same actor behavior.
     combat.name = "Combat"
     add_child(combat)
     combat.configure(self,affection,_loot_record.health)
@@ -598,6 +598,12 @@ func set_active(active: bool) -> void:
 func _prepare_mesh(node: Node) -> void:
     if node is MeshInstance3D: node.custom_aabb = AABB(Vector3(-2,-1,-2),Vector3(4,4,4))
     for child in node.get_children(): _prepare_mesh(child)
+
+func _create_combat() -> NpcCombat: # Preserve ordinary targeting for every existing population actor.
+    return NpcCombat.new() # Compose the standard combat component unless an encounter supplies a specialization.
+
+func get_damage_source() -> Node3D: # Expose synchronous death attribution without leaking mutable hit state.
+    return _damage_source # Let quest completion distinguish an actual player kill from another cause.
 
 func get_health_component() -> DamageableHealth: return health
 func receive_equipment_hit(hit: EquipmentHit):

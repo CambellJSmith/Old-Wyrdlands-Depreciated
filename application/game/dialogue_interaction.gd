@@ -17,6 +17,7 @@ var _encounter_accepted: bool = false # Preserve a completed friendly exchange u
 var _encounter_definition: Dictionary = {} # Retain the current unsolicited event decision until resolution.
 var _wizard_lesson_definition: Dictionary = {} # Retain a wizard-only paid teaching decision independently from radiant event state.
 var _adventure_definition: Dictionary = {} # Retain a player-party invitation independently from radiant and teaching decisions.
+var _bounty_definition: Dictionary = {} # Retain hunt acceptance and original-source reward decisions independently from other transactions.
 var _speaker: Villager # Retain the current live conversation target.
 var _target: Villager # Cache the prompt target between bounded raycasts.
 var _elapsed: float = 0.0 # Track the next prompt refresh.
@@ -66,7 +67,9 @@ func _input(event: InputEvent) -> void: # Handle conversation-only controls befo
     if _context.is_empty() or (event is InputEventKey and event.echo): # Ignore input outside an active conversation or from repetition.
         return # Leave ordinary gameplay input routing unchanged.
     if event.is_action_pressed("ui_cancel") or event.is_action_pressed("Button_B") or event.is_action_pressed("Interact") or event.is_action_pressed("Inventory"): # Support the mapped conversation exit controls.
-        if (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and not _adventure_definition.is_empty(): # Let a declined recruitment decision return to ordinary conversation.
+        if (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and not _bounty_definition.is_empty(): # Let bounty refusal return to the surrounding ordinary conversation.
+            _leave_bounty() # Preserve quoted terms without accepting work or claiming a reward.
+        elif (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and not _adventure_definition.is_empty(): # Let a declined recruitment decision return to ordinary conversation.
             _leave_adventure_invitation() # Keep the speaker reserved and restore root topics without changing party state.
         elif (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and not _wizard_lesson_definition.is_empty(): # Let a declined teaching decision return to ordinary wizard conversation.
             _leave_wizard_lesson() # Keep the speaker reserved and restore root topics without changing event scheduling.
@@ -119,6 +122,7 @@ func close_dialogue() -> void: # Restore gameplay after every conversation exit 
     _encounter_definition.clear() # Prevent duplicate radiant consent resolution or reentrant callbacks.
     _wizard_lesson_definition.clear() # Release any pending teaching display without altering the wizard's persistent quote.
     _adventure_definition.clear() # Release any pending recruitment display without changing party membership.
+    _bounty_definition.clear() # Release displayed terms without changing accepted bounty ownership.
     if is_instance_valid(_speaker): # Release a surviving actor's conversation reservation.
         _speaker.end_dialogue(self) # Resume ordinary wandering without resetting its route.
     _speaker = null # Drop the actor reference after release.
@@ -137,9 +141,12 @@ func _speak(topic: String) -> void: # Respond to a selected authored player phra
     if not _speaker_valid(): # Revalidate after an actor dies or unloads between frames.
         close_dialogue() # Release ownership instead of displaying a stale response.
         return # Stop the invalid conversation.
-    if not _encounter_definition.is_empty() or not _wizard_lesson_definition.is_empty() or not _adventure_definition.is_empty(): # Keep explicit decisions isolated from stale casual controls.
+    if not _encounter_definition.is_empty() or not _wizard_lesson_definition.is_empty() or not _adventure_definition.is_empty() or not _bounty_definition.is_empty(): # Keep explicit decisions isolated from stale casual controls.
         return # Preserve the pending transaction until it is resolved or declined.
     var current: String = _path.back() if not _path.is_empty() else "" # Resolve the actual current authored branch.
+    if topic == BountyDirector.TOPIC: # Route shared bounty conversation outside ordinary casual branches.
+        if current.is_empty() and _choices_for().has(topic): _open_bounty() # Require this original speaker's available bounty action.
+        return # Keep hunt acceptance and reward payment separate from casual subjects.
     if topic == ADVENTURE_TOPIC_ID: # Route recruitment outside the ordinary casual conversation graph.
         if current.is_empty() and _choices_for().has(topic): _open_adventure_invitation() # Require current eligibility immediately before showing consent controls.
         return # Never treat party recruitment as an authored casual subject.
@@ -165,7 +172,7 @@ func _speak(topic: String) -> void: # Respond to a selected authored player phra
     _menu.present_choices(_choices_for(topic), true, str(DialoguePaths.LABELS.get(topic, DialoguePhrases.TOPICS.get(topic, "Conversation")))) # Present related follow-up questions through native reusable buttons.
 
 func _back_subject() -> void: # Restore a previously selected casual subject without rerolling its reply.
-    if _path.is_empty() or not _encounter_definition.is_empty() or not _wizard_lesson_definition.is_empty() or not _adventure_definition.is_empty(): # Ignore parent navigation outside an ordinary conversation branch.
+    if _path.is_empty() or not _encounter_definition.is_empty() or not _wizard_lesson_definition.is_empty() or not _adventure_definition.is_empty() or not _bounty_definition.is_empty(): # Keep branch navigation outside transactional decisions.
         return # Keep explicit consent and closed conversations unchanged.
     if not _speaker_valid(): # Respect death, combat, distance and streaming during navigation.
         close_dialogue() # Release unavailable participant ownership.
@@ -182,6 +189,12 @@ func _line(topic: String) -> String: # Choose a shuffled prewritten reply from t
 func _choices_for(topic: String = "") -> Dictionary: # Compose ordinary authored choices with bounded speaker-specific actions.
     var choices: Dictionary = DialoguePaths.choices(topic) # Copy the existing casual graph without mutating shared definitions.
     if topic.is_empty() and is_instance_valid(_speaker): # Restrict party and teaching actions to the conversation root.
+        var bounties: BountyDirector = _bounties() # Resolve the optional shared contract service.
+        var label: String = bounties.topic_for(_speaker) if bounties != null else "" # Describe only this original source NPC's saved contract progress.
+        if not label.is_empty(): # Keep bounty access visible on the first native topic page.
+            var prioritized: Dictionary = {BountyDirector.TOPIC: label} # Prepend the hunt or earned reward action before ordinary casual subjects.
+            prioritized.merge(choices) # Preserve every existing authored casual choice.
+            choices = prioritized # Reuse native controls without adding another interface.
         if _speaker.is_adventuring_with_player(): # Replace recruitment with an explicit dismissal action after membership succeeds.
             choices[LEAVE_PARTY_TOPIC_ID] = LEAVE_PARTY_TOPIC_LABEL # Keep party control visible whenever this NPC is currently recruited.
         elif _speaker.can_adventure_with_player(_player): # Offer recruitment only while strict affection and actor eligibility remain valid.
@@ -275,6 +288,41 @@ func _leave_player_party() -> void: # Dismiss this speaker from the active party
     _menu.show_response("All Right. I Will Return To My Own Road.") # Confirm that the NPC has left the player's party.
     _menu.present_choices(_choices_for(), false) # Restore recruitment later only if the strict affection requirement is still satisfied.
 
+func _bounties() -> BountyDirector: # Resolve the composed quest owner without duplicating contract state in dialogue.
+    return get_node_or_null("../Bounties") as BountyDirector # Keep integration optional in isolated conversation fixtures.
+
+func _open_bounty() -> void: # Show exact hunt or reward terms while retaining the original speaker reservation.
+    var director: BountyDirector = _bounties() # Resolve saved contract ownership.
+    var definition: Dictionary = director.prepare(_speaker) if director != null else {} # Recover stable terms from the original NPC.
+    if definition.is_empty(): # Handle unavailable safe geography or completed source work without accepting anything.
+        _menu.show_response("I Have No Reliable New Monster Report Right Now.") # Explain why there is no concrete new hunt.
+        _menu.present_choices(_choices_for(), false) # Preserve normal conversation and other source actions.
+        return # Leave transaction ownership empty.
+    _bounty_definition = definition # Retain only temporary rendered consent terms.
+    _menu.present_encounter(definition) # Reuse the authored native accept and decline controls.
+
+func _leave_bounty() -> void: # Decline without changing saved quotes or accepted progress.
+    _bounty_definition.clear() # Release only temporary menu ownership.
+    _menu.show_response("Ask Me Again Whenever You Are Ready.") # Preserve deliberate player participation.
+    _menu.present_choices(_choices_for(), false) # Restore the original speaker's ordinary conversation root.
+
+func _resolve_bounty(accepted: bool) -> void: # Accept or collect against the actual current original speaker once.
+    if _bounty_definition.is_empty(): return # Reject stale decision signals after completion or refusal.
+    if not _speaker_valid(): # Revalidate source death, combat, streaming and proximity before mutating value.
+        close_dialogue() # Release unavailable ownership without paying or accepting.
+        return # Leave quest and inventory state unchanged.
+    if not accepted: # Keep peaceful refusal inside ordinary conversation.
+        _leave_bounty() # Restore topics without changing hints, monsters or rewards.
+        return # Preserve the same quote for another deliberate request.
+    var director: BountyDirector = _bounties() # Resolve the current authoritative contract service.
+    if director == null: return # Tolerate independent service teardown without stale mutation.
+    var outcome: Dictionary = director.accept(_speaker, _player.get_node("PlayerInventory") as PlayerInventory) # Settle only this real original source's accepted work or earned reward.
+    if not outcome.success: # Keep failed inventory receipt and exhausted encounter budgets retryable.
+        _menu.show_response(str(outcome.message)) # Explain the unchanged outcome while retaining refusal controls.
+        return # Pay no unsafe or duplicate reward.
+    _bounty_definition.clear() # Consume temporary consent ownership after a successful action.
+    _menu.present_encounter_result(str(outcome.message)) # Confirm the marked hunt or exact reward before goodbye.
+
 func _open_wizard_lesson() -> void: # Present one stable paid lesson while retaining ordinary conversation ownership.
     var quote: Dictionary = WizardLessonService.prepare(_speaker, _player_caster()) # Prepare or recover this wizard's exact canonical spell terms.
     var rendered: Dictionary = WizardLessonService.render(quote) # Expand canonical title, description and exact coin price for the decision UI.
@@ -312,6 +360,9 @@ func _resolve_wizard_lesson(accepted: bool) -> void: # Settle wizard teaching se
     _menu.present_encounter_result(success_text) # Confirm permanent learning before the player dismisses the conversation.
 
 func _resolve_encounter(accepted: bool) -> void: # Apply explicit consent exactly once before releasing or continuing the conversation.
+    if not _bounty_definition.is_empty(): # Keep local hunts and rewards independent from radiant inventory exchanges.
+        _resolve_bounty(accepted) # Route the shared native controls to this original speaker's contract.
+        return # Emit no unrelated radiant event completion for a bounty action.
     if not _adventure_definition.is_empty(): # Keep player-party recruitment outside radiant inventory and event settlement.
         _resolve_adventure_invitation(accepted) # Route shared decision controls to the pending party invitation.
         return # Never emit radiant event completion for ordinary recruitment.

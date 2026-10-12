@@ -93,6 +93,7 @@ static func valid_state(s: Variant) -> bool: # Validate a private decoded snapsh
             if not (duration is int or duration is float) or not is_finite(duration) or duration <= 0.0 or duration > float(IngredientStatBoosts.get_effect(StringName(item_id))["duration"]): return false # Rejects invalid timers.
     if not MagicSave.valid(s.get("magic", {})): return false # Validate optional player magic while accepting legacy saves.
     if not ExplorationRecord.valid_snapshot(s.get("exploration", {})): return false # Validate optional map knowledge while accepting legacy saves.
+    if not BountySave.valid_snapshot(s.get("bounties", {})): return false # Validate accepted hunt, return and paid states while accepting older saves.
     for stack in s.inventory: # Validate every persisted entry before accepting the snapshot.
         if not stack is InventoryStack: return false # Reject incompatible or malformed saved state.
     for record in s.loot.values(): # Validate every persisted entry before accepting the snapshot.

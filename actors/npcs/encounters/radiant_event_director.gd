@@ -148,7 +148,7 @@ func _retire() -> void: # Release a safely departed radiant actor and restart th
 
 func _reset() -> void: # Restore the single-event scheduler after completion or external actor removal.
     if not _record_id.is_empty(): # Remove social state only after this unique event actor has departed.
-        LootSession.records.erase(_record_id) # Avoid accumulating records for actors that will never regenerate.
+        if not LootSession.records.get(_record_id, {}).get("bounty_pending", false): LootSession.records.erase(_record_id) # Preserve an accepted bounty issuer until the player returns for its promised reward.
     _record_id = "" # Release the retired transient identity.
     _kind = "" # Release the completed event type while retaining the no-repeat history.
     _actor = null # Drop the prior event actor reference.
@@ -161,7 +161,7 @@ func _discard_retired_records() -> void: # Clear saved transient identities that
         var record: Dictionary = LootSession.records[key] # Resolve the stored actor data without creating new social state.
         var offer: Dictionary = record.get("radiant_offer", {}) # Detect the fifth traveller even though it uses the canonical traveller role for transformation.
         var retired_radiant: bool = key.begins_with("npc:radiant_challenger:") or str(offer.get("kind", "")) == RadiantEventPhrases.SUNSET_WAIT # Include ordinary transient challengers and the special hidden vampire.
-        if retired_radiant and key != _record_id: # Preserve an active event while identifying expired session-local actors.
+        if retired_radiant and key != _record_id and not record.get("bounty_pending", false): # Preserve active events and original unpaid bounty issuers across loading.
             LootSession.records.erase(key) # Keep repeated play and save loads from retaining unreachable event records.
 
 func _choose_kind() -> String: # Cycle every authored encounter before reshuffling to keep spontaneous conversations varied.

@@ -104,6 +104,8 @@ func _villager_children() -> Array[Villager]:
 	for group: Array in _groups.values(): # Include recruited actors reparented under DynamicEntities so their deterministic definition is never duplicated.
 		for npc in group:
 			if is_instance_valid(npc) and npc is Villager and not villagers.has(npc): villagers.append(npc as Villager)
+	for npc: Node in get_tree().get_nodes_in_group("bounty_return_giver"): # Include recovered original issuers in ordinary population identity and budget checks.
+		if npc is Villager and not npc.is_queued_for_deletion() and not villagers.has(npc): villagers.append(npc as Villager) # Keep deterministic streaming from duplicating the same bounty source.
 	return villagers
 
 func _spawn(key: String, definitions: Array[Dictionary], point: Vector2):
