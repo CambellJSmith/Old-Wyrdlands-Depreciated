@@ -75,6 +75,7 @@ func _notification(what):
 func snapshot() -> Dictionary:
     for caster: Node in get_tree().get_nodes_in_group("magic_caster"): caster.persist() # Freeze exact elapsed NPC mana and statuses before the worker snapshot.
     for npc in get_tree().get_nodes_in_group("npc"):
+        if npc is Villager and npc.home_routine != null: npc.home_routine.persist() # Capture tagged household activity and actual room progress before freezing save records.
         if npc is Villager and npc._space == null: npc.persist_journey()
     var game = get_parent()
     var player = game.get_node("DynamicEntities/Player")

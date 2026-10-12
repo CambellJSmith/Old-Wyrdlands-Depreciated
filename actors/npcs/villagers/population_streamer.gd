@@ -235,3 +235,29 @@ func _link_party(group: Array[Villager]) -> void:
 	for npc in group:
 		var leader = leaders.get(npc.get_meta("leader_seed"))
 		if is_instance_valid(leader) and leader != npc and not npc.is_adventuring_with_player(): npc.follow_leader = weakref(leader) # Never restore generated formation leadership over a recruited player's party follower.
+
+func prepare_household(exterior: Node3D, key: String) -> void: # Admit an existing deterministic household before outdoor population callbacks are suspended.
+	for node: Node in get_tree().get_nodes_in_group("npc"): # Avoid re-sampling a household already present in the live population.
+		if node is Villager and node.home_routine != null and String(node.home_routine.home.key) == key: return # Preserve the same resident rather than admitting a duplicate.
+	var source: Dictionary = {} # Retain the household's existing sampler definition.
+	var group: String = "" # Retain original population streaming ownership.
+	var definitions: Array[Dictionary] = [] # Retain only this household's existing deterministic inhabitants.
+	var parent: Node = exterior.get_parent() # Resolve ordinary town ownership when present.
+	if parent != null and parent.has_meta("definition"): # Locate the ordinary settlement containing this exterior.
+		source = parent.get_meta("definition") # Reuse the actual accepted settlement definition.
+		var cell: Vector2i = Vector2i(floori(source.position.x / SettlementSampler.TOWN_CELL_SIZE), floori(source.position.y / SettlementSampler.TOWN_CELL_SIZE)) # Match the streamer's deterministic town key.
+		group = "town:%s" % cell # Preserve existing whole-population duplicate suppression.
+		definitions = _sampler.town(source) # Reuse the same authored resident identities and home assignments.
+	elif exterior.has_meta("world_position"): # Resolve an isolated homestead's deterministic sampler cell.
+		var point: Vector3 = exterior.get_meta("world_position") # Read its retained absolute placement.
+		var cell: Vector2i = Vector2i(floori(point.x / SettlementSampler.HOMESTEAD_CELL_SIZE), floori(point.z / SettlementSampler.HOMESTEAD_CELL_SIZE)) # Match the actual homestead streaming cell.
+		source = _sampler._settlements.sample_homestead(cell) # Reuse the accepted isolated-house definition.
+		if source.is_empty(): return # Leave rejected or preview-only buildings uninhabited.
+		group = "home:%s" % cell # Preserve original household population ownership.
+		definitions = _sampler.home(source) # Reuse the existing deterministic homesteader identity.
+	var selected: Array[Dictionary] = [] # Admit only owners of the house being entered.
+	for definition: Dictionary in definitions: # Inspect the bounded existing population descriptors.
+		if String(definition.get("home", {}).get("key", "")) == key: selected.append(definition) # Keep visitors and unrelated residents outside this household.
+	if selected.is_empty(): return # Keep empty or unsupported households unchanged.
+	var point: Vector3 = _terrain.local_to_world_position(_player.global_position) # Resolve the player's exterior position before interior teleportation.
+	_spawn(group, selected, Vector2(point.x, point.z)) # Admit through the normal cap, identity and persistence checks.

@@ -27,12 +27,12 @@ func town(definition: Dictionary) -> Array[Dictionary]:
     for i in range(6): result.append(_definition(points,"resident",definition.seed+i*113,i%3,starts[i]))
     for i in range(2): result.append(_definition(points,"knight_patrol",definition.seed+7919+i*113,9,starts[2+i*3]))
     result.append(SettlementWizardPopulation.town_resident(points, int(definition.seed))) # Keep a persistent wizard available independently from rare road traffic.
-    return result
+    return NpcHouseholdIdentity.assign_town(result, definition) # Associate the same deterministic residents with actual household plots.
 
 func home(definition: Dictionary) -> Array[Dictionary]:
     var points = _paths.home_walk_route(definition)
     if not route_safe(points): return []
-    return [_definition(points,"homesteader",definition.seed,definition.seed%3,0)]
+    return NpcHouseholdIdentity.assign_home([_definition(points,"homesteader",definition.seed,definition.seed%3,0)], definition) # Give the isolated inhabitant the correct house or wizard tower.
 
 func travellers(cell: Vector2i) -> Array[Dictionary]:
     if _cache.has(cell) and not _cache[cell].is_empty(): return _cache[cell]
@@ -204,10 +204,10 @@ func town_incremental(definition: Dictionary, scheduler: GenerationScheduler) ->
     for i in range(6): result.append(_definition(points,"resident",definition.seed+i*113,i%3,starts[i]))
     for i in range(2): result.append(_definition(points,"knight_patrol",definition.seed+7919+i*113,9,starts[2+i*3]))
     result.append(SettlementWizardPopulation.town_resident(points, int(definition.seed))) # Keep a persistent wizard available independently from rare road traffic.
-    return result
+    return NpcHouseholdIdentity.assign_town(result, definition) # Associate the same deterministic residents with actual household plots.
 
 func home_incremental(definition: Dictionary, scheduler: GenerationScheduler) -> Array[Dictionary]:
     _paths.local_routes(definition)
     var points = _paths.home_walk_route(definition)
     if not await route_safe_incremental(points, scheduler): return []
-    return [_definition(points,"homesteader",definition.seed,definition.seed%3,0)]
+    return NpcHouseholdIdentity.assign_home([_definition(points,"homesteader",definition.seed,definition.seed%3,0)], definition) # Give the isolated inhabitant the correct house or wizard tower.

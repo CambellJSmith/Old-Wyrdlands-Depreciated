@@ -8,6 +8,8 @@ const ADVENTURE_FOLLOW_STOP_DISTANCE: float = 2.5 # Leave comfortable space behi
 const ADVENTURE_CATCHUP_DISTANCE: float = 6.0 # Switch to sprint-capable pursuit before the player can outrun a companion.
 const ADVENTURE_SPEED_MARGIN: float = 1.5 # Let followers close distance instead of exactly matching the player's current movement speed.
 var _loot_record: Dictionary = {}
+var home_definition: Dictionary = {} # Retain detached ownership facts supplied by the population sampler.
+var home_routine: NpcHouseholdRoutine # Compose daily home life independently from combat and ordinary route movement.
 const SPECIES = ["human","human","orc","demon","ghost","zombie","fish_man","wizard","werewolf","knight","vampire","human","shadow_person"]
 const DIALOGUE_SPECIES: Array[String] = ["human", "orc", "ghost", "shadow_person"] # Define peaceful species that can enter the shared conversation system.
 var affection: AffectionState = AffectionState.new()
@@ -63,6 +65,7 @@ var _update_player: Node3D # Cache the active player for distance sampling.
 
 func configure(terrain: InfiniteTerrain, definition: Dictionary) -> void:
     _loot_record = LootSession.get_record("npc:%s:%d:%d"%[definition.role,definition.model,definition.seed],definition.seed,true)
+    home_definition = definition.get("home", {}).duplicate(true) # Retain the generated home without changing NPC save identity.
     _terrain = terrain
     _sampler = SettlementSampler.for_terrain(terrain)
     _route_sampler = VillagerPopulationSampler.new(terrain)
@@ -125,6 +128,7 @@ func ferry_arrived(end: int) -> void:
     _advance_after_wait = false
 
 func configure_space(space: Node3D, definition: Dictionary) -> void:
+    home_definition = definition.get("home", {}).duplicate(true) # Retain city-local household ownership.
     _space = space
     model_index = definition.model
     _peasant_model = model_index
@@ -166,6 +170,7 @@ func _to_world(point: Vector3) -> Vector3:
     if _space != null: return _space.to_local(point)
     return _terrain.local_to_world_position(point) if _dungeon == null else _dungeon.to_local(point)
 func _ground_height(point: Vector2) -> float:
+    if home_routine != null and home_routine.is_materialized(): return home_routine.room_floor_height(point, world_position.y) # Keep household combat grounded on the actual indoor storey.
     if is_instance_valid(ferry_route):
         var height = ferry_route.deck_height(point)
         if height!=null: return height
@@ -247,6 +252,7 @@ func _profile__ready() -> void:
         if (_werewolf_carrier or _vampire_carrier) and _loot_record.get(_night_form_key(),false): _replace_form(_night_model)
         _show_corpse()
     else: _update_werewolf_form()
+    set_household_home(home_definition) # Restore logical home occupancy only after health, model and collision exist.
 
 func _process(delta: float) -> void:
     # Timing scopes are inactive until a console recording begins.
@@ -267,11 +273,14 @@ func _profile__process(delta: float) -> void:
         if is_instance_valid(_ragdoll): # Keep loot reach and streaming anchored to the moving corpse.
             global_position = _ragdoll.get_body_position() # Follow the simulated pelvis without moving its sibling visual container.
             world_position = _to_world(global_position) # Preserve the corpse's current absolute position.
-            _loot_record.position = world_position # Persist falls and dragging through streaming and saves.
+            _loot_record["position"] = world_position # Persist corpse movement with a string key supported by the save codec.
+            if home_routine != null: home_routine.persist() # Keep household corpse coordinates tagged to their original home.
         equipment.update_pose()
         return
+    if home_routine != null: home_routine.pose.before_animation(self) # Remove preceding household joint offsets before advancing imported animation.
     _animation.advance(delta)
     _ground_feet()
+    if home_routine != null: home_routine.pose.apply(self, delta) # Apply reversible sleeping, seated and working presentation after ordinary pose evaluation.
     equipment.update_pose()
 
 static func werewolf_seed(seed_value: int) -> bool:
@@ -384,8 +393,10 @@ func _profile__physics_process(delta: float) -> void:
     _was_in_combat = fighting
     if _dialogue_owner != null and _dialogue_owner.get_ref() != null and not fighting: # Hold a conversing NPC in place while combat still updates.
         velocity = Vector3.ZERO # Stop route motion for the conversation.
+        if home_routine != null: home_routine.interrupt() # Wake or stand before ordinary conversation ownership takes over.
         _play("idle") # Keep the speaker visibly at rest.
         return # Preserve the route waypoint until the conversation ends.
+    if home_routine != null and home_routine.tick(delta, fighting or adventuring): return # Let peaceful household movement own actual room floors while combat and party following retain priority.
     if _visit_remaining > 0 and not fighting and not adventuring:
         _visit_remaining = maxf(0,_visit_remaining-delta)
         velocity = Vector3.ZERO
@@ -574,6 +585,7 @@ func set_active(active: bool) -> void:
     if not active and adventure != null and adventure.is_active(): # Keep recruited companions simulated even when ordinary population distance would throttle them.
         active = true # Preserve party following, protection and looting until explicit dismissal or death.
     if is_processing() == active and is_physics_processing() == active: # Avoid repeating processing and collision changes every streamer frame.
+        if home_routine != null: home_routine.apply_visibility() # Preserve indoor occupancy even when streaming activation is unchanged.
         return # Retain the current activation state.
     _update_cadence.reset() # Drop deferred time whenever streaming changes activation.
     if not active and combat != null: combat.cancel()
@@ -581,6 +593,7 @@ func set_active(active: bool) -> void:
     set_process(active)
     collision_layer = 4 if active and not health.is_dead() else 0 # Never restore the standing collision body beneath a corpse.
     collision_mask = 1|4 if active and not health.is_dead() and not is_instance_valid(ferry_riding) else 0 # Leave dead-body contacts to physical bones.
+    if home_routine != null: home_routine.apply_visibility() # Keep hidden or furniture-resting residents under their correct physical ownership.
 
 func _prepare_mesh(node: Node) -> void:
     if node is MeshInstance3D: node.custom_aabb = AABB(Vector3(-2,-1,-2),Vector3(4,4,4))
@@ -597,7 +610,8 @@ func receive_equipment_hit(hit: EquipmentHit):
 func _on_death():
     if adventure != null and adventure.is_active(): adventure.leave() # Remove dead companions from the persistent and runtime player party immediately.
     if is_instance_valid(ferry_riding): ferry_riding.release(self,ferry_riding.side)
-    _loot_record.position = world_position
+    _loot_record["position"] = world_position # Keep newly recorded death positions compatible with serialized dictionary keys.
+    if home_routine != null: home_routine.on_death() # Keep deaths in a visited home tagged to their household while preserving safe exterior identity.
     var player = get_tree().get_first_node_in_group("player")
     if player != null and _damage_source == player:
         var vitals = player.get_node_or_null("PlayerVitals")
@@ -811,6 +825,7 @@ func _exit_tree() -> void:
     if is_instance_valid(_ragdoll): # Keep sibling corpse lifetime tied to the persistent actor's streaming lifetime.
         _ragdoll.queue_free() # Prevent orphaned ragdoll bodies after unloading an NPC.
     NearbyActorIndex.invalidate() # Force subsequent perception queries to release this actor.
+    if home_routine != null: home_routine.persist() # Preserve household occupancy through ordinary population unloading.
     if _space == null: persist_journey()
 
 func can_talk() -> bool: # Expose eligibility without leaking actor implementation to the dialogue UI.
@@ -839,3 +854,10 @@ func set_encounter_destination(point: Vector2) -> void: # Steer a dedicated radi
     _wait = 0.0 # Remove patrol waiting while approaching or leaving.
     _state = "run" # Make the actor visibly hurry toward the encounter.
     _advance_after_wait = false # Avoid advancing the patrol during event steering.
+
+func set_household_home(definition: Dictionary) -> void: # Associate an existing ready resident with its real generated home.
+    home_definition = definition.duplicate(true) # Retain independent ownership facts without keeping exterior nodes alive.
+    if home_definition.is_empty() or health == null: return # Leave visitors, patrols and uninitialized actors unchanged.
+    if home_routine != null: return # Preserve an already configured household routine.
+    home_routine = NpcHouseholdRoutine.new() # Compose one lightweight actor-local behavior.
+    home_routine.configure(self, home_definition, _loot_record) # Restore the same persistent resident into its original household.
