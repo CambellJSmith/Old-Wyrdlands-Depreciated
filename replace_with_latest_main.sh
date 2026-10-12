@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-EXPECTED_REPOSITORY="cambelljsmith/uppersky"
+EXPECTED_REPOSITORY="cambelljsmith/oddity-wyrdlands"
 REMOTE_NAME="origin"
 REMOTE_BRANCH="main"
 
@@ -14,7 +14,7 @@ command -v git >/dev/null 2>&1 || fail "Git is not installed or is not available
 
 script_directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 repository_root="$(git -C "$script_directory" rev-parse --show-toplevel 2>/dev/null)" \
-    || fail "This script must be run from inside a Git checkout of CambellJSmith/UpperSky."
+    || fail "This script must be run from inside the Wyrdlands Git checkout."
 repository_root="$(cd -- "$repository_root" && pwd -P)"
 
 [[ "$repository_root" != "/" ]] || fail "Refusing to operate on the filesystem root."
@@ -33,7 +33,7 @@ normalized_origin="${normalized_origin#https://github.com/}"
 normalized_origin="${normalized_origin#http://github.com/}"
 normalized_origin="$(printf '%s' "$normalized_origin" | tr '[:upper:]' '[:lower:]')"
 [[ "$normalized_origin" == "$EXPECTED_REPOSITORY" ]] \
-    || fail "The '$REMOTE_NAME' remote is '$origin_url', not CambellJSmith/UpperSky."
+    || fail "The '$REMOTE_NAME' remote is '$origin_url', not the Wyrdlands repository."
 
 printf '%s\n' "WARNING: Replacing '$repository_root' with $REMOTE_NAME/$REMOTE_BRANCH."
 printf '%s\n' "All local commits, modifications, untracked files, ignored files, and generated data in this checkout will be deleted."
