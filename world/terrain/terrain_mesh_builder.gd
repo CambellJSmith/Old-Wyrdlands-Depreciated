@@ -132,7 +132,7 @@ func build_chunk_arrays(chunk_coordinate: Vector2i) -> Array:
     arrays[Mesh.ARRAY_COLOR] = colours # Assigns generated terrain colours and loose-soil grain masks.
     arrays[Mesh.ARRAY_TEX_UV] = uvs # Assigns seamless world-space texture coordinates.
     arrays[Mesh.ARRAY_INDEX] = indices # Assigns the regular-grid triangle index buffer.
-    return arrays
+    return StartingGraveTerrain.carve(arrays, chunk_coordinate) # Cuts the unique starting opening into the shared render and collision buffers.
 
 func mesh_from_arrays(arrays: Array) -> ArrayMesh:
     var terrain_mesh: ArrayMesh = ArrayMesh.new() # Creates the renderable mesh resource for this chunk.
