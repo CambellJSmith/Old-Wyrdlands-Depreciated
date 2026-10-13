@@ -1,0 +1,96 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://application/ui/main_menu/settings_panel.gd" id="script"]
+
+[node name="Settings" type="PanelContainer"]
+script = ExtResource("script")
+custom_minimum_size = Vector2(600, 590)
+
+[node name="Layout" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Layout"]
+text = "Settings"
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+
+[node name="SensitivityLabel" type="Label" parent="Layout"]
+text = "Look Sensitivity"
+layout_mode = 2
+
+[node name="Sensitivity" type="HSlider" parent="Layout"]
+layout_mode = 2
+min_value = 0.2
+max_value = 3
+step = 0.1
+custom_minimum_size = Vector2(500, 22)
+
+[node name="Invert" type="CheckButton" parent="Layout"]
+layout_mode = 2
+text = "Invert Vertical Look"
+
+[node name="Autosave" type="CheckButton" parent="Layout"]
+layout_mode = 2
+text = "Enable Autosaves"
+
+[node name="IntervalLabel" type="Label" parent="Layout"]
+text = "Autosave Interval In Seconds"
+layout_mode = 2
+
+[node name="Interval" type="HSlider" parent="Layout"]
+layout_mode = 2
+min_value = 30
+max_value = 300
+step = 30
+custom_minimum_size = Vector2(500, 22)
+
+[node name="MasterLabel" type="Label" parent="Layout"]
+text = "Master Volume"
+layout_mode = 2
+
+[node name="Master" type="HSlider" parent="Layout"]
+layout_mode = 2
+min_value = 0
+max_value = 1
+step = 0.05
+custom_minimum_size = Vector2(500, 22)
+
+[node name="MusicLabel" type="Label" parent="Layout"]
+text = "Menu Music Volume"
+layout_mode = 2
+
+[node name="Music" type="HSlider" parent="Layout"]
+layout_mode = 2
+min_value = 0
+max_value = 1
+step = 0.05
+custom_minimum_size = Vector2(500, 22)
+
+[node name="InterfaceLabel" type="Label" parent="Layout"]
+text = "Interface Volume"
+layout_mode = 2
+
+[node name="Interface" type="HSlider" parent="Layout"]
+layout_mode = 2
+min_value = 0
+max_value = 1
+step = 0.05
+custom_minimum_size = Vector2(500, 22)
+
+[node name="Status" type="Label" parent="Layout"]
+text = ""
+layout_mode = 2
+
+[node name="Apply" type="Button" parent="Layout"]
+layout_mode = 2
+custom_minimum_size = Vector2(200, 42)
+text = "Apply"
+alignment = 0
+
+[node name="Back" type="Button" parent="Layout"]
+layout_mode = 2
+custom_minimum_size = Vector2(200, 42)
+text = "Back"
+alignment = 0
+
