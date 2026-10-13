@@ -95,6 +95,14 @@ func _add_pit() -> void: # Closes the excavation with visible dirt walls and a s
     _quad(c, d, floor_d, floor_c, Vector3.FORWARD, Color(0.23, 0.14, 0.07, 1.0)) # Faces the southern dirt wall inward.
     _quad(d, a, floor_a, floor_d, Vector3.RIGHT, Color(0.28, 0.17, 0.09, 1.0)) # Faces the western dirt wall inward.
     _quad(floor_a, floor_b, floor_c, floor_d, Vector3.UP, Color(0.17, 0.10, 0.05, 1.0)) # Leaves an empty dirt floor below the opening.
+    var step_height: float = bottom + 0.65 # Provides a collapsed-earth foothold within the player's ordinary jump reach.
+    var step_back: float = _bounds.end.y - 0.70 # Keeps most of the empty grave floor unobstructed.
+    var step_a: Vector3 = Vector3(a.x, step_height, step_back) # Resolves the northwest dirt-step corner.
+    var step_b: Vector3 = Vector3(b.x, step_height, step_back) # Resolves the northeast dirt-step corner.
+    var step_c: Vector3 = Vector3(c.x, step_height, c.z) # Resolves the southeast dirt-step corner.
+    var step_d: Vector3 = Vector3(d.x, step_height, d.z) # Resolves the southwest dirt-step corner.
+    _quad(step_a, step_b, step_c, step_d, Vector3.UP, Color(0.29, 0.18, 0.09, 1.0)) # Makes a solid earth ledge at the ruptured grave's foot.
+    _quad(Vector3(a.x, bottom, step_back), Vector3(b.x, bottom, step_back), step_b, step_a, Vector3.FORWARD, Color(0.23, 0.14, 0.07, 1.0)) # Closes the ledge's inward-facing soil riser.
 
 func _quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, colour: Color) -> void: # Emits a solid excavation face into the terrain's ordinary collision buffers.
     var corners: PackedVector3Array = PackedVector3Array([a, b, c, a, c, d]) # Triangulates the rectangular pit face.
