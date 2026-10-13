@@ -46,6 +46,7 @@ func _run() -> void: # Exercises the actual new-game composition before isolated
     assert(not step_hit.is_empty() and absf(step_hit.position.y - floor_height - 0.65) < 0.001, "Open grave must have a solid exit foothold") # Verifies a real climb-out surface.
     var jump_height: float = FirstPersonPlayer.JUMP_VELOCITY * FirstPersonPlayer.JUMP_VELOCITY / (2.0 * float(ProjectSettings.get_setting("physics/3d/default_gravity"))) # Reads the existing player's theoretical jump reach.
     assert(step_hit.position.y - floor_height < jump_height - 0.1 and sampler.ground_height(Vector2.ZERO) - step_hit.position.y < jump_height - 0.1, "Both grave exit jumps must fit normal movement") # Keeps floor-to-step and step-to-rim jumps safely reachable.
+    _check_walls(starter, GraveyardLayout.starting_definition(), sampler, space, player.get_rid()) # Checks solid starting walls and both clear entrances.
     var marker_query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(Vector3(0.0, sampler.ground_height(Vector2.ZERO) + 0.6, -3.0), Vector3(0.0, sampler.ground_height(Vector2.ZERO) + 0.6, -1.0), 1) # Aims through the opened grave's intact headstone.
     assert(not space.intersect_ray(marker_query).is_empty(), "Headstone must be solid") # Verifies marker collision.
     var capsule_query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new() # Checks the real player capsule at the actual spawn.
@@ -80,7 +81,10 @@ func _run() -> void: # Exercises the actual new-game composition before isolated
     assert(incremental == definition, "Incremental and synchronous cemetery placement must agree") # Verifies matching candidate order and random consumption.
     var ordinary: Node3D = GraveyardGeometry.new().build(sampler, definition) # Builds the accepted ordinary cemetery.
     assert(int(ordinary.get_meta("open_grave_count")) == 0, "Ordinary cemeteries must keep their graves closed") # Reserves the unique opened grave for the start.
+    ordinary.position = terrain.world_to_local_position(ordinary.get_meta("world_position")) # Places the tested wilderness cemetery at its real world location.
     game.get_node("World/Graveyards").add_child(ordinary) # Makes the accepted ordinary POI available to real compass queries.
+    await physics_frame # Registers the ordinary cemetery wall collider.
+    _check_walls(ordinary, definition, sampler, space, player.get_rid()) # Checks rotated wilderness walls and both physical passages.
     streamer._cells[accepted_cell] = ordinary # Publishes the same root ownership used by live streaming.
     var compass: WorldCompass = game.get_node("WorldCompass") # Reads existing heading guidance.
     var compass_points: Array[Dictionary] = [] # Collects visible cemetery bearings independently of fallback markers.
@@ -103,5 +107,39 @@ func _run() -> void: # Exercises the actual new-game composition before isolated
     rebuilt.free() # Releases detached reconstructed scenery.
     game.queue_free() # Releases actual world and player resources.
     await process_frame # Allows complete scene teardown.
-    print("Graveyard checks passed: spawn, unique open grave, pit physics, solid markers, POIs, persistence, reservations, deterministic rebuild, worker parity, rebasing.") # Reports complete verified coverage.
+    print("Graveyard checks passed: spawn, unique open grave, pit physics, solid markers and walls, player/NPC entrances, POIs, persistence, reservations, deterministic rebuild, worker parity, rebasing.") # Reports complete verified coverage.
     quit() # Completes the regression process successfully.
+
+func _check_walls(cemetery: Node3D, definition: Dictionary, sampler: GraveyardSampler, space: PhysicsDirectSpaceState3D, excluded: RID) -> void: # Checks actual wall collision and both capsule-sized entrances.
+    var bounds: Rect2 = GraveyardLayout.wall_bounds(definition) # Reads authoritative perimeter dimensions.
+    var origin: Vector2 = definition["position"] # Reads the cemetery's absolute origin.
+    var yaw: float = definition["yaw"] # Reads the actual layout rotation.
+    var wall_point: Vector2 = Vector2(bounds.position.x, bounds.get_center().y) # Targets a solid side wall away from both entrances.
+    var inside: Vector2 = origin + (wall_point + Vector2(0.8, 0.0)).rotated(-yaw) # Starts just inside the solid wall.
+    var outside: Vector2 = origin + (wall_point - Vector2(0.8, 0.0)).rotated(-yaw) # Ends just outside the solid wall.
+    var height: float = maxf(sampler.ground_height(inside), sampler.ground_height(outside)) + 0.75 # Keeps the wall probe above the actual terrain.
+    var ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(Vector3(inside.x, height, inside.y), Vector3(outside.x, height, outside.y), 1) # Crosses the solid grey masonry.
+    ray.exclude = [excluded] # Avoids the player while checking wall collision.
+    var hit: Dictionary = space.intersect_ray(ray) # Reads actual solid perimeter collision.
+    assert(not hit.is_empty() and hit["collider"] == cemetery, "Grey graveyard walls must block movement") # Rejects decorative walls without real collision.
+    for entrance: Vector2 in GraveyardLayout.wall_entrances(definition): # Checks both opposing perimeter gaps.
+        var inward: Vector2 = Vector2(0.0, 1.0 if entrance.y == bounds.position.y else -1.0) # Points from the entrance toward its cemetery aisle.
+        for lateral: float in [-1.10, 0.0, 1.10]: # Exercises the opening centre and both side clearances.
+            var first: Vector2 = origin + (entrance + Vector2(lateral, 0.0) + inward * 0.8).rotated(-yaw) # Starts inside the physical wall envelope.
+            var last: Vector2 = origin + (entrance + Vector2(lateral, 0.0) - inward * 0.8).rotated(-yaw) # Ends outside the physical wall envelope.
+            var floor: float = maxf(sampler.ground_height(first), sampler.ground_height(last)) + 0.10 # Keeps the passage probe above actual ground.
+            for actor_radius: float in [0.40, 0.24]: # Matches the current player and ordinary NPC capsule radii.
+                var capsule: CapsuleShape3D = CapsuleShape3D.new() # Creates a physical passage probe.
+                capsule.radius = actor_radius # Matches the actor's actual footprint.
+                capsule.height = 1.8 if actor_radius > 0.3 else 1.65 # Matches the actor's current body height.
+                var query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new() # Configures continuous passage through the gap.
+                query.shape = capsule # Uses the same capsule geometry as actors.
+                query.transform = Transform3D(Basis.IDENTITY, Vector3(first.x, floor + capsule.height * 0.5, first.y)) # Starts the capsule in the actual entrance corridor.
+                query.motion = Vector3(last.x - first.x, 0.0, last.y - first.y) # Sweeps completely through the stone wall's envelope.
+                query.collision_mask = 1 # Matches the scenery layer included by player and NPC movement.
+                query.exclude = [excluded] # Ignores the player's existing collider.
+                assert(space.intersect_shape(query).is_empty(), "Entrances must have clear capsule starting positions") # Rejects hidden blockers at the opening edge.
+                var motion: PackedFloat32Array = space.cast_motion(query) # Sweeps a full actor capsule through the physical gap.
+                assert(motion.size() == 2 and is_equal_approx(motion[0], 1.0), "Players and NPCs must pass through both wall gaps") # Rejects masonry or collision spanning a passage.
+    for corner: Vector2 in [bounds.position, bounds.end, Vector2(bounds.position.x, bounds.end.y), Vector2(bounds.end.x, bounds.position.y)]: # Checks every perimeter corner against shared scenery reservations.
+        assert(corner.length() + GraveyardLayout.WALL_THICKNESS < GraveyardLayout.CLEARING_RADIUS, "Walls must fit within existing cemetery clearings") # Keeps scenery and road exclusions valid for the complete wall.
