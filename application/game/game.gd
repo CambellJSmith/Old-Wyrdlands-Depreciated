@@ -2,6 +2,7 @@ extends Node3D # Owns and initializes the active world, player, and developer in
 
 const PLAYER_SPAWN_PROBE_DISTANCE: float = 512.0 # Starts the player collider high enough to sweep down onto any expected terrain elevation.
 const PLAYER_SPAWN_CLEARANCE: float = 0.08 # Leaves a small separation above the collision surface after the downward shape cast.
+const PLAYER_SPAWN_REFINEMENT_DISTANCE: float = 16.0 # Refines the broad downward sweep into an accurate grounded capsule position.
 const TERRAIN_COLLISION_MASK: int = 1 # Restricts spawn placement queries to the terrain physics layer.
 const SPAWN_QUERY_ATTEMPTS: int = 3 # Allows physics synchronization more than one frame before using the height-sample fallback.
 const PLAYER_SPAWN_FALLBACK_CLEARANCE: float = 16.0 # Keeps the emergency sampled-height fallback far above all nearby terrain variation.
@@ -68,7 +69,12 @@ func _resolve_player_spawn_position(provisional_position: Vector3, sampled_heigh
         await get_tree().physics_frame # Waits for generated collision shapes to become queryable in the physics space.
         var safe_fraction: float = _cast_player_toward_terrain(downward_motion) # Finds the maximum safe fraction of the downward capsule motion.
         if safe_fraction < 1.0: # Detects a terrain collision along the complete downward sweep.
-            return provisional_position + downward_motion * safe_fraction + Vector3.UP * PLAYER_SPAWN_CLEARANCE # Returns the collision-safe player root with a small separation margin.
+            var safe_position: Vector3 = provisional_position + downward_motion * safe_fraction + Vector3.UP * PLAYER_SPAWN_CLEARANCE # Retains the broad sweep's conservative safe position.
+            _player.global_position = safe_position # Starts the precision sweep near actual graveyard ground.
+            var refinement_motion: Vector3 = Vector3.DOWN * PLAYER_SPAWN_REFINEMENT_DISTANCE # Avoids metre-scale rounding from the long broad sweep.
+            var refinement_fraction: float = _cast_player_toward_terrain(refinement_motion) # Rechecks the complete capsule through the short precision sweep.
+            if refinement_fraction < 1.0: return safe_position + refinement_motion * refinement_fraction + Vector3.UP * PLAYER_SPAWN_CLEARANCE # Places the player just above the actual solid ground.
+            return safe_position # Keeps the verified broad safe position if precision collision becomes unavailable.
     return Vector3(provisional_position.x, sampled_height + PLAYER_SPAWN_FALLBACK_CLEARANCE, provisional_position.z) # Falls back above the authored height sample rather than ever placing the player inside terrain.
 
 func _cast_player_toward_terrain(downward_motion: Vector3) -> float: # Queries how far the player's full collision shape can descend without intersecting terrain.
