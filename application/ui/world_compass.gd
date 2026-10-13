@@ -52,6 +52,7 @@ func _refresh_points() -> void:
 	var origin := Vector2(absolute.x, absolute.z)
 	var next: Array[Dictionary] = []
 	_collect_cells(get_node_or_null("../EnemyCamps"), "_cells", "camp", "⛺", origin, next)
+	_collect_cells(get_node_or_null("../World/Graveyards"), "_cells", "graveyard", "†", origin, next) # Includes streamed cemetery POIs in the existing heading guidance.
 	var settlements := get_node_or_null("../World/Settlements")
 	_collect_cells(settlements, "_towns", "town", "⌂", origin, next)
 	_collect_cells(settlements, "_homes", "home", "⌂", origin, next)
