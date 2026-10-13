@@ -7,13 +7,15 @@ var _colours: PackedColorArray # Preserves interpolated terrain and dirt colours
 var _uvs: PackedVector2Array # Preserves world-space surface coordinates.
 var _indices: PackedInt32Array = PackedInt32Array() # Retains only ground triangles outside the grave opening.
 var _bounds: Rect2 # Holds the opening in the owning chunk's local coordinates.
+var _height_sampler: TerrainHeightSampler # Supplies final biome-shaped terrain for exact rim heights.
 var _origin: Vector2 # Converts chunk-local corners into stable absolute coordinates.
 
-static func carve(arrays: Array, coordinate: Vector2i) -> Array: # Removes the opening from both synchronous and worker-generated terrain.
+static func carve(arrays: Array, coordinate: Vector2i, height_sampler: TerrainHeightSampler) -> Array: # Removes the opening from both synchronous and worker-generated terrain.
     var origin: Vector2 = Vector2(coordinate) * TerrainConfiguration.CHUNK_SIZE # Resolves the current chunk's absolute origin.
     var area: Rect2 = Rect2(origin, Vector2.ONE * TerrainConfiguration.CHUNK_SIZE) # Resolves the current chunk footprint.
     if not area.intersects(GraveyardLayout.OPEN_BOUNDS): return arrays # Leaves every unrelated terrain chunk unchanged.
     var cutter: StartingGraveTerrain = StartingGraveTerrain.new() # Allocates private clipping buffers for this affected chunk.
+    cutter._height_sampler = height_sampler # Reuses the worker-owned or synchronous authoritative terrain sampler.
     return cutter._carve(arrays, coordinate, origin) # Keeps workers free of shared mutable state and rendering resources.
 
 func _carve(arrays: Array, coordinate: Vector2i, origin: Vector2) -> Array: # Clips only intersecting terrain triangles while preserving the original grid prefix.
@@ -78,12 +80,12 @@ func _append_polygon(polygon: PackedInt32Array) -> void: # Triangulates a retain
         _indices.append_array(PackedInt32Array([polygon[0], polygon[index], polygon[index + 1]])) # Preserves the terrain's clockwise front faces.
 
 func _add_pit() -> void: # Closes the excavation with visible dirt walls and a solid empty floor.
-    var top: float = TerrainHeightSampler.SPAWN_FLAT_HEIGHT # Matches the guaranteed flat starting patch beneath the whole opening.
+    var top: float = _rim_height(Vector2.ZERO) # Reads final rendered elevation after biome shaping.
     var bottom: float = top - GraveyardLayout.OPEN_DEPTH # Resolves the excavated floor elevation.
-    var a: Vector3 = Vector3(_bounds.position.x, top, _bounds.position.y) # Resolves the northwest rim corner.
-    var b: Vector3 = Vector3(_bounds.end.x, top, _bounds.position.y) # Resolves the northeast rim corner.
-    var c: Vector3 = Vector3(_bounds.end.x, top, _bounds.end.y) # Resolves the southeast rim corner.
-    var d: Vector3 = Vector3(_bounds.position.x, top, _bounds.end.y) # Resolves the southwest rim corner.
+    var a: Vector3 = Vector3(_bounds.position.x, _rim_height(_bounds.position + _origin), _bounds.position.y) # Resolves the northwest rim corner.
+    var b: Vector3 = Vector3(_bounds.end.x, _rim_height(Vector2(_bounds.end.x, _bounds.position.y) + _origin), _bounds.position.y) # Resolves the northeast rim corner.
+    var c: Vector3 = Vector3(_bounds.end.x, _rim_height(_bounds.end + _origin), _bounds.end.y) # Resolves the southeast rim corner.
+    var d: Vector3 = Vector3(_bounds.position.x, _rim_height(Vector2(_bounds.position.x, _bounds.end.y) + _origin), _bounds.end.y) # Resolves the southwest rim corner.
     var floor_a: Vector3 = Vector3(a.x, bottom, a.z) # Resolves the northwest floor corner.
     var floor_b: Vector3 = Vector3(b.x, bottom, b.z) # Resolves the northeast floor corner.
     var floor_c: Vector3 = Vector3(c.x, bottom, c.z) # Resolves the southeast floor corner.
@@ -103,3 +105,14 @@ func _quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, colo
         _normals.append(normal) # Uses the actual wall or floor normal.
         _colours.append(colour) # Applies layered dirt appearance.
         _uvs.append(Vector2(corner.x + _origin.x, corner.z + _origin.y) * TerrainConfiguration.TERRAIN_UV_SCALE) # Preserves the terrain shader's absolute surface detail.
+
+func _rim_height(point: Vector2) -> float: # Interpolates final ground triangles around the excavation rim.
+    var spacing: float = TerrainConfiguration.CHUNK_SIZE / float(TerrainConfiguration.CHUNK_RESOLUTION - 1) # Matches actual terrain mesh spacing.
+    var corner: Vector2 = (point / spacing).floor() * spacing # Resolves the owning terrain quad.
+    var fraction: Vector2 = (point - corner) / spacing # Resolves position within the rendered quad.
+    var a: float = _height_sampler.sample_height(corner.x, corner.y) # Reads the northwest final terrain corner.
+    var b: float = _height_sampler.sample_height(corner.x + spacing, corner.y) # Reads the northeast final terrain corner.
+    var c: float = _height_sampler.sample_height(corner.x, corner.y + spacing) # Reads the southwest final terrain corner.
+    if fraction.x + fraction.y <= 1.0: return a + (b - a) * fraction.x + (c - a) * fraction.y # Matches the first terrain triangle.
+    var d: float = _height_sampler.sample_height(corner.x + spacing, corner.y + spacing) # Reads the southeast final terrain corner.
+    return d + (c - d) * (1.0 - fraction.x) + (b - d) * (1.0 - fraction.y) # Matches the second terrain triangle.
