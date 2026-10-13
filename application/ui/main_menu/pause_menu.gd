@@ -159,9 +159,10 @@ func _exit_confirmed() -> void: # Applies the pending load or save-and-exit exac
     var destination: String = _pending # Retains the consented destination before clearing state.
     _pending = "" # Makes repeated consent harmless.
     if destination == "desktop": get_tree().quit(); return # Exits only after durable saving succeeded.
-    var result: Error = get_tree().change_scene_to_file(TITLE_SCENE) # Returns to the independent title scene.
+    var tree: SceneTree = get_tree() # Retains tree ownership before scene replacement removes this controller.
+    var result: Error = tree.change_scene_to_file(TITLE_SCENE) # Returns to the independent title scene.
     if result != OK: $Root/Status.text = "Game Saved But Could Not Open Main Menu" # Retains the paused current world when scene loading fails.
-    else: get_tree().paused = false # Permits the incoming title scene to initialize.
+    else: tree.paused = false # Permits the incoming title scene to initialize through the retained tree reference.
 
 func _exit_tree() -> void: # Joins any private catalogue before releasing the pause owner.
     if _task >= 0: WorkerThreadPool.wait_for_task_completion(_task) # Keeps detached file work inside its owner lifetime.

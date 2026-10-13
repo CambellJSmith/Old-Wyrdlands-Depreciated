@@ -4,7 +4,7 @@ class_name WaterBodyPlan # Exposes the shared body planner to terrain, workers a
 # Each province is a closed watershed: lakes are terminal sinks, not implicit oceans.
 # River reaches have explicit downhill connections and spring-fed upstream caps.
 # Dry provincial borders make the infinite-world drainage contract independent of chunk order.
-const GENERATION_VERSION: int = 2 # Identifies the basin terrain revision for save relocation.
+const GENERATION_VERSION: int = WorldGenerationIdentity.REVISION # Identifies the basin terrain revision for save relocation.
 const GRID_SPACING: float = TerrainConfiguration.CHUNK_SIZE / float(TerrainConfiguration.CHUNK_RESOLUTION - 1) # Matches the exact rendered ground vertex spacing.
 const BANK_GUARD_WIDTH: float = GRID_SPACING * 2.0 # Keeps containing banks wider than one ground triangle.
 const SHORE_WIDTH: float = 48.0 # Grades a containing bank around each body footprint.

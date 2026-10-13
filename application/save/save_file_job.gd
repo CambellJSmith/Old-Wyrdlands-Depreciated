@@ -38,16 +38,18 @@ static func write_file(folder: String, slot: String, data: Dictionary) -> String
 
 static func read_file(path: String) -> Dictionary: # Read and validate save files independently of gameplay nodes.
     var file: FileAccess = FileAccess.open(path,FileAccess.READ) # Open a separate reader for each private validation pass.
-    if file == null or file.get_length() > SaveSystem.MAX_FILE_BYTES: return {} # Reject unavailable or oversized files before parsing.
+    if file == null or file.get_length() > SaveFormat.MAX_FILE_BYTES: return {} # Reject unavailable or oversized files before parsing.
     var parser: JSON = JSON.new() # Keep the parser private to this validation call.
     if parser.parse(file.get_as_text()) != OK: return {} # Reject invalid JSON without altering the destination.
     var parsed: Variant = parser.data # Read the validated parser result.
-    if not parsed is Dictionary or parsed.get("version") != SaveSystem.VERSION or parsed.get("world_seed") != TerrainHeightSampler.WORLD_SEED or not SaveCodec.valid(parsed.get("state")): return {} # Require the supported envelope and bounded codec payload.
+    if not parsed is Dictionary or parsed.get("version") != SaveFormat.VERSION or parsed.get("world_seed") != WorldGenerationIdentity.SEED or not SaveCodec.valid(parsed.get("state")): return {} # Require the supported envelope and bounded codec payload.
     var generation: Variant = parsed.get("generation_version", 1) # Supports legacy envelopes while checking world-generation compatibility.
-    if not (generation is int or generation is float) or generation < 1 or generation > WaterBodyPlan.GENERATION_VERSION or float(generation) != floorf(float(generation)): return {} # Rejects malformed or newer generation revisions without modifying saves.
+    if not (generation is int or generation is float) or generation < 1 or generation > WorldGenerationIdentity.REVISION or float(generation) != floorf(float(generation)): return {} # Rejects malformed or newer generation revisions without modifying saves.
     var state: Variant = SaveCodec.decode(parsed.state) # Create private decoded state for semantic validation.
     if not valid_state(state): return {} # Reject structurally valid payloads with invalid gameplay state.
     state["generation_version"] = int(parsed.get("generation_version", 1)) # Marks old terrain saves for safe exterior relocation without discarding progress.
+    var stamp: Variant = parsed.get("saved_unix_ms", 0) # Supports precise ordering while retaining legacy save compatibility.
+    state["saved_unix_ms"] = int(stamp) if (stamp is int or stamp is float) and is_finite(float(stamp)) and stamp >= 0 and stamp < 9007199254740991 else 0 # Rejects malformed timing metadata without changing validated gameplay.
     return state # Return only a fully verified decoded snapshot.
 
 
@@ -114,4 +116,3 @@ static func valid_state(s: Variant) -> bool: # Validate a private decoded snapsh
         var shrine = s.shrines[key] # Read the persisted field for semantic validation.
         if not key is Vector2i or not shrine is Dictionary or shrine.get("id") != key or not shrine.get("position") is Vector3 or not shrine.get("landing") is Vector3 or not shrine.get("title") is String or not (shrine.get("yaw") is float or shrine.get("yaw") is int): return false # Reject incompatible or malformed saved state.
     return (s.starting_pair == null or s.starting_pair is DungeonPairDefinition) and (s.active_pair == null or s.active_pair is DungeonPairDefinition) # Require valid optional dungeon identities.
-

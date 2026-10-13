@@ -6,7 +6,7 @@ const GAME_SCENE: String = "res://application/game/game.tscn" # Retains the exis
 @onready var _credits: Control = $Credits # Presents attribution through an authored scrolling panel.
 @onready var _notice: Label = $Notice # Reports catalogue progress and safe transition failures.
 @onready var _confirmation: ConfirmationDialog = $Confirmation # Owns deliberate new, load, and quit consent.
-@onready var _name_field: LineEdit = $Confirmation/PlaythroughName # Captures a readable new-playthrough identity.
+@onready var _name_field: LineEdit = $Confirmation/Content/PlaythroughName # Captures a readable new-playthrough identity.
 @onready var _audio: Node = $MenuAudio # Owns original ambience and selection feedback.
 var _catalogue: MenuSaveCatalogue # Retains the detached catalogue while its worker runs.
 var _task: int = -1 # Bounds catalogue work to one outstanding scan.
@@ -85,10 +85,11 @@ func _continue() -> void: # Confirms the newest verified saved point.
 func _new() -> void: # Presents separate-playthrough consent and naming.
     _pending = "new" # Retains the exact displayed action.
     _pending_save.clear() # Releases any preceding load identity.
+    _confirmation.get_node("Content").visible = true # Shows the editor-authored named-playthrough form only for new setup.
     _name_field.visible = true # Shows naming only for new-playthrough setup.
     _name_field.text = "New Playthrough" # Supplies an editable readable identity.
     _confirmation.title = "New Game" # Gives the native modal a clear action label.
-    _confirmation.dialog_text = "Start A New Playthrough?\nExisting Saved Games Will Be Kept.\n\nPlaythrough Name" # Describes preservation before consent.
+    _confirmation.dialog_text = "" # Leaves the native message area empty while the composed naming form is active.
     _confirmation.popup_centered(Vector2i(470, 210)) # Opens a bounded native modal.
     _name_field.grab_focus() # Lets keyboard users name the playthrough immediately.
     _name_field.select_all() # Makes replacing the suggested name easy.
@@ -97,6 +98,7 @@ func _choose_load(entry: Dictionary) -> void: # Retains and displays the exact s
     if _transitioning: return # Rejects duplicate transitions.
     _pending = "load" # Identifies the consented gameplay transition.
     _pending_save = entry.duplicate() # Keeps selection stable while the modal is open.
+    _confirmation.get_node("Content").visible = false # Removes new-playthrough form controls from load consent.
     _name_field.visible = false # Leaves naming outside load confirmation.
     _confirmation.title = "Load Game" # Labels the actual operation.
     _confirmation.dialog_text = "Load The Selected Save From %s?" % entry.name # Names the selected playthrough.
@@ -130,6 +132,7 @@ func _restore_focus() -> void: # Restores keyboard and controller navigation aft
 
 func _quit() -> void: # Routes application exit through explicit consent.
     _pending = "quit" # Records the operation shown in the native modal.
+    _confirmation.get_node("Content").visible = false # Removes new-playthrough form controls from exit consent.
     _name_field.visible = false # Keeps playthrough naming outside desktop exit.
     _confirmation.title = "Quit Game" # Labels the actual destination.
     _confirmation.dialog_text = "Quit Wyrdlands?" # Makes application exit reviewable.
@@ -141,9 +144,9 @@ func _confirmed() -> void: # Applies only the pending action while guarding repe
     if _pending == "new": # Prepares a clean separately saved playthrough.
         var folder: String = MenuSaveCatalogue.new_playthrough(_name_field.text) # Creates the new destination without overwriting old saves.
         if folder.is_empty(): _notice.text = "Could Not Create New Playthrough"; _restore_focus(); return # Keeps the title menu active after disk failure.
-        SaveSystem.requested_folder = folder # Supplies the destination to the existing gameplay save owner.
-        SaveSystem.requested_new_game = true # Bypasses automatic legacy-slot resume for this one startup.
-        SaveSystem.requested_load = "" # Removes any stale previous load request.
+        GameSessionRequest.folder = folder # Supplies the destination to the existing gameplay save owner.
+        GameSessionRequest.new_game = true # Bypasses automatic legacy-slot resume for this one startup.
+        GameSessionRequest.slot = "" # Removes any stale previous load request.
     elif _pending == "load": # Revalidates disk contents at the exact point of scene transition.
         var folder: String = str(_pending_save.get("folder", "")) # Resolves the retained catalogue destination.
         var slot: String = str(_pending_save.get("slot", "")) # Resolves the retained saved point.
@@ -153,18 +156,18 @@ func _confirmed() -> void: # Applies only the pending action while guarding repe
             _restore_focus() # Returns to the actual selected child screen.
             _scan() # Refreshes current file availability.
             return # Leaves all previous progress intact.
-        SaveSystem.requested_new_game = false # Keeps restored gameplay on the explicit load path.
-        SaveSystem.requested_folder = folder # Preserves the selected playthrough destination for future saves.
-        SaveSystem.requested_load = slot # Restores the exact selected saved point.
+        GameSessionRequest.new_game = false # Keeps restored gameplay on the explicit load path.
+        GameSessionRequest.folder = folder # Preserves the selected playthrough destination for future saves.
+        GameSessionRequest.slot = slot # Restores the exact selected saved point.
     else: return # Rejects stale confirmation without an active action.
     _transitioning = true # Locks all further title activation before changing scenes.
     _notice.text = "Loading World" # Explains the next transition.
     var result: Error = get_tree().change_scene_to_file(GAME_SCENE) # Instantiates gameplay only after an explicit new or load choice.
     if result != OK: # Recovers from a unavailable gameplay scene.
         _transitioning = false # Makes the title menu interactive again.
-        SaveSystem.requested_new_game = false # Clears the rejected transition intent.
-        SaveSystem.requested_load = "" # Prevents later accidental loading of the rejected selection.
-        SaveSystem.requested_folder = "" # Releases the rejected gameplay destination.
+        GameSessionRequest.new_game = false # Clears the rejected transition intent.
+        GameSessionRequest.slot = "" # Prevents later accidental loading of the rejected selection.
+        GameSessionRequest.folder = "" # Releases the rejected gameplay destination.
         _notice.text = "Could Not Open The Game Scene" # Reports the failure visibly.
         _restore_focus() # Restores native action focus.
 

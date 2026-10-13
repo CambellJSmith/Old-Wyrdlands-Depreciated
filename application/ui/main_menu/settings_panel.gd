@@ -6,6 +6,8 @@ func _ready() -> void: # Loads persisted preferences and connects native actions
     MenuSettings.load_preferences() # Reuses validated shared preference ownership.
     $Layout/Apply.pressed.connect(_apply) # Persists and applies deliberate configuration changes.
     $Layout/Back.pressed.connect(closed.emit) # Returns without applying pending edits.
+    for name: String in ["Sensitivity", "Interval", "Master", "Music", "Interface"]: # Keeps numeric previews synchronized with each native slider.
+        (get_node("Layout/" + name) as HSlider).value_changed.connect(_refresh_labels) # Updates only preference labels when a control changes.
 
 func present() -> void: # Refreshes controls when settings are deliberately opened.
     $Layout/Sensitivity.value = MenuSettings.look_sensitivity # Shows the active mouse and controller scale.
@@ -16,6 +18,7 @@ func present() -> void: # Refreshes controls when settings are deliberately open
     $Layout/Music.value = MenuSettings.music_volume # Shows menu ambience level.
     $Layout/Interface.value = MenuSettings.interface_volume # Shows UI feedback level.
     $Layout/Status.text = "" # Clears an earlier persistence outcome.
+    _refresh_labels() # Shows exact pending values alongside the native controls.
     $Layout/Sensitivity.grab_focus() # Gives controller users an immediate adjustable control.
 
 func _apply() -> void: # Copies bounded native values into shared settings ownership.
@@ -40,3 +43,10 @@ func navigate(event: InputEvent) -> bool: # Supports the project's explicit cont
         elif focus is Button: (focus as Button).pressed.emit() # Activates Apply or Back through native actions.
         return true # Avoids duplicate activation through lower handlers.
     return false # Leaves slider and directional navigation to native controls.
+
+func _refresh_labels(_value: float = 0.0) -> void: # Shows exact native control values before the player applies changes.
+    $Layout/SensitivityLabel.text = "Look Sensitivity  %.1f×" % float($Layout/Sensitivity.value) # Identifies the current shared look scale.
+    $Layout/IntervalLabel.text = "Autosave Interval  %d Seconds" % int($Layout/Interval.value) # Identifies the selected periodic save cadence.
+    $Layout/MasterLabel.text = "Master Volume  %d%%" % roundi(float($Layout/Master.value) * 100.0) # Shows the full application mix preference.
+    $Layout/MusicLabel.text = "Menu Music Volume  %d%%" % roundi(float($Layout/Music.value) * 100.0) # Shows the original menu ambience preference.
+    $Layout/InterfaceLabel.text = "Interface Volume  %d%%" % roundi(float($Layout/Interface.value) * 100.0) # Shows the native menu feedback preference.
