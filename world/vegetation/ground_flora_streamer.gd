@@ -182,7 +182,7 @@ func _sample_species(species: int, chunk_origin: Vector2, transforms: Array[Tran
     for cell_z in range(min_z, max_z + 1):
         for cell_x in range(min_x, max_x + 1):
             var candidate := _get_candidate(cell_x, cell_z, cell_size, JITTERS[species], SALTS[species])
-            if not _inside_chunk(candidate, chunk_origin) or _camp_sampler.is_clearing(candidate) or _settlement_sampler.is_clearing(candidate) or WayshrineSampler.for_terrain(_terrain).is_clearing(candidate):
+            if not _inside_chunk(candidate, chunk_origin) or GraveyardSampler.for_terrain(_terrain).is_clearing(candidate) or _camp_sampler.is_clearing(candidate) or _settlement_sampler.is_clearing(candidate) or WayshrineSampler.for_terrain(_terrain).is_clearing(candidate):
                 continue
             if BiomeProfile.vegetation_weight(candidate) < 0.5:
                 continue
@@ -439,7 +439,7 @@ func _sample_species_incremental(species: int, chunk_origin: Vector2, transforms
         for cell_x in range(min_x, max_x + 1):
             if not await scheduler.checkpoint(): return
             var candidate := _get_candidate(cell_x, cell_z, cell_size, JITTERS[species], SALTS[species])
-            if not _inside_chunk(candidate, chunk_origin) or _camp_sampler.is_clearing(candidate) or _settlement_sampler.is_clearing(candidate) or WayshrineSampler.for_terrain(_terrain).is_clearing(candidate):
+            if not _inside_chunk(candidate, chunk_origin) or GraveyardSampler.for_terrain(_terrain).is_clearing(candidate) or _camp_sampler.is_clearing(candidate) or _settlement_sampler.is_clearing(candidate) or WayshrineSampler.for_terrain(_terrain).is_clearing(candidate):
                 continue
             if BiomeProfile.vegetation_weight(candidate) < 0.5:
                 continue
@@ -484,6 +484,7 @@ func _build_incremental(cell: Vector2i, scheduler: GenerationScheduler):
     for z in range(shrine_first.y,shrine_last.y+1):
         for x in range(shrine_first.x,shrine_last.x+1):
             await WayshrineSampler.for_terrain(_terrain).sample_cell_incremental(Vector2i(x,z),scheduler)
+    await GraveyardSampler.for_terrain(_terrain).prepare_area(Rect2(origin_point, Vector2.ONE * TerrainConfiguration.CHUNK_SIZE), scheduler) # Budgets cemetery reservations before sparse-flora sampling.
     var origin = Vector2(cell)*TerrainConfiguration.CHUNK_SIZE
     var batches: Dictionary[int, Array] = {} # Retain only non-grass species candidates.
     for species in range(SPECIES_NAMES.size()):
