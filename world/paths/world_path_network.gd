@@ -392,6 +392,7 @@ func get_local_mask(point: Vector2, grass: bool = false, padding: float = 0.0) -
     return mask
 
 func obstructed(point: Vector2) -> bool:
+    if GraveyardSampler.for_terrain(_terrain).is_clearing(point, 6.0): return true # Routes generated roads around reserved cemetery POI footprints.
     if _settlements._ground.is_clearing(point): return true
     var home := _settlements.sample_homestead(Vector2i((point/SettlementSampler.HOMESTEAD_CELL_SIZE).floor()))
     if not home.is_empty() and home.bounds.grow(2.0).has_point(SettlementSampler.rotate(point-home.position,-home.yaw)): return true

@@ -274,6 +274,7 @@ func _build_incremental(cell: Vector2i, scheduler: GenerationScheduler):
     for z in range(shrine_first.y,shrine_last.y+1):
         for x in range(shrine_first.x,shrine_last.x+1):
             await WayshrineSampler.for_terrain(_terrain).sample_cell_incremental(Vector2i(x,z),scheduler)
+    await GraveyardSampler.for_terrain(_terrain).prepare_area(Rect2(origin_point, Vector2.ONE * TerrainConfiguration.CHUNK_SIZE), scheduler) # Budgets cemetery reservations before per-candidate scenery queries.
     var placements = await _sampler.sample_chunk_incremental(cell,_mesh_library.get_boulder_variant_count(),scheduler)
     if not is_inside_tree() or not _desired_chunks.has(cell) or _chunks.has(cell):
         _building.erase(cell) # Release stale generation without restarting sampling.

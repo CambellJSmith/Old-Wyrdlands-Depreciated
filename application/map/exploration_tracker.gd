@@ -112,6 +112,7 @@ func _discover_landmarks() -> void: # Inspect streamed locations without procedu
         var world: Vector3 = shrine.position # Use the actual activated landmark's stable absolute coordinate.
         record.add_marker("wayshrine:%s" % shrine.id, shrine.title, Vector2(world.x, world.z), "wayshrine") # Preserve activated destination knowledge without revealing additional geography.
     _discover_cells(get_node("../EnemyCamps"), "_cells", "camp") # Record precisely visited camp centres.
+    _discover_cells(get_node("../World/Graveyards"), "_cells", "graveyard") # Records streamed cemeteries as persistent discovered POIs.
     _discover_cells(get_node("../World/Settlements"), "_towns", "town") # Record precisely visited settlement centres.
     _discover_cells(get_node("../World/Settlements"), "_homes", "home") # Record precisely visited homestead centres.
     var entrances: Node = get_node_or_null("../DynamicEntities/DungeonEntrances") # Read already streamed cave entrances.
@@ -135,6 +136,9 @@ func _discover_cells(owner: Node, property: String, kind: String) -> void: # Reu
             if CityGeometry.is_city(definition): # Give actual cities their existing canonical names.
                 title = CityGeometry.city_name(definition.seed) # Match dialogue and city entry labels.
                 marker_kind = "city" # Select the city marker glyph.
+        if kind == "graveyard": # Discovers a cemetery when the player actually enters its reserved footprint.
+            title = String(root.get_meta("poi_title", "Graveyard")) # Preserves the special starting cemetery's POI name.
+            if player_point.distance_to(Vector2(world.x, world.z)) < GraveyardLayout.CLEARING_RADIUS: record.add_marker("graveyard:%s" % key, title, Vector2(world.x, world.z), kind) # Persists graveyard discovery through the existing exploration save.
         _discover("%s:%s" % [kind, key], title, Vector2(world.x, world.z), marker_kind) # Require precise exploration of the landmark's footprint.
 
 func _discover(id: String, title: String, point: Vector2, kind: String) -> void: # Separate landmark discovery from nearby terrain visibility.

@@ -132,6 +132,7 @@ func _glyph(kind: String) -> String: # Map marker types to simple font-supported
         "bounty_return": return "$" # Identify the original issuer's earned reward destination.
         "city": return "♜" # Identify a city destination.
         "camp": return "△" # Identify a camp destination.
+        "graveyard": return "†" # Identifies discovered cemetery POIs with a dedicated map glyph.
         "cave": return "▣" # Identify a cave entrance.
         "home", "town": return "⌂" # Identify a settlement or home.
         "wayshrine": return "◇" # Identify a wayshrine destination.

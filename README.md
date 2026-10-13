@@ -2,7 +2,7 @@
 
 Wyrdlands is a first-person procedural open-world RPG in active development with Godot 4.7.
 
-The current game is built around exploring a deterministic, continuously streamed world on foot: crossing wilderness and distinct biome regions, finding camps, homesteads and towns, entering procedural cave dungeons, fighting and looting NPCs, collecting and equipping weapons, discovering wayshrines, and returning to the same persistent world through the save system.
+The current game is built around exploring a deterministic, continuously streamed world on foot: crossing wilderness and distinct biome regions, finding camps, graveyards, homesteads and towns, entering procedural cave dungeons, fighting and looting NPCs, collecting and equipping weapons, discovering wayshrines, and returning to the same persistent world through the save system.
 
 This README describes the game as it currently exists on `main`. It is intended as a current-state overview rather than a development changelog.
 
@@ -19,7 +19,7 @@ Wyrdlands currently combines these playable systems:
 - Shared player/NPC health and melee combat.
 - Armed and unarmed NPC combat driven by an affection/hostility system.
 - Lootable chests and defeated NPC inventories.
-- Procedural camps, medieval homes, towns, fortified city entrances, terrain-aware roads and bridges.
+- Procedural camps, graveyard POIs, medieval homes, towns, fortified city entrances, terrain-aware roads and bridges.
 - Procedural cliff entrances and deterministic cave-dungeon interiors.
 - Peasants, orcs, wizards, knights, kings, Shadow Sentinels, demons, ghosts, zombies and fish-men, plus night-transforming werewolves and vampires.
 - Discoverable wayshrines with fast travel between activated shrines.
@@ -62,6 +62,12 @@ The overworld has a continuous day/night cycle with sun, moon, sky, fog and envi
 The world streams varied low-poly trees, closely fitted boulder collision, shrubs, flora and dense ground cover around the player. Placement shares reservations with roads, settlements, camps and other structures.
 
 Grass combines nearby instanced blade meshes with distant shading in the existing terrain material. Density drops at 42 and 65 metres; blades shorten and disappear by 95 metres as ground shading takes over. Both representations use shared road, shoreline, biome and clearing masks and stable world coordinates. This reduces distant geometry without an extra terrain render pass; performance still depends on the scene and hardware.
+
+### Graveyards
+
+New games begin in Awakening Graveyard beside one empty, open grave with dirt mounds scattered outward as though it burst open. The other graves remain closed. The opening has actual terrain and collision walls and a floor, rather than a visual surface laid over intact ground. Existing saves keep their saved position.
+
+Wilderness graveyards contain dirt graves and varied classic stone headstones, crosses, pointed slabs, stepped markers, and obelisks. They appear as compass POIs, gain persistent map markers when visited, and reserve their footprints against roads and scenery. See [Graveyards](world/graveyards/README.md) for composition and verification.
 
 ### Camps
 
@@ -137,7 +143,7 @@ Health, stamina and mana appear as clockwise concentric rings in the top right. 
 
 ### Compass
 
-A heading-relative compass shows cardinal directions and nearby undiscovered camps, homes, towns, cities and caves. Inside cities it marks the castle, gate, square and nearby houses. Only forward-facing bearings are drawn in the visible bar.
+A heading-relative compass shows cardinal directions and nearby undiscovered camps, graveyards, homes, towns, cities and caves. Inside cities it marks the castle, gate, square and nearby houses. Only forward-facing bearings are drawn in the visible bar.
 
 The current overworld fallback pads the list to at least five entries using provisional directional markers; these do not yet locate verified, unstreamed POIs. Treat fallback icons as unfinished exploration guidance.
 
@@ -367,6 +373,7 @@ items/
 world/
   biomes/          Biome definitions and streamed biome features
   camps/           Procedural camp placement and geometry
+  graveyards/      Graveyard POIs and the unique opened starting grave
   decorations/     World decoration streaming
   dungeons/        Procedural paired entrances and cave interiors
   environments/    World environment and day/night cycle

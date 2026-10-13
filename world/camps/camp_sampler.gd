@@ -38,6 +38,7 @@ func is_clearing(point: Vector2) -> bool:
     return not camp.is_empty() and point.distance_to(camp["position"]) < CLEARING_RADIUS
 
 func _is_suitable(point: Vector2) -> bool:
+    if GraveyardLayout.is_start_clearing(point, CLEARING_RADIUS): return false # Reserves the unique starting cemetery without generating dependent POI plans.
     var lowest: float = INF
     var highest: float = -INF
     for z: int in range(-3, 4):
@@ -72,6 +73,7 @@ func ground_height(point: Vector2) -> float:
     return d + (c - d) * (1.0 - fraction.x) + (b - d) * (1.0 - fraction.y)
 
 func _is_suitable_incremental(point: Vector2, scheduler: GenerationScheduler) -> bool:
+    if GraveyardLayout.is_start_clearing(point, CLEARING_RADIUS): return false # Matches synchronous starting-cemetery reservation.
     var lowest: float = INF
     var highest: float = -INF
     for z: int in range(-3, 4):

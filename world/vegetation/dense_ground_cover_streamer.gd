@@ -344,7 +344,7 @@ func _profile__refresh_terrain_map() -> void:
 			var path_suppression: float = TerrainPathSampler.get_grass_suppression(world_position,_terrain)
 			var coverage: float = clampf(shore_weight * slope_weight * altitude_weight * regional_density * (1.0 - path_suppression), 0.0, 1.0)
 			coverage *= BiomeProfile.vegetation_weight(world_position)
-			if _camp_sampler.is_clearing(world_position) or _settlement_sampler.is_clearing(world_position,PATCH_SPREAD_RADIUS+TERRAIN_VERTEX_SPACING*.5) or WayshrineSampler.for_terrain(_terrain).is_clearing(world_position,PATCH_SPREAD_RADIUS):
+			if GraveyardSampler.for_terrain(_terrain).is_clearing(world_position, PATCH_SPREAD_RADIUS) or _camp_sampler.is_clearing(world_position) or _settlement_sampler.is_clearing(world_position,PATCH_SPREAD_RADIUS+TERRAIN_VERTEX_SPACING*.5) or WayshrineSampler.for_terrain(_terrain).is_clearing(world_position,PATCH_SPREAD_RADIUS):
 				coverage = 0.0
 			image.set_pixel(sample_x, sample_z, Color(height, coverage, 0.0, 1.0))
 
@@ -407,6 +407,8 @@ func _generate_map_incremental(origin: Vector2, scheduler: GenerationScheduler) 
 		for x in range(shrine_first.x,shrine_last.x+1):
 			await WayshrineSampler.for_terrain(_terrain).sample_cell_incremental(Vector2i(x,z),scheduler)
 			if requested_centre != _requested_centre or requested_revision != _mask_revision: return {} # Stop obsolete shrine preparation before terrain sampling.
+	await GraveyardSampler.for_terrain(_terrain).prepare_area(Rect2(origin, last_point - origin), scheduler) # Budgets cemetery reservations before grass coverage sampling.
+	if requested_centre != _requested_centre or requested_revision != _mask_revision: return {} # Discards obsolete coverage after reservation planning yields.
 	var image = Image.create_empty(TERRAIN_MAP_RESOLUTION,TERRAIN_MAP_RESOLUTION,false,Image.FORMAT_RGF)
 	var sample_count: int = TERRAIN_MAP_RESOLUTION * TERRAIN_MAP_RESOLUTION
 	var heights: PackedFloat32Array = PackedFloat32Array()
@@ -474,7 +476,7 @@ func _generate_map_incremental(origin: Vector2, scheduler: GenerationScheduler) 
 			var path_suppression: float = TerrainPathSampler.get_grass_suppression(world_position,_terrain)
 			var coverage: float = clampf(shore_weight * slope_weight * altitude_weight * regional_density * (1.0 - path_suppression), 0.0, 1.0)
 			coverage *= BiomeProfile.vegetation_weight(world_position)
-			if _camp_sampler.is_clearing(world_position) or _settlement_sampler.is_clearing(world_position,PATCH_SPREAD_RADIUS+TERRAIN_VERTEX_SPACING*.5) or WayshrineSampler.for_terrain(_terrain).is_clearing(world_position,PATCH_SPREAD_RADIUS):
+			if GraveyardSampler.for_terrain(_terrain).is_clearing(world_position, PATCH_SPREAD_RADIUS) or _camp_sampler.is_clearing(world_position) or _settlement_sampler.is_clearing(world_position,PATCH_SPREAD_RADIUS+TERRAIN_VERTEX_SPACING*.5) or WayshrineSampler.for_terrain(_terrain).is_clearing(world_position,PATCH_SPREAD_RADIUS):
 				coverage = 0.0
 			image.set_pixel(sample_x, sample_z, Color(height, coverage, 0.0, 1.0))
 

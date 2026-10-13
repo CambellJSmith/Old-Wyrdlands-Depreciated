@@ -42,6 +42,8 @@
 [ext_resource type="PackedScene" path="res://application/ui/wait_menu.tscn" id="43_wait_ui"]
 [ext_resource type="Script" path="res://actors/npcs/bounties/bounty_director.gd" id="44_bounties"]
 
+[ext_resource type="Script" path="res://world/graveyards/graveyard_streamer.gd" id="45_graveyards"]
+
 [node name="Game" type="Node3D" unique_id=1438919531]
 script = ExtResource("1_game")
 
@@ -70,6 +72,9 @@ script = ExtResource("22_paths")
 
 [node name="Wayshrines" type="Node3D" parent="World" unique_id=2122597905]
 script = ExtResource("26_shrines")
+
+[node name="Graveyards" type="Node3D" parent="World"]
+script = ExtResource("45_graveyards")
 
 [node name="DynamicEntities" type="Node3D" parent="." unique_id=1123549643]
 

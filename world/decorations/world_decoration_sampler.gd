@@ -162,6 +162,7 @@ func _is_inside_chunk(position: Vector2, chunk_origin: Vector2) -> bool: # Repor
     return position.x >= chunk_origin.x and position.x < chunk_origin.x + TerrainConfiguration.CHUNK_SIZE and position.y >= chunk_origin.y and position.y < chunk_origin.y + TerrainConfiguration.CHUNK_SIZE # Uses half-open bounds to prevent duplicates at chunk edges.
 
 func _is_excluded(position: Vector2, settlement_padding: float = 5.0) -> bool: # Reports whether one candidate falls inside the protected gameplay area.
+    if GraveyardSampler.for_terrain(_terrain).is_clearing(position, settlement_padding): return true # Keeps trees and rocks clear of graves and their walking aisles.
     if _camp_sampler.is_clearing(position) or _settlement_sampler.is_clearing(position,settlement_padding) or WayshrineSampler.for_terrain(_terrain).is_clearing(position,3):
         return true
     if _exclusion_radius <= 0.0: # Detects whether any exclusion has been configured.
