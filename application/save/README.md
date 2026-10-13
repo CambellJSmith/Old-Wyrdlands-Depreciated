@@ -1,6 +1,6 @@
 # Saved games
 
-The game automatically resumes `current.json` on startup, autosaves every 60 seconds, and saves when its window closes. F5 writes the separate quick-save slot; F9 reloads that slot. A small message confirms saves and loads.
+The title menu now offers explicit Continue, New, and Load. Continue resumes the newest verified saved point; New creates a separate named playthrough; Load chooses a particular saved point. Directly running the game scene still preserves legacy current-slot resume. Periodic autosaving defaults to every 60 seconds, can be configured in System → Settings, and saves still run when the gameplay window closes. F5 writes the separate quick-save slot; F9 reloads that slot. A small message confirms saves and loads.
 
 The developer console also accepts `save`, `load`, `save quick`, `load quick`, and `save folder`. Loading rebuilds the game scene so streamed actors bind to the restored world records. The current slot resumes automatically; the quick slot is explicitly loaded with F9.
 
@@ -13,3 +13,7 @@ Writes are flushed and verified in a temporary file before replacing the current
 The loader validates file size, format, fields, finite numbers, item definitions and state types before replacing runtime records. Saves wait while initial collision or a travel transition is unresolved. Restoration grants no duplicate starter equipment and retains owned items even if carrying capacity has fallen below their combined weight. A matching cave is rebuilt before player physics resumes, including its original exterior exit pair.
 
 Run `godot --headless --path . --script application/save/tests/check_save.gd` for restart, backup recovery, cave routing, state restoration and 64-bit seed checks. Test files use an isolated temporary save folder.
+
+The System menu Save action creates a unique `manual_…` slot and an optional compact preview captured only when pausing. Existing `current` and `quick` slots remain supported. New playthroughs live under `user://saves/playthroughs/session_…`, with a plain `profile.cfg` display name; legacy root saves remain discoverable. Save envelopes retain their existing version and semantics, with optional millisecond timestamps for ordering rapid successive saves. Deletion removes only the selected primary, its backup, and optional preview after confirmation.
+
+Title-menu validation shares scene-independent save format and world-generation identities with the gameplay owner, so opening the menu does not require world or model instantiation. Catalogue JSON validation runs in a bounded worker. The System menu pauses world simulation, reuses production save/load transactions, and remains open if save-before-exit fails.

@@ -1,0 +1,196 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://application/ui/main_menu/main_menu.gd" id="script"]
+[ext_resource type="Theme" path="res://application/ui/main_menu/menu_theme.tres" id="theme"]
+[ext_resource type="Shader" path="res://application/ui/main_menu/menu_smoke.gdshader" id="smoke"]
+[ext_resource type="Texture2D" path="res://application/ui/main_menu/wyrdlands_emblem.svg" id="emblem"]
+[ext_resource type="PackedScene" path="res://application/ui/main_menu/save_browser.tscn" id="browser"]
+[ext_resource type="Script" path="res://application/ui/main_menu/menu_audio.gd" id="audio"]
+
+[sub_resource type="ShaderMaterial" id="Smoke"]
+shader = ExtResource("smoke")
+
+[node name="MainMenu" type="Control"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("script")
+theme = ExtResource("theme")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+material = SubResource("Smoke")
+mouse_filter = 2
+color = Color(1, 1, 1, 1)
+
+[node name="Emblem" type="TextureRect" parent="."]
+layout_mode = 1
+anchor_left = 0.2
+anchor_top = 0.18
+anchor_right = 0.52
+anchor_bottom = 0.76
+texture = ExtResource("emblem")
+expand_mode = 1
+stretch_mode = 5
+mouse_filter = 2
+
+[node name="Brand" type="Label" parent="."]
+text = "Wyrdlands"
+layout_mode = 1
+anchor_left = 0.2
+anchor_top = 0.78
+anchor_right = 0.52
+anchor_bottom = 0.85
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 38
+mouse_filter = 2
+
+[node name="Menu" type="MarginContainer" parent="."]
+layout_mode = 1
+anchor_left = 0.67
+anchor_top = 0.34
+anchor_right = 0.94
+anchor_bottom = 0.78
+
+[node name="Actions" type="VBoxContainer" parent="Menu"]
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="Continue" type="Button" parent="Menu/Actions"]
+layout_mode = 2
+custom_minimum_size = Vector2(200, 42)
+text = "Continue"
+alignment = 0
+
+[node name="New" type="Button" parent="Menu/Actions"]
+layout_mode = 2
+custom_minimum_size = Vector2(200, 42)
+text = "New"
+alignment = 0
+
+[node name="Load" type="Button" parent="Menu/Actions"]
+layout_mode = 2
+custom_minimum_size = Vector2(200, 42)
+text = "Load"
+alignment = 0
+
+[node name="Credits" type="Button" parent="Menu/Actions"]
+layout_mode = 2
+custom_minimum_size = Vector2(200, 42)
+text = "Credits"
+alignment = 0
+
+[node name="Quit" type="Button" parent="Menu/Actions"]
+layout_mode = 2
+custom_minimum_size = Vector2(200, 42)
+text = "Quit"
+alignment = 0
+
+[node name="SaveBrowser" parent="." instance=ExtResource("browser")]
+visible = false
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -490.0
+offset_top = -265.0
+offset_right = 490.0
+offset_bottom = 265.0
+
+[node name="Credits" type="CenterContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="Credits"]
+layout_mode = 2
+custom_minimum_size = Vector2(620, 500)
+
+[node name="Layout" type="VBoxContainer" parent="Credits/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="Title" type="Label" parent="Credits/Panel/Layout"]
+text = "Credits"
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+
+[node name="Scroll" type="ScrollContainer" parent="Credits/Panel/Layout"]
+layout_mode = 2
+custom_minimum_size = Vector2(550, 330)
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Text" type="Label" parent="Credits/Panel/Layout/Scroll"]
+text = "Wyrdlands\n\nCreated By Cambell J Smith\n\nBuilt With Godot Engine\n\nProject License\nGNU General Public License Version 3\n\nCharacter Assets\nQuaternius\n\nAdditional Asset Licenses And Attribution\nSee The Project Asset Documentation\n\nOriginal Menu Emblem And Audio\nCreated For Wyrdlands\n\n\nThank You For Playing\n\n\n\n"
+layout_mode = 2
+custom_minimum_size = Vector2(550, 700)
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="Back" type="Button" parent="Credits/Panel/Layout"]
+layout_mode = 2
+custom_minimum_size = Vector2(200, 42)
+text = "Back"
+alignment = 0
+
+[node name="Notice" type="Label" parent="."]
+text = ""
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 0.87
+anchor_right = 0.94
+anchor_bottom = 0.93
+horizontal_alignment = 2
+
+[node name="Hints" type="Label" parent="."]
+text = "W / S Or Arrows  Navigate     Enter / A  Select     Esc / B  Back"
+layout_mode = 1
+anchor_left = 0.05
+anchor_top = 0.94
+anchor_right = 0.95
+anchor_bottom = 0.99
+theme_override_font_sizes/font_size = 14
+horizontal_alignment = 1
+mouse_filter = 2
+
+[node name="Confirmation" type="ConfirmationDialog" parent="."]
+title = "Confirm"
+size = Vector2i(470, 210)
+ok_button_text = "Confirm"
+
+[node name="Content" type="VBoxContainer" parent="Confirmation"]
+visible = false
+theme_override_constants/separation = 12
+
+[node name="Message" type="Label" parent="Confirmation/Content"]
+layout_mode = 2
+text = "Start A New Playthrough?\nExisting Saved Games Will Be Kept.\n\nPlaythrough Name"
+
+[node name="PlaythroughName" type="LineEdit" parent="Confirmation/Content"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 34)
+max_length = 64
+
+[node name="MenuAudio" type="Node" parent="."]
+script = ExtResource("audio")
+
+[node name="Ambience" type="AudioStreamPlayer" parent="MenuAudio"]
+bus = "Menu Music"
+
+[node name="Feedback" type="AudioStreamPlayer" parent="MenuAudio"]
+bus = "Menu Interface"
+

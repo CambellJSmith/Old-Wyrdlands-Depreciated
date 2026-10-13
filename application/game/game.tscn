@@ -44,6 +44,8 @@
 
 [ext_resource type="Script" path="res://world/graveyards/graveyard_streamer.gd" id="45_graveyards"]
 
+[ext_resource type="PackedScene" path="res://application/ui/main_menu/pause_menu.tscn" id="46_pause"]
+
 [node name="Game" type="Node3D" unique_id=1438919531]
 script = ExtResource("1_game")
 
@@ -165,3 +167,5 @@ script = ExtResource("40_map")
 
 [node name="Bounties" type="Node" parent="."]
 script = ExtResource("44_bounties")
+
+[node name="PauseMenu" parent="." instance=ExtResource("46_pause")]

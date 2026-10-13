@@ -53,6 +53,7 @@ var _initial_collision_mask: int = 0
 var _initial_motion_mode: int = CharacterBody3D.MOTION_MODE_GROUNDED
 
 func _ready() -> void:
+    MenuSettings.load_preferences() # Loads shared look preferences once without adding editor-exposed variables.
     add_to_group("player")
     _gravity = float(ProjectSettings.get_setting("physics/3d/default_gravity"))
     _initial_collision_layer = collision_layer
@@ -360,6 +361,8 @@ func _apply_fly_movement(delta: float) -> void:
     velocity = velocity.move_toward(target_velocity, FLY_ACCELERATION * delta)
 
 func _rotate_view(rotation_input: Vector2) -> void:
+    rotation_input *= MenuSettings.look_sensitivity # Scales both mouse and controller look through the same bounded preference.
+    if MenuSettings.invert_look: rotation_input.y = -rotation_input.y # Applies the chosen vertical direction without changing horizontal look.
     rotate_y(-rotation_input.x)
     _pitch = clampf(_pitch - rotation_input.y, MINIMUM_PITCH, MAXIMUM_PITCH)
     _head.rotation.x = _pitch

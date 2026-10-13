@@ -1,0 +1,162 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://application/ui/main_menu/pause_menu.gd" id="script"]
+[ext_resource type="Theme" path="res://application/ui/main_menu/menu_theme.tres" id="theme"]
+[ext_resource type="PackedScene" path="res://application/ui/main_menu/save_browser.tscn" id="browser"]
+[ext_resource type="PackedScene" path="res://application/ui/main_menu/settings_panel.tscn" id="settings"]
+
+[node name="PauseMenu" type="CanvasLayer"]
+script = ExtResource("script")
+process_mode = 3
+
+[node name="Root" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("theme")
+
+[node name="Dimmer" type="ColorRect" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.88)
+mouse_filter = 0
+
+[node name="Title" type="Label" parent="Root"]
+text = "System"
+layout_mode = 1
+anchor_left = 0.15
+anchor_top = 0.12
+anchor_right = 0.8
+anchor_bottom = 0.2
+theme_override_font_sizes/font_size = 38
+mouse_filter = 2
+
+[node name="Actions" type="VBoxContainer" parent="Root"]
+layout_mode = 1
+anchor_left = 0.18
+anchor_top = 0.27
+anchor_right = 0.56
+anchor_bottom = 0.85
+theme_override_constants/separation = 8
+
+[node name="Resume" type="Button" parent="Root/Actions"]
+layout_mode = 2
+custom_minimum_size = Vector2(200, 42)
+text = "Resume"
+alignment = 0
+
+[node name="Save" type="Button" parent="Root/Actions"]
+layout_mode = 2
+custom_minimum_size = Vector2(200, 42)
+text = "Save"
+alignment = 0
+
+[node name="Load" type="Button" parent="Root/Actions"]
+layout_mode = 2
+custom_minimum_size = Vector2(200, 42)
+text = "Load"
+alignment = 0
+
+[node name="Settings" type="Button" parent="Root/Actions"]
+layout_mode = 2
+custom_minimum_size = Vector2(200, 42)
+text = "Settings"
+alignment = 0
+
+[node name="Help" type="Button" parent="Root/Actions"]
+layout_mode = 2
+custom_minimum_size = Vector2(200, 42)
+text = "Help"
+alignment = 0
+
+[node name="MainMenu" type="Button" parent="Root/Actions"]
+layout_mode = 2
+custom_minimum_size = Vector2(200, 42)
+text = "Main Menu"
+alignment = 0
+
+[node name="Desktop" type="Button" parent="Root/Actions"]
+layout_mode = 2
+custom_minimum_size = Vector2(200, 42)
+text = "Quit To Desktop"
+alignment = 0
+
+[node name="SaveBrowser" parent="Root" instance=ExtResource("browser")]
+visible = false
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -490.0
+offset_top = -265.0
+offset_right = 490.0
+offset_bottom = 265.0
+
+[node name="Settings" parent="Root" instance=ExtResource("settings")]
+visible = false
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -300.0
+offset_top = -300.0
+offset_right = 300.0
+offset_bottom = 300.0
+
+[node name="Help" type="CenterContainer" parent="Root"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="Root/Help"]
+layout_mode = 2
+custom_minimum_size = Vector2(700, 470)
+
+[node name="Layout" type="VBoxContainer" parent="Root/Help/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Title" type="Label" parent="Root/Help/Panel/Layout"]
+text = "Help"
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+
+[node name="Text" type="Label" parent="Root/Help/Panel/Layout"]
+text = "W / A / S / D Or Left Stick  Move\nMouse Or Right Stick  Look\nEsc Or Start  System Menu\nF5  Quick Save\nF9  Quick Load\n\nUse Save To Keep A Separate Manual Saved Point.\nContinue Resumes The Newest Usable Save.\nNew Creates A Separate Playthrough.\nLoad Lets You Choose Or Delete Saved Points.\n\nAutosaves And Quick Saves Stay In Their Playthrough."
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="Back" type="Button" parent="Root/Help/Panel/Layout"]
+layout_mode = 2
+custom_minimum_size = Vector2(200, 42)
+text = "Back"
+alignment = 0
+
+[node name="Status" type="Label" parent="Root"]
+text = ""
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 0.9
+anchor_right = 0.96
+anchor_bottom = 0.97
+horizontal_alignment = 2
+theme_override_font_sizes/font_size = 16
+
+[node name="Confirmation" type="ConfirmationDialog" parent="."]
+title = "Confirm"
+size = Vector2i(500, 180)
+ok_button_text = "Confirm"
+

@@ -1,8 +1,8 @@
 extends Node
 class_name SaveSystem
 
-const VERSION = 1
-const MAX_FILE_BYTES = 32 * 1024 * 1024
+const VERSION: int = SaveFormat.VERSION # Reuses the scene-independent supported envelope.
+const MAX_FILE_BYTES: int = SaveFormat.MAX_FILE_BYTES # Reuses the scene-independent file allocation bound.
 var folder: String = "user://saves"
 var ready_to_save = false
 var elapsed = 0.0
@@ -18,8 +18,10 @@ var _save_slot: String = "" # Preserve notification identity across frames.
 var last_worker_us: int = 0 # Report save serialization and disk work separately.
 static var requested_load = ""
 static var requested_folder = ""
+static var requested_new_game: bool = false # Carries deliberate new-playthrough intent across the title-to-world transition.
 
 func _ready():
+    MenuSettings.load_preferences() # Restores bounded input, audio, and autosave preferences once per process.
     get_tree().auto_accept_quit = false
     var layer = CanvasLayer.new()
     layer.layer = 100
@@ -33,12 +35,18 @@ func _ready():
     layer.add_child(_notice_label)
 
 func prepare() -> Dictionary:
+    if not GameSessionRequest.folder.is_empty(): # Consumes explicit title-screen intent before legacy resume.
+        requested_folder = GameSessionRequest.folder # Retains the chosen separate playthrough destination.
+        requested_load = GameSessionRequest.slot # Retains the exact chosen saved point.
+        requested_new_game = GameSessionRequest.new_game # Retains deliberate fresh-start intent.
+        GameSessionRequest.clear() # Releases transient menu intent before world initialization.
     if not requested_folder.is_empty():
         folder = requested_folder
         requested_folder = ""
     var slot = requested_load if not requested_load.is_empty() else "current"
     requested_load = ""
-    startup = read_slot(slot)
+    startup = {} if requested_new_game else read_slot(slot) # Separates deliberate new-game startup from legacy automatic resume.
+    requested_new_game = false # Consumes new-playthrough intent exactly once.
     if not startup.is_empty():
         LootSession.records = startup.loot
         WayshrineRegistry.activated = startup.shrines
@@ -50,7 +58,7 @@ func _process(delta):
     if _notice_label != null: _notice_label.visible = _notice_seconds > 0
     if not ready_to_save: return
     elapsed += delta
-    if elapsed >= 60.0:
+    if MenuSettings.autosave_enabled and elapsed >= MenuSettings.autosave_interval: # Uses the persisted bounded periodic-save preference.
         elapsed = 0.0
         if not protect_invalid_save: request_save("current") # Coalesce autosaves while a transaction is in flight.
 
@@ -95,7 +103,7 @@ func snapshot() -> Dictionary:
     return {"bounties":bounties.snapshot() if bounties != null else {},"magic":magic.snapshot(),"exploration":exploration.snapshot(),"city":city_state,"position":city_state.return_position if not city_state.is_empty() else player.global_position if dungeon._active_dungeon != null else player.water_transport.save_position(player) if is_instance_valid(player.water_transport) else interiors.get_save_position(),"yaw":interiors.get_save_yaw() if city_state.is_empty() else player.rotation.y,"pitch":player._pitch,"inventory":stacks,"equipment":String(player.get_node("PlayerEquipment").get_equipped_item_id()),"ingredient_effects":vitals.get_ingredient_effects(),"base_vitals":[vitals.get_base_maximum_health(),vitals.get_base_maximum_stamina(),vitals.get_base_maximum_mana()],"vitals":[vitals.get_health(),vitals.get_maximum_health(),vitals.get_stamina(),vitals.get_maximum_stamina(),vitals.get_mana(),vitals.get_maximum_mana(),vitals.get_experience(),vitals.get_experience_to_level()],"time":clock.get_time_of_day_hours(),"time_speed":clock.get_speed_multiplier(),"loot":LootSession.records,"shrines":WayshrineRegistry.activated,"starting_pair":dungeon._starting_pair,"active_pair":dungeon._active_pair} # Persist the exact XP bar cost alongside current XP so compounded progression survives reloads.
 
 func _can_save(slot: String) -> bool: # Share readiness checks between synchronous and background saves.
-    if slot not in ["current", "quick"]: return _fail("Use current or quick as the save slot.") # Reject unsupported destinations.
+    if not SaveFormat.is_safe_slot(slot): return _fail("Unsupported save slot.") # Reject unsupported destinations.
     if not ready_to_save: return _fail("Wait for the world to finish loading.") # Avoid partial startup snapshots.
     var player: Node = get_parent().get_node("DynamicEntities/Player") # Read scene state only on the gameplay thread.
     if not player.is_physics_processing(): # Preserve the travel transition guard.
@@ -104,7 +112,7 @@ func _can_save(slot: String) -> bool: # Share readiness checks between synchrono
     return true # Allow a consistent scene snapshot.
 
 func _capture_job(slot: String) -> SaveFileJob: # Freeze mutable gameplay objects before handing off file work.
-    var data: Dictionary = {"version":VERSION,"world_seed":TerrainHeightSampler.WORLD_SEED,"generation_version":WaterBodyPlan.GENERATION_VERSION,"saved_at":Time.get_datetime_string_from_system(true),"state":SaveCodec.encode(snapshot())} # Encoding creates fresh primitive containers without shared resources.
+    var data: Dictionary = {"version":VERSION,"world_seed":TerrainHeightSampler.WORLD_SEED,"generation_version":WaterBodyPlan.GENERATION_VERSION,"saved_at":Time.get_datetime_string_from_system(true),"saved_unix_ms":int(Time.get_unix_time_from_system() * 1000.0),"state":SaveCodec.encode(snapshot())} # Encoding creates fresh primitive containers without shared resources.
     return SaveFileJob.new(ProjectSettings.globalize_path(folder), slot, data) # Keep worker code independent of project nodes.
 
 func request_save(slot: String = "current") -> bool: # Start a nonblocking gameplay save without queuing duplicate snapshots.
@@ -135,7 +143,7 @@ func _complete_save(slot: String, job: SaveFileJob) -> bool: # Apply a joined tr
     protect_invalid_save = false # Resume autosaving after a verified explicit repair.
     status = "Saved: " + ProjectSettings.globalize_path(folder.path_join(slot+".json")) # Report the installed slot.
     print(status) # Preserve existing save logging.
-    _show_notice("Game saved" if slot == "current" else "Quick save complete") # Notify only after installation succeeds.
+    _show_notice("Quick Save Complete" if slot == "quick" else "Game Saved") # Notify only after installation succeeds.
     return true # Report durable success.
 
 func save_slot(slot: String = "current") -> bool: # Retain immediate completion for explicit setup, tests and exit saves.
@@ -170,7 +178,7 @@ func _valid_state(state: Variant) -> bool: # Retain the existing validation entr
 
 func load_slot(slot: String = "current") -> bool:
     finish_pending_save() # Finish pending writes before reading or reloading their owner.
-    if slot not in ["current","quick"]: return _fail("Use current or quick as the save slot.")
+    if not SaveFormat.is_safe_slot(slot): return _fail("Unsupported save slot.")
     if not ready_to_save: return _fail("Wait for the world to finish loading.")
     if read_slot(slot).is_empty(): return _fail("No usable save in that slot.")
     requested_load = slot

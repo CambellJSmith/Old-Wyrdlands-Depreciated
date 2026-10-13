@@ -1,7 +1,7 @@
 extends RefCounted # Provides a lightweight deterministic terrain-height service without scene-tree ownership.
 class_name TerrainHeightSampler # Makes the sampler available to terrain generation and future world tools.
 
-const WORLD_SEED: int = 742_913 # Keeps the generated landscape stable between playthroughs and builds.
+const WORLD_SEED: int = WorldGenerationIdentity.SEED # Keeps the generated landscape stable between playthroughs and builds.
 const SPAWN_FLAT_HEIGHT: float = 0.0 # Defines the exact world elevation of the circular initial spawn platform.
 const SPAWN_FLAT_RADIUS: float = 8.0 # Keeps several metres around world origin completely level for safe spawning.
 const SPAWN_FLAT_BLEND_RADIUS: float = 32.0 # Blends the flat platform smoothly into nearby procedural terrain.

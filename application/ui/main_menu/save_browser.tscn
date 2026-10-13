@@ -1,0 +1,77 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://application/ui/main_menu/save_browser.gd" id="script"]
+
+[node name="SaveBrowser" type="PanelContainer"]
+script = ExtResource("script")
+custom_minimum_size = Vector2(980, 530)
+
+[node name="Layout" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Title" type="Label" parent="Layout"]
+text = "Load Game"
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+
+[node name="Profiles" type="OptionButton" parent="Layout"]
+layout_mode = 2
+
+[node name="Body" type="HBoxContainer" parent="Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 24
+
+[node name="Saves" type="ItemList" parent="Layout/Body"]
+layout_mode = 2
+custom_minimum_size = Vector2(540, 300)
+size_flags_horizontal = 3
+size_flags_vertical = 3
+allow_reselect = true
+auto_height = false
+
+[node name="Preview" type="VBoxContainer" parent="Layout/Body"]
+layout_mode = 2
+custom_minimum_size = Vector2(285, 300)
+
+[node name="Image" type="TextureRect" parent="Layout/Body/Preview"]
+layout_mode = 2
+custom_minimum_size = Vector2(285, 160)
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Details" type="Label" parent="Layout/Body/Preview"]
+text = "Select A Saved Game"
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 2
+
+[node name="Actions" type="HBoxContainer" parent="Layout"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="Load" type="Button" parent="Layout/Actions"]
+layout_mode = 2
+custom_minimum_size = Vector2(200, 42)
+text = "Load"
+alignment = 0
+
+[node name="Delete" type="Button" parent="Layout/Actions"]
+layout_mode = 2
+custom_minimum_size = Vector2(200, 42)
+text = "Delete"
+alignment = 0
+
+[node name="Back" type="Button" parent="Layout/Actions"]
+layout_mode = 2
+custom_minimum_size = Vector2(200, 42)
+text = "Back"
+alignment = 0
+
+[node name="DeleteConfirmation" type="ConfirmationDialog" parent="."]
+title = "Delete Save"
+size = Vector2i(520, 180)
+ok_button_text = "Delete"
+dialog_text = "Delete This Save?"
+

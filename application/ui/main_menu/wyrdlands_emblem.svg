@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="420" viewBox="0 0 360 420">
+<defs><linearGradient id="metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#444950"/><stop offset=".35" stop-color="#e1e4e7"/><stop offset=".55" stop-color="#777f89"/><stop offset=".8" stop-color="#c6ccd2"/><stop offset="1" stop-color="#383e47"/></linearGradient></defs>
+<path d="M180 20L320 210L180 400L40 210Z" fill="none" stroke="url(#metal)" stroke-width="5"/>
+<path d="M87 124L126 285L180 217L234 285L273 124L237 141L220 220L180 168L140 220L123 141Z" fill="url(#metal)" stroke="#d4d9df" stroke-width="1"/>
+<path d="M180 55L180 130M180 299L180 365M64 210L94 210M266 210L296 210" stroke="url(#metal)" stroke-width="3"/>
+<path d="M180 143L196 158L180 172L164 158Z" fill="url(#metal)"/>
+</svg>

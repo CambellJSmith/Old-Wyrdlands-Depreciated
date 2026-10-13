@@ -237,11 +237,13 @@ Fast travel rebuilds destination terrain collision, rebases the floating origin 
 
 ## Saving And Persistence
 
-Wyrdlands automatically resumes the `current` save slot on startup when one exists.
+Wyrdlands opens a Skyrim-style title menu with **Continue**, **New**, **Load**, **Credits**, and **Quit**. Continue chooses the newest verified saved point. New creates a named separate playthrough and keeps previous saves. Load browses saves across playthroughs, shows saved-state details and available manual-save previews, and confirms deletion of one selected save and its recovery copy.
+
+Press **Escape / Start** during gameplay to open the paused **System** menu: Resume, Save, Load, Settings, Help, Main Menu, and Quit To Desktop. Save creates a separate manual saved point. Returning to the title or quitting from System requires a successful verified current save. Settings persist mouse/controller look sensitivity, inverted vertical look, autosave enablement and interval, master volume, menu ambience volume, and UI feedback volume. There are no Mods or Creations menus.
 
 The game:
 
-- Autosaves every 60 seconds.
+- Autosaves periodically; the default interval is 60 seconds and is configurable in System → Settings.
 - Saves when the game window closes normally.
 - Uses `F5` for the separate quick-save slot.
 - Uses `F9` to load the quick-save slot.
