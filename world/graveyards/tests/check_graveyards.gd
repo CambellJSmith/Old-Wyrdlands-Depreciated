@@ -40,6 +40,12 @@ func _run() -> void: # Exercises the actual new-game composition before isolated
         query.exclude = [player.get_rid()] # Excludes the player while testing terrain.
         var hit: Dictionary = space.intersect_ray(query) # Reads the nearest physical surface.
         assert(not hit.is_empty() and absf(hit.position.y - (sampler.ground_height(Vector2.ZERO) - GraveyardLayout.OPEN_DEPTH)) < 0.001, "Open grave must expose its real floor without an invisible lid") # Checks both terrain clipping and solid pit depth.
+    var step_query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(Vector3(0.0, sampler.ground_height(Vector2.ZERO) + 3.0, 1.1), Vector3(0.0, sampler.ground_height(Vector2.ZERO) - 3.0, 1.1), 1) # Probes the collapsed-earth exit foothold.
+    var step_hit: Dictionary = space.intersect_ray(step_query) # Reads the actual solid dirt ledge.
+    var floor_height: float = sampler.ground_height(Vector2.ZERO) - GraveyardLayout.OPEN_DEPTH # Resolves the empty floor beneath the step.
+    assert(not step_hit.is_empty() and absf(step_hit.position.y - floor_height - 0.65) < 0.001, "Open grave must have a solid exit foothold") # Verifies a real climb-out surface.
+    var jump_height: float = FirstPersonPlayer.JUMP_VELOCITY * FirstPersonPlayer.JUMP_VELOCITY / (2.0 * float(ProjectSettings.get_setting("physics/3d/default_gravity"))) # Reads the existing player's theoretical jump reach.
+    assert(step_hit.position.y - floor_height < jump_height - 0.1 and sampler.ground_height(Vector2.ZERO) - step_hit.position.y < jump_height - 0.1, "Both grave exit jumps must fit normal movement") # Keeps floor-to-step and step-to-rim jumps safely reachable.
     var marker_query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(Vector3(0.0, sampler.ground_height(Vector2.ZERO) + 0.6, -3.0), Vector3(0.0, sampler.ground_height(Vector2.ZERO) + 0.6, -1.0), 1) # Aims through the opened grave's intact headstone.
     assert(not space.intersect_ray(marker_query).is_empty(), "Headstone must be solid") # Verifies marker collision.
     var capsule_query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new() # Checks the real player capsule at the actual spawn.
