@@ -2,7 +2,7 @@ extends RefCounted # Defines stable grave plots independently of terrain and sce
 class_name GraveyardLayout # Shares cemetery dimensions with generation, scenery, and spawning.
 
 const START_POSITION: Vector2 = Vector2.ZERO # Anchors the unique starting cemetery in the guaranteed dry province.
-const START_SPAWN: Vector2 = Vector2(0.0, 3.2) # Places the player in the aisle facing the opened grave.
+const START_SPAWN: Vector2 = Vector2(0.0, 2.4) # Places the player in the aisle facing the opened grave.
 const CLEARING_RADIUS: float = 16.0 # Reserves enough space for graves, markers, and scattered earth.
 const OPEN_BOUNDS: Rect2 = Rect2(Vector2(-0.9, -1.5), Vector2(1.8, 3.0)) # Defines the actual terrain opening independently of coarse terrain spacing.
 const OPEN_DEPTH: float = 1.65 # Gives the empty grave a visibly excavated dirt floor.
