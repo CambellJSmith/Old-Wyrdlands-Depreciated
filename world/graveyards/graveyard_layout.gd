@@ -25,3 +25,28 @@ static func plots(definition: Dictionary) -> Array[Dictionary]: # Builds human-s
 
 static func is_start_clearing(point: Vector2, padding: float = 0.0) -> bool: # Reserves the starting cemetery without generating any world content.
     return point.distance_squared_to(START_POSITION) < pow(CLEARING_RADIUS + padding, 2.0) # Uses the same reservation for paths, camps, vegetation, and scenery.
+
+const WALL_HEIGHT: float = 1.45 # Gives cemetery boundaries a substantial low stone silhouette.
+const WALL_THICKNESS: float = 0.50 # Keeps perimeter masonry solid while leaving room beside grave plots.
+const WALL_GAP_WIDTH: float = 3.40 # Leaves generous entrances for players and ordinary NPC capsules.
+
+static func wall_bounds(definition: Dictionary) -> Rect2: # Sizes perimeter walls around the complete grave layout and headstones.
+    var half_width: float = float(int(definition["columns"]) - 1) * COLUMN_SPACING * 0.5 # Resolves the outer grave columns.
+    var half_depth: float = float(int(definition["rows"]) - 1) * ROW_SPACING * 0.5 # Resolves the outer grave rows.
+    return Rect2(Vector2(-half_width - 2.5, -half_depth - 3.25), Vector2(half_width * 2.0 + 5.0, half_depth * 2.0 + 5.75)) # Leaves walking space beyond dirt plots and their headstones.
+
+static func wall_segments(definition: Dictionary) -> Array[Dictionary]: # Leaves two opposing full-width entrances in an otherwise enclosed perimeter.
+    var bounds: Rect2 = wall_bounds(definition) # Resolves the cemetery's local perimeter.
+    var half_gap: float = WALL_GAP_WIDTH * 0.5 # Resolves each entrance edge.
+    return [
+        {"start": bounds.position, "end": Vector2(-half_gap, bounds.position.y)},
+        {"start": Vector2(half_gap, bounds.position.y), "end": Vector2(bounds.end.x, bounds.position.y)},
+        {"start": Vector2(bounds.position.x, bounds.end.y), "end": Vector2(-half_gap, bounds.end.y)},
+        {"start": Vector2(half_gap, bounds.end.y), "end": bounds.end},
+        {"start": bounds.position, "end": Vector2(bounds.position.x, bounds.end.y)},
+        {"start": Vector2(bounds.end.x, bounds.position.y), "end": bounds.end},
+    ] # Keeps both entrance openings free of masonry and collision.
+
+static func wall_entrances(definition: Dictionary) -> PackedVector2Array: # Exposes actual perimeter openings for movement checks and future NPC destinations.
+    var bounds: Rect2 = wall_bounds(definition) # Resolves the authoritative cemetery perimeter.
+    return PackedVector2Array([Vector2(0.0, bounds.position.y), Vector2(0.0, bounds.end.y)]) # Locates the opposing entrance centres in cemetery-local coordinates.

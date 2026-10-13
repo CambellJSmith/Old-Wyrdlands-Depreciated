@@ -29,6 +29,7 @@ func build(sampler: GraveyardSampler, definition: Dictionary) -> Node3D: # Creat
         else: # Builds ordinary closed dirt graves.
             _mound(centre, Vector2(0.66, 1.35), _rng.randf_range(0.15, 0.25), DIRT) # Makes a raised elongated patch of freshly worked soil.
         _headstone(centre + Vector2(0.0, -1.75), int(plot["style"]), bool(plot["open"])) # Places the marker at the head of its own grave.
+    GraveyardWallGeometry.append_to(_stream, definition, _point) # Adds grounded grey walls while preserving two unobstructed cemetery entrances.
     var material: StandardMaterial3D = StandardMaterial3D.new() # Shares a matte stone-and-soil surface.
     material.vertex_color_use_as_albedo = true # Reads per-face weathering and earth colours.
     material.roughness = 0.98 # Keeps dirt and old stone visually matte.
@@ -41,7 +42,7 @@ func build(sampler: GraveyardSampler, definition: Dictionary) -> Node3D: # Creat
     root.set_meta("grave_count", plots.size()) # Exposes complete plot counts for verification.
     root.set_meta("open_grave_count", opened_count) # Exposes the unique rupture count for verification.
     var visual: MeshInstance3D = MeshInstance3D.new() # Displays the combined cemetery geometry.
-    visual.name = "Graves And Headstones" # Identifies the batched scenery in the scene tree.
+    visual.name = "Graves Headstones And Walls" # Identifies the complete batched cemetery scenery.
     visual.mesh = mesh # Shares the completed cemetery mesh.
     root.add_child(visual) # Composes the visible scenery beneath its owning body.
     var collision: CollisionShape3D = CollisionShape3D.new() # Holds precise solid marker and mound collision.
