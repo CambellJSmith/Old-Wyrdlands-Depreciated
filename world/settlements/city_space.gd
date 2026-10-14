@@ -85,6 +85,10 @@ func build(source: Dictionary) -> void:
     _npc(12,"city_shadow",source.seed+900050,shadow_route,0)
     shadow_count = 1
     for i in range(6):
+        var siege: RoyalSiegeDirector = get_parent().get_node_or_null("RoyalSiege") as RoyalSiegeDirector
+        if siege != null and siege.guard_is_deployed(int(source.seed)):
+            knight_count += 1
+            continue
         var patrol: Array[Vector2] = []
         patrol.assign(court if i < 2 else [Vector2(-48,-48),Vector2(48,-48),Vector2(48,96),Vector2(-48,96)])
         var guard: Villager = _npc(9,"city_knight",source.seed+900100+i*113,patrol,i%4)

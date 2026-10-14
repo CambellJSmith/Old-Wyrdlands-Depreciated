@@ -64,6 +64,8 @@ func enter(definition: Dictionary, city_cell: Vector2i, exterior_exit: Vector3, 
     active.name = "CitySpace"
     get_parent().add_child(active)
     active.global_position = ORIGIN
+    var siege: RoyalSiegeDirector = get_parent().get_node_or_null("RoyalSiege") as RoyalSiegeDirector
+    if siege != null: siege.prepare_city_entry(int(definition.seed))
     active.build_progress.connect(loading.set_message)
     await active.build(definition)
     _player.initialize_environment(null)

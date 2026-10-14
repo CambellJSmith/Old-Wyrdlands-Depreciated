@@ -47,6 +47,7 @@
 [ext_resource type="PackedScene" path="res://application/ui/main_menu/pause_menu.tscn" id="46_pause"]
 [ext_resource type="Script" path="res://application/story/locket_story.gd" id="47_locket_story"]
 [ext_resource type="Script" path="res://world/cambell_temples/cambell_temple_streamer.gd" id="48_cambell_temples"]
+[ext_resource type="Script" path="res://application/story/royal_siege_director.gd" id="49_royal_siege"]
 
 [node name="Game" type="Node3D" unique_id=1438919531]
 script = ExtResource("1_game")
@@ -158,6 +159,9 @@ script = ExtResource("29_save")
 
 [node name="LocketStory" type="Node" parent="."]
 script = ExtResource("47_locket_story")
+
+[node name="RoyalSiege" type="Node" parent="."]
+script = ExtResource("49_royal_siege")
 
 [node name="Dialogue Interaction" parent="." instance=ExtResource("38_dialogue")]
 

@@ -3,6 +3,7 @@ class_name RoyalHouseholdSchedule
 ## Royal court and guard watches use the same saved world clock as households.
 
 static func activity(hour: float, duty: String, slot: int) -> String:
+    if duty == "siege": return "outside"
     hour = fposmod(hour, 24.0)
     if duty == "king":
         if hour >= 22.0 or hour < 6.0: return "sleep"

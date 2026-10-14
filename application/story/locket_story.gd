@@ -5,7 +5,7 @@ class_name LocketStory
 const TOPIC_ID: String = "show_mysterious_locket"
 const TOPIC_LABEL: String = "Show The Locket: Do You Know This Symbol?"
 const RESIDENT_REPLY: String = "That is a strange amulet. I do not recognise the symbol on your locket. Ask a wizard in town; they may know something of its history."
-const WIZARD_REPLY: String = "I recognise that symbol. It belongs to Cambell, a god long forgotten. These days, most people consider Cambell nothing more than an old myth. Yet here you are, carrying the god's mark on your amulet. Old stone temples to Cambell are said to survive in remote parts of the Wyrdlands. If you want answers, find one of those shrines."
+const WIZARD_REPLY: String = "I recognise that symbol. It belongs to Cambell, a god long forgotten. These days, most people consider Cambell nothing more than an old myth. Old stone temples to Cambell still survive in remote parts of the Wyrdlands, but they are royally protected. You must obtain permission from the king before investigating or working with those shrines. Seek an audience in a city's castle."
 
 var progress: LocketStoryState = LocketStoryState.new()
 
@@ -14,6 +14,10 @@ func begin_conversation(npc: Villager) -> void:
         progress.meet_resident(_identity(npc))
 
 func topic_for(npc: Villager, inventory: PlayerInventory) -> String:
+    var siege: RoyalSiegeDirector = get_node_or_null("../RoyalSiege") as RoyalSiegeDirector
+    if siege != null and progress.stage >= LocketStoryState.Stage.REVEALED:
+        var label: String = siege.topic_for(npc)
+        if not label.is_empty(): return label
     if not is_instance_valid(npc) or not npc.can_talk() or not _has_locket(inventory):
         return ""
     if _ordinary_resident(npc) and progress.can_ask_resident(_identity(npc)):
@@ -25,6 +29,8 @@ func topic_for(npc: Villager, inventory: PlayerInventory) -> String:
 func ask(npc: Villager, inventory: PlayerInventory) -> String:
     if topic_for(npc, inventory).is_empty():
         return "" # Recheck live state and possession before accepting a stale button.
+    var siege: RoyalSiegeDirector = get_node_or_null("../RoyalSiege") as RoyalSiegeDirector
+    if siege != null and not siege.topic_for(npc).is_empty(): return siege.ask_king(npc)
     if _ordinary_resident(npc) and progress.ask_resident(_identity(npc)):
         return RESIDENT_REPLY
     if _town_wizard(npc) and progress.reveal():
@@ -34,7 +40,17 @@ func ask(npc: Villager, inventory: PlayerInventory) -> String:
 func discover_temple(temple_id: String) -> bool:
     return progress.discover_temple(temple_id) # World discovery reports only a stable shrine identity; story state owns progression.
 
+func reconcile_known_temples() -> void:
+    if progress.stage != LocketStoryState.Stage.REVEALED or progress.royal.stage != RoyalPermissionState.Stage.PERMITTED: return
+    var map: ExplorationTracker = get_node_or_null("../ExplorationMap") as ExplorationTracker
+    if map == null: return
+    var markers: Dictionary = map.record.get_markers()
+    for identity: String in markers:
+        if String(markers[identity].get("kind", "")) == "temple" and progress.discover_temple(identity): return
+
 func snapshot() -> Dictionary:
+    var siege: RoyalSiegeDirector = get_node_or_null("../RoyalSiege") as RoyalSiegeDirector
+    if siege != null: siege.persist()
     return progress.snapshot()
 
 func restore(data: Dictionary) -> void:

@@ -139,6 +139,21 @@ func close_dialogue() -> void: # Restore gameplay after every conversation exit 
     if was_encounter: # Notify event ownership after ordinary conversation cleanup completes.
         encounter_resolved.emit(event_speaker, event_accepted) # Distinguish a pending refusal from an already completed friendly exchange.
 
+func show_story_response(npc: Villager, response: String) -> bool:
+    if npc != _speaker or not _speaker_valid(): return false
+    _path.clear()
+    _path_responses.clear()
+    _opening_line = response
+    _menu.show_response(response)
+    _menu.present_choices(_choices_for(), false)
+    return true
+
+func get_speaker() -> Villager:
+    return _speaker if is_instance_valid(_speaker) else null
+
+func is_dialogue_open() -> bool:
+    return not _context.is_empty()
+
 func _speak(topic: String) -> void: # Respond to a selected authored player phrase or speaker-specific root action.
     if not _speaker_valid(): # Revalidate after an actor dies or unloads between frames.
         close_dialogue() # Release ownership instead of displaying a stale response.
