@@ -1,11 +1,11 @@
 extends Node
 class_name LocketStory
-## Owns the introductory quest independently from shared casual dialogue.
+## Owns the Cambell main quest independently from shared casual dialogue and world generation.
 
 const TOPIC_ID: String = "show_mysterious_locket"
 const TOPIC_LABEL: String = "Show The Locket: Do You Know This Symbol?"
 const RESIDENT_REPLY: String = "That is a strange amulet. I do not recognise the symbol on your locket. Ask a wizard in town; they may know something of its history."
-const WIZARD_REPLY: String = "I recognise that symbol. It belongs to Cambell, a god long forgotten. These days, most people consider Cambell nothing more than an old myth. Yet here you are, carrying the god's mark on your amulet."
+const WIZARD_REPLY: String = "I recognise that symbol. It belongs to Cambell, a god long forgotten. These days, most people consider Cambell nothing more than an old myth. Yet here you are, carrying the god's mark on your amulet. Old stone temples to Cambell are said to survive in remote parts of the Wyrdlands. If you want answers, find one of those shrines."
 
 var progress: LocketStoryState = LocketStoryState.new()
 
@@ -30,6 +30,9 @@ func ask(npc: Villager, inventory: PlayerInventory) -> String:
     if _town_wizard(npc) and progress.reveal():
         return WIZARD_REPLY
     return ""
+
+func discover_temple(temple_id: String) -> bool:
+    return progress.discover_temple(temple_id) # World discovery reports only a stable shrine identity; story state owns progression.
 
 func snapshot() -> Dictionary:
     return progress.snapshot()
