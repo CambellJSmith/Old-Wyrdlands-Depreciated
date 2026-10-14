@@ -1,4 +1,5 @@
 extends SceneTree
+const GAME: PackedScene = preload("res://application/game/game.tscn")
 ## Exercise the story's ordering and save contract without loading actor scenes.
 
 func _initialize() -> void:
@@ -31,6 +32,11 @@ func _initialize() -> void:
     assert(story.temple_id.is_empty())
     assert(not story.discover_temple(""))
     assert(not story.discover_temple("x".repeat(LocketStoryState.MAX_TEMPLE_ID_LENGTH + 1)))
+    assert(not story.discover_temple("cambell_temple:4:-2"))
+    assert(story.royal.refuse("npc:city_king:11:900001", Vector2i.ZERO, 3, Vector3.ZERO, 0))
+    assert(story.royal.alert() and story.royal.defend())
+    for index: int in range(RoyalPermissionState.ZOMBIES): assert(story.royal.mark_dead(index))
+    assert(story.royal.request_report() and story.royal.permit("npc:city_king:11:900001"))
     assert(story.discover_temple("cambell_temple:4:-2"))
     assert(not story.discover_temple("cambell_temple:5:-2"))
     story = _round_trip(story)
@@ -68,7 +74,7 @@ func _initialize() -> void:
     quit()
 
 func _round_trip(story: LocketStoryState) -> LocketStoryState:
-    var decoded: Dictionary = JSON.parse_string(JSON.stringify(story.snapshot()))
+    var decoded: Dictionary = SaveCodec.decode(JSON.parse_string(JSON.stringify(SaveCodec.encode(story.snapshot()))))
     assert(LocketStoryState.valid_snapshot(decoded))
     var restored: LocketStoryState = LocketStoryState.new()
     restored.restore(decoded)
