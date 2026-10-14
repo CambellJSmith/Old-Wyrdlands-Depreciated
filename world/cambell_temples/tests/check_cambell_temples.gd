@@ -66,6 +66,12 @@ func _run() -> void: # Exercises deterministic placement, monument composition a
     assert(story.progress.reveal()) # Simulates the completed wizard revelation before temple discovery.
     assert(story.progress.stage == LocketStoryState.Stage.REVEALED, "Wizard revelation must precede temple discovery") # Protects story ordering.
     streamer._check_discoveries(definition["position"]) # Simulates the player entering the accepted temple grounds through the production discovery path.
+    assert(story.progress.stage == LocketStoryState.Stage.REVEALED, "Seeing a protected temple cannot bypass royal permission")
+    assert(story.progress.royal.refuse("npc:city_king:11:900001", Vector2i.ZERO, 3, Vector3.ZERO, 0))
+    assert(story.progress.royal.alert() and story.progress.royal.defend())
+    for index: int in range(RoyalPermissionState.ZOMBIES): assert(story.progress.royal.mark_dead(index))
+    assert(story.progress.royal.request_report() and story.progress.royal.permit("npc:city_king:11:900001"))
+    story.reconcile_known_temples() # Preserve the discovery fact when permission is earned after an earlier visit.
     assert(story.progress.stage == LocketStoryState.Stage.TEMPLE_FOUND, "Entering a Cambell temple must continue the main quest") # Verifies scene signal wiring to the quest service.
     assert(story.progress.temple_id == String(definition["id"]), "Quest progress must retain the exact discovered temple") # Verifies save-relevant shrine identity.
     var marker: Dictionary = exploration.record.get_markers().get(String(definition["id"]), {}) # Reads the marker published through the existing map API connection.

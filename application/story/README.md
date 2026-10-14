@@ -14,32 +14,66 @@ another resident, enters a house, streams the NPC out, or saves and reloads.
 Selecting the option directs the player to a wizard in town. A settlement wizard
 (`resident` or `city_wizard`, wizard model) then offers the same root action and
 recognises the mark as that of **Cambell**, a forgotten god now regarded as an old
-myth. The player must still carry the locket to show it. Each answer advances the
+myth. The wizard explains that Cambell’s temples are royally protected and sends
+the player to a city castle to ask its king for permission. The player must still
+carry the locket to show it. Each answer advances the
 story once, removes its consumed option, and leaves normal dialogue, spell
 lessons, recruitment and bounties available.
 
+The king initially refuses. A guard physically runs into the castle and warns
+the king and player of zombies attacking the town. The king orders the player
+and his guards to defend it. Closing the warning starts the orders just as
+selecting **To The Gates!** does. Outside that city's gate, eighteen zombies
+fight its six original knights using native combat, health and loot records.
+All eighteen must die before a surviving knight approaches the player and asks
+them to report the city safe. If no knight survives, a relief knight brings the
+report. Returning to the same king grants royal permission and thanks.
+
+Temple discovery advances the story only after permission. Visiting a temple
+early still records it on the exploration map; granting permission reconciles
+those existing markers without requiring another discovery event. Legacy saves
+already at `TEMPLE_FOUND` keep their discovery and receive grandfathered permission.
+
 `LocketStory` is a scene-owned service with no processing loop or autoload state.
 It owns actor eligibility and authored story replies. `LocketStoryState` owns the
-four ordered stages and at most three stable `npc_id` strings; it also validates
+locket and temple stages and at most three stable `npc_id` strings; it also validates
 plain save data without loading scenes. `DialogueInteraction` only notifies the
 service after a conversation opens, composes its root action, and displays its
 answer. The shared casual dialogue catalogue and graph remain untouched.
+
+`RoyalPermissionState` owns the bounded royal progression, king/city identity,
+gate position, defeated zombie indices and actor positions. `RoyalSiegeDirector`
+coordinates court interruption, deployment, markers and reporting.
+`RoyalSiegeActor` supplies opposing combat sides without changing generic NPC
+combat. `RoyalApproach` moves messengers through native collision;
+`RoyalBattlePlacement` checks terrain, water and capsule clearance and uses the
+existing bounded household path planner for the reporting knight. Castle guards
+retain their original stable identities and resume castle life on return.
 
 `SaveSystem` captures `locket_story` through the existing codec and restores it
 synchronously during startup. `SaveFileJob` rejects invalid stages, duplicate or
 oversized identities, and inconsistent stage/count combinations before replacing
 runtime state. Missing story data in older saves starts fresh; new playthroughs
-also reset progress. No save envelope version change is needed.
+also reset progress. Royal stages, deaths and positions round-trip through the
+same codec, while wounds and loot use the existing NPC session records. Reopening
+a partial battle never resurrects killed zombies. No save envelope version change is needed.
 
 Run the regressions with Godot 4.7 after importing the project:
 
 ```sh
 godot --headless --path . --script application/story/tests/check_locket_story_state.gd
 godot --headless --path . --script application/story/tests/check_locket_story.gd
+godot --headless --path . --script application/story/tests/check_royal_permission_state.gd
+godot --headless --fixed-fps 60 --path . --script application/story/tests/check_royal_battle_placement.gd
+godot --headless --fixed-fps 60 --path . --script application/story/tests/check_royal_siege.gd
 ```
 
 The first checks progression and JSON validation. The second uses real actors,
 inventory, authored buttons and save files, rebuilding the game between stages.
+The royal integration additionally covers the running court guard, all battle actors,
+mid-battle game reconstruction, wounds, victory reporting, a replacement relief
+knight after every defender dies, and the royal warrant. The placement test checks
+real obstacle detours and rejects flooded or blocked spawn points.
 It follows the existing dialogue tests by overriding only the dummy display's
 mouse-capture readiness check. Physical keyboard/controller and visual layout
 checks still require an interactive run.
