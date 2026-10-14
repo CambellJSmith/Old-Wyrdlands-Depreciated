@@ -1,6 +1,7 @@
 extends Control # Owns title-menu state without instantiating world gameplay.
 
 const GAME_SCENE: String = "res://application/game/game.tscn" # Retains the existing world entry point behind deliberate menu actions.
+const INTRO_SCENE: String = "res://application/ui/intro/intro_video.tscn" # Routes confirmed new playthroughs through the Wyrd introduction before gameplay.
 @onready var _actions: VBoxContainer = $Menu/Actions # Owns the sparse Skyrim-style action column.
 @onready var _browser: MenuSaveBrowser = $SaveBrowser # Owns save selection independently from title actions.
 @onready var _credits: Control = $Credits # Presents attribution through an authored scrolling panel.
@@ -160,15 +161,16 @@ func _confirmed() -> void: # Applies only the pending action while guarding repe
         GameSessionRequest.folder = folder # Preserves the selected playthrough destination for future saves.
         GameSessionRequest.slot = slot # Restores the exact selected saved point.
     else: return # Rejects stale confirmation without an active action.
+    var target_scene: String = INTRO_SCENE if _pending == "new" else GAME_SCENE # Sends only fresh playthroughs through the cinematic while loads remain immediate.
     _transitioning = true # Locks all further title activation before changing scenes.
-    _notice.text = "Loading World" # Explains the next transition.
-    var result: Error = get_tree().change_scene_to_file(GAME_SCENE) # Instantiates gameplay only after an explicit new or load choice.
-    if result != OK: # Recovers from a unavailable gameplay scene.
+    _notice.text = "Loading Introduction" if _pending == "new" else "Loading World" # Reports the actual next transition.
+    var result: Error = get_tree().change_scene_to_file(target_scene) # Enters either the intro or gameplay only after an explicit choice.
+    if result != OK: # Recovers from an unavailable transition scene.
         _transitioning = false # Makes the title menu interactive again.
         GameSessionRequest.new_game = false # Clears the rejected transition intent.
         GameSessionRequest.slot = "" # Prevents later accidental loading of the rejected selection.
         GameSessionRequest.folder = "" # Releases the rejected gameplay destination.
-        _notice.text = "Could Not Open The Game Scene" # Reports the failure visibly.
+        _notice.text = "Could Not Open The Introduction" if _pending == "new" else "Could Not Open The Game Scene" # Reports the failed destination precisely.
         _restore_focus() # Restores native action focus.
 
 func _input(event: InputEvent) -> void: # Handles project controller actions before native controls consume them.

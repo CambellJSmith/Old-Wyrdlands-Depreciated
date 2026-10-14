@@ -30,6 +30,18 @@ func _run() -> void: # Validates preservation, recovery, selection, and empty st
         if entry.slot == "current": assert("Recovered From Backup" in str(entry.details)) # Makes backup recovery visible before loading.
     var scene: PackedScene = load("res://application/ui/main_menu/main_menu.tscn") as PackedScene # Loads the actual title composition independently from gameplay.
     var menu: Control = scene.instantiate() as Control # Instantiates native editor-authored UI.
+    var menu_script: Script = menu.get_script() as Script # Reads authored transition constants without triggering gameplay.
+    var menu_constants: Dictionary = menu_script.get_script_constant_map() # Exposes the exact scene route compiled into the title controller.
+    assert(str(menu_constants.get("INTRO_SCENE", "")) == "res://application/ui/intro/intro_video.tscn") # Requires fresh New Game routing through the dedicated intro scene.
+    var intro_scene: PackedScene = load("res://application/ui/intro/intro_video.tscn") as PackedScene # Loads the cinematic composition without entering the scene tree.
+    assert(intro_scene != null) # Requires the New Game transition destination to remain loadable.
+    var intro: Control = intro_scene.instantiate() as Control # Instantiates only authored controls so playback does not start during menu checks.
+    assert(intro.get_node("VideoFrame/Video") is VideoStreamPlayer) # Requires native Godot video playback rather than an unsupported external format path.
+    var intro_script: Script = intro.get_script() as Script # Reads the media contract without starting decoding.
+    var intro_constants: Dictionary = intro_script.get_script_constant_map() # Exposes the exact native media path compiled into the cinematic controller.
+    assert(str(intro_constants.get("INTRO_VIDEO_PATH", "")) == "res://media/Wyrd.ogv") # Requires the Godot-supported Ogg Theora playback copy.
+    assert(ResourceLoader.exists("res://media/Wyrd.ogv")) # Requires the intro media resource to exist in the imported project.
+    intro.free() # Releases the isolated cinematic instance before normal title checks continue.
     root.add_child(menu) # Initializes real controller connections and background scanning.
     current_scene = menu # Gives the actual title scene normal scene ownership.
     while int(menu.get("_task")) >= 0: await process_frame # Joins real asynchronous startup catalogue work.
