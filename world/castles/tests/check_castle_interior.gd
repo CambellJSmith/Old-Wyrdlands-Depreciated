@@ -18,7 +18,7 @@ func run() -> void:
     var navigation: HouseholdInteriorNavigation = HouseholdInteriorNavigation.new()
     navigation.build(room)
     var start: Vector3 = room.get_meta("spawn_position")
-    var target: Vector3 = Vector3(0, 0.08, 6.2)
+    var target: Vector3 = navigation.nearest(Vector3(0, 0.08, 6.2))
     var ordinary_path: PackedVector3Array = navigation.path(start, target)
     var occupants: Array[Vector3] = [Vector3(0, 0.08, 0)]
     var detour: PackedVector3Array = navigation.path_avoiding(start, target, occupants)
