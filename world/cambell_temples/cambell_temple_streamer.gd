@@ -2,6 +2,7 @@ extends Node3D # Streams rare Cambell temple POIs independently from story and s
 class_name CambellTempleStreamer # Composes deterministic temple planning, geometry, rebasing and discovery.
 
 signal temple_discovered(temple_id: String) # Reports only stable temple identity so story progression remains decoupled from world generation.
+signal temple_marker_discovered(id: String, title: String, point: Vector2, kind: String) # Publishes explored temple coordinates through the existing persistent map API.
 
 const STREAM_RADIUS: int = 1 # Keeps neighbouring large provinces available near ownership-cell boundaries.
 const DISCOVERY_RADIUS: float = 48.0 # Advances discovery only after the player enters the temple grounds.
@@ -96,6 +97,7 @@ func _check_discoveries(player_point: Vector2) -> void: # Detects physical entry
         if player_point.distance_squared_to(Vector2(world.x, world.z)) > DISCOVERY_RADIUS * DISCOVERY_RADIUS: continue # Requires actual entry into the monument grounds.
         _discovered[temple_id] = true # Locks the discovery before emitting to prevent re-entrant duplicates.
         temple_discovered.emit(temple_id) # Lets the composed quest service decide whether this discovery advances story state.
+        temple_marker_discovered.emit(temple_id, String(root.get_meta("poi_title", "Temple Of Cambell")), Vector2(world.x, world.z), "temple") # Persists the explored shrine through the existing exploration-map marker API.
 
 func _update_origin_positions() -> void: # Repositions retained temple roots after a floating-origin shift.
     for root: Node3D in _cells.values(): # Visits accepted streamed temple roots only.
