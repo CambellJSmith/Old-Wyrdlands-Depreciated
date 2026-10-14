@@ -179,3 +179,4 @@ script = ExtResource("44_bounties")
 [node name="PauseMenu" parent="." instance=ExtResource("46_pause")]
 
 [connection signal="temple_discovered" from="World/CambellTemples" to="LocketStory" method="discover_temple"]
+[connection signal="temple_marker_discovered" from="World/CambellTemples" to="ExplorationMap" method="add_marker"]
