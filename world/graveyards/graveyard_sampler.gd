@@ -55,8 +55,13 @@ func prepare_area(area: Rect2, scheduler: GenerationScheduler) -> void: # Prepar
     for z: int in range(first.y, last.y + 1): # Visits each intersecting region row.
         for x: int in range(first.x, last.x + 1): # Visits each intersecting region column.
             await sample_cell_incremental(Vector2i(x, z), scheduler) # Budgets planning before per-candidate clearing queries.
+    await CambellTempleSampler.for_terrain(_terrain).prepare_area(area, scheduler) # Prepares the rarer temple reservations before shared scenery checks query them.
 
-func is_clearing(point: Vector2, padding: float = 0.0) -> bool: # Reports whether scenery or roads would intrude on a graveyard POI.
+func is_clearing(point: Vector2, padding: float = 0.0) -> bool: # Reports whether scenery or roads would intrude on any large sacred/cemetery POI.
+    if is_graveyard_clearing(point, padding): return true # Preserves existing cemetery reservations unchanged.
+    return CambellTempleSampler.for_terrain(_terrain).is_clearing(point, padding) # Reuses the established clearing façade for large Cambell temples.
+
+func is_graveyard_clearing(point: Vector2, padding: float = 0.0) -> bool: # Reports only cemetery reservations so temple placement can avoid graveyards without recursion.
     if GraveyardLayout.is_start_clearing(point, padding): return true # Reserves the special cemetery even before its visuals exist.
     var cell: Vector2i = Vector2i((point / CELL_SIZE).floor()) # Resolves the candidate's owning cemetery region.
     var definition: Dictionary = sample_cell(cell) # Reuses the deterministic regional plan.
