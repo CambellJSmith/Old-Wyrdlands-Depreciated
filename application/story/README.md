@@ -27,7 +27,14 @@ selecting **To The Gates!** does. Outside that city's gate, eighteen zombies
 fight its six original knights using native combat, health and loot records.
 All eighteen must die before a surviving knight approaches the player and asks
 them to report the city safe. If no knight survives, a relief knight brings the
-report. Returning to the same king grants royal permission and thanks.
+report. Returning to the same king grants royal permission and thanks. He also
+assigns his living courtyard shadow ninja to accompany the player, setting their
+affection to exactly 90. If the original shadow has died, a replacement royal
+shadow takes the assignment. The player recruits them through the usual party
+invitation; assignment does not automatically join the party. Only this assigned
+shadow can accept at affection 90, while ordinary recruitment remains above 175.
+The assignment, affection and subsequent party membership use the NPC's existing
+save record, and later conversations do not reset affection.
 
 Temple discovery advances the story only after permission. Visiting a temple
 early still records it on the exploration map; granting permission reconciles
