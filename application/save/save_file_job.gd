@@ -102,6 +102,7 @@ static func valid_state(s: Variant) -> bool: # Validate a private decoded snapsh
     for record in s.loot.values(): # Validate every persisted entry before accepting the snapshot.
         if not record is Dictionary or not record.get("inventory") is LootStorage or not record.get("health") is HealthState: return false # Reject incompatible or malformed saved state.
         if not MagicSave.valid(record.get("magic", {})): return false # Validate persisted NPC mana, learned spells and active statuses.
+        if record.has(NpcAdventureCompanion.ROYAL_ASSIGNMENT_KEY) and not record[NpcAdventureCompanion.ROYAL_ASSIGNMENT_KEY] is bool: return false
         if record.has("affection") and not record.affection is AffectionState: return false # Reject incompatible or malformed saved state.
         if record.has("npc_id") and not record.npc_id is String: return false # Reject incompatible or malformed saved state.
         if record.has("npc_aggressors"): # Validate the optional persisted gameplay field.

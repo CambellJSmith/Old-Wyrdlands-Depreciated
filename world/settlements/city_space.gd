@@ -84,6 +84,10 @@ func build(source: Dictionary) -> void:
     var shadow_route: Array[Vector2] = [Vector2(-12,-77),Vector2(12,-77),Vector2(12,-74),Vector2(-12,-74)]
     _npc(12,"city_shadow",source.seed+900050,shadow_route,0)
     shadow_count = 1
+    var relief_shadow: Dictionary = LootSession.records.get("npc:royal_shadow:12:%d" % (int(source.seed) + 901100), {})
+    if bool(relief_shadow.get(NpcAdventureCompanion.ROYAL_ASSIGNMENT_KEY, false)):
+        _npc(12, "royal_shadow", int(source.seed) + 901100, shadow_route, 0)
+        shadow_count += 1
     for i in range(6):
         var siege: RoyalSiegeDirector = get_parent().get_node_or_null("RoyalSiege") as RoyalSiegeDirector
         if siege != null and siege.guard_is_deployed(int(source.seed)):
