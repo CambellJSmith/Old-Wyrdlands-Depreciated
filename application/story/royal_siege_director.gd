@@ -74,7 +74,7 @@ func ask_king(npc: Villager) -> String:
         RoyalPermissionState.Stage.REPORT_REQUESTED:
             if quest.permit(identity):
                 _assign_shadow()
-                _story.reconcile_known_temples()
+                _story.on_royal_permission_granted()
                 _sync_marker()
                 return PERMISSION
     return ""

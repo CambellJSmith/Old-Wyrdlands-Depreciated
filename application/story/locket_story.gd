@@ -2,6 +2,8 @@ extends Node
 class_name LocketStory
 ## Owns the Cambell main quest independently from shared casual dialogue and world generation.
 
+signal temple_permission_changed(granted: bool)
+
 const TOPIC_ID: String = "show_mysterious_locket"
 const TOPIC_LABEL: String = "Show The Locket: Do You Know This Symbol?"
 const RESIDENT_REPLY: String = "That is a strange amulet. I do not recognise the symbol on your locket. Ask a wizard in town; they may know something of its history."
@@ -48,6 +50,13 @@ func reconcile_known_temples() -> void:
     for identity: String in markers:
         if String(markers[identity].get("kind", "")) == "temple" and progress.discover_temple(identity): return
 
+func has_temple_permission() -> bool:
+    return progress.royal.stage == RoyalPermissionState.Stage.PERMITTED
+
+func on_royal_permission_granted() -> void:
+    temple_permission_changed.emit(has_temple_permission())
+    reconcile_known_temples()
+
 func snapshot() -> Dictionary:
     var siege: RoyalSiegeDirector = get_node_or_null("../RoyalSiege") as RoyalSiegeDirector
     if siege != null: siege.persist()
@@ -55,6 +64,7 @@ func snapshot() -> Dictionary:
 
 func restore(data: Dictionary) -> void:
     progress.restore(data)
+    temple_permission_changed.emit(has_temple_permission())
 
 static func _ordinary_resident(npc: Villager) -> bool:
     # Town populations include ordinary human and orc residents; shared human
