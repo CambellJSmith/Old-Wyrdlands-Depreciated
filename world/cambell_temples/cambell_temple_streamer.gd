@@ -83,6 +83,7 @@ func _in_range(cell: Vector2i) -> bool: # Checks current retention membership af
 func _install(definition: Dictionary) -> Node3D: # Creates and places one complete temple root.
     var root: Node3D = CambellTempleGeometry.new().build(_sampler, definition) # Builds one batched monument with static collision.
     root.position = _terrain.world_to_local_position(root.get_meta("world_position")) # Places it through authoritative floating-origin conversion.
+    root.rotation.y = float(definition["yaw"]) # Applies the sampled temple heading to rendering and collision together.
     add_child(root) # Couples temple lifetime to this streamer.
     return root # Returns the complete retained POI root.
 
