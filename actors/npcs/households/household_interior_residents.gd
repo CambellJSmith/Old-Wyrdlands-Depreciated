@@ -27,6 +27,32 @@ func initialize(owner_room: Node3D, key: String) -> void: # Observe only residen
         npc.home_routine.attach(self) # Reconcile logical occupancy with the actual observed room.
     NearbyActorIndex.invalidate() # Refresh perception after real actors change physical domains.
 
+func arrival_position(actor: Villager, desired: Vector3) -> Vector3:
+    # Several off-screen occupants may have no previous room position. Give each
+    # body a nearby clear arrival instead of stacking them at the same entrance.
+    var start: Vector3 = navigation.nearest(desired, 0.8)
+    if not start.is_finite(): start = navigation.nearest(room.get_meta("spawn_position"))
+    for ring: int in range(6):
+        for offset: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN, Vector2.ONE, -Vector2.ONE]:
+            var point: Vector3 = navigation.nearest(start + Vector3(offset.x, 0, offset.y) * float(ring) * 0.8, 0.5)
+            if not point.is_finite() or absf(point.y - start.y) > 0.12: continue
+            var occupied: bool = false
+            for saved: Dictionary in _residents:
+                var other: Villager = saved.actor as Villager
+                if is_instance_valid(other) and other != actor and other.home_routine.is_materialized() and other.world_position.distance_to(point) < 0.75:
+                    occupied = true
+                    break
+            if not occupied and not navigation.path(start, point).is_empty(): return point
+    return start
+
+func route_around_residents(actor: Villager, target: Vector3) -> PackedVector3Array:
+    var occupants: Array[Vector3] = []
+    for saved: Dictionary in _residents:
+        var other: Villager = saved.actor as Villager
+        if is_instance_valid(other) and other != actor and other.home_routine.is_materialized():
+            occupants.append(other.world_position)
+    return navigation.path_avoiding(actor.world_position, target, occupants)
+
 func reserve(actor: Villager, requested: String, preferred: int) -> Dictionary: # Reserve actual furniture with bounded sensible fallbacks for small homes.
     var kinds: Array[String] = [requested] # Prefer the scheduled real furnishing.
     if requested != "sleep": # Keep beds reserved for sleeping rather than silently substituting them for another activity.
@@ -35,6 +61,8 @@ func reserve(actor: Villager, requested: String, preferred: int) -> Dictionary: 
     for kind: String in kinds: # Try only accessible actual furnishings.
         var candidates: Array[Dictionary] = [] # Retain slots matching this activity kind.
         for activity: Dictionary in _activities: # Inspect the bounded room furniture inventory.
+            if not String(activity.get("role", "")).is_empty() and String(activity.role) != actor.role: continue
+            if int(activity.get("slot", -1)) >= 0 and int(activity.slot) != preferred: continue # Keep each guard's assigned bunk private.
             if String(activity.kind) == kind: candidates.append(activity) # Retain appropriate real furniture.
         for offset: int in range(candidates.size()): # Prefer a stable own-bed index while allowing another free same-kind slot.
             var activity: Dictionary = candidates[posmod(preferred + offset, candidates.size())] # Resolve deterministic household allocation.

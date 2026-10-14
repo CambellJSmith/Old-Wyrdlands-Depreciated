@@ -125,7 +125,7 @@ static func exterior(definition: Dictionary, alignment: Dictionary = {}) -> Node
     root.set_meta("city_gate",Vector3(0,base+1.6,51))
     return root
 
-static func castle(root: Node3D) -> void:
+static func castle(root: Node3D, seed_value: int = 1) -> Node3D:
     var origin := Vector3(0,0,-83)
     for side in [-1,1]: wall(root,Vector2(side*22,-105),Vector2(side*22,-61),8)
     wall(root,Vector2(-22,-105),Vector2(22,-105),8)
@@ -142,3 +142,4 @@ static func castle(root: Node3D) -> void:
     for x in [-6,6]:
         box(root,Vector3(.15,6,.15),Vector3(x,9,-60),WOOD,false)
         box(root,Vector3(2,3,.12),Vector3(x+1,10,-60),Color(.5,.04,.06),false)
+    return CastleResidence.exterior(root, seed_value)

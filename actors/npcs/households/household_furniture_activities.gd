@@ -32,6 +32,14 @@ static func create(room: Node3D, navigation: HouseholdInteriorNavigation) -> Arr
             pose = Vector3(centre.x, y, centre.z) # Use the actual stool or bench centre after reaching its approach.
             facing = 0.0 if kind == "eat" else PI * 0.5 # Face the table behind its stool or the room beside its wall-side bench.
         result.append({"key": "%s:%d" % [kind, result.size()], "kind": kind, "approach": approach, "pose": pose, "yaw": facing, "level": level}) # Retain bounded room-local activity facts.
+    for source: Dictionary in room.get_meta("household_activities", []): # Allow authored special furnishings to share the same checked navigation and reservations.
+        var approach: Vector3 = navigation.nearest(source.approach, 0.6)
+        if not approach.is_finite() or absf(approach.y - float(source.approach.y)) > 0.12: continue
+        if navigation.path(plan.spawn, approach).is_empty(): continue
+        var activity: Dictionary = source.duplicate()
+        activity["approach"] = approach
+        activity["level"] = floori(approach.y / float(plan.height))
+        result.append(activity)
     return result # Supply deterministic accessible furniture uses.
 
 static func _kind(title: String) -> String: # Match only canonical physical furniture owners.

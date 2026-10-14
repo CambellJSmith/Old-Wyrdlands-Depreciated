@@ -77,7 +77,7 @@ static func valid_state(s: Variant) -> bool: # Validate a private decoded snapsh
             var room = s.city.get("room",{}) # Read the persisted field for semantic validation.
             if not room is Dictionary: return false # Reject incompatible or malformed saved state.
             if not room.is_empty(): # Validate the optional persisted gameplay field.
-                if not room.get("house") is String or not room.house.begins_with("CityHouse_") or "/" in room.house: return false # Reject incompatible or malformed saved state.
+                if not room.get("house") is String or not (room.house.begins_with("CityHouse_") or room.house == "CityCastle") or "/" in room.house: return false # Reject incompatible or malformed saved state.
                 if not room.get("position") is Vector3 or not room.position.is_finite(): return false # Reject incompatible or malformed saved state.
     if s.has("base_vitals"): # Validates permanent maxima independently from temporary effects.
         if not s.base_vitals is Array or s.base_vitals.size() != 3: return false # Requires one permanent maximum per resource.

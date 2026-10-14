@@ -121,6 +121,8 @@ func _leave_room() -> void:
     _busy = false
 
 func _build_room(parameters: Dictionary) -> Node3D: # Delegate deterministic connected architecture and furnishing to the interior composition.
+    if String(parameters.get("interior_kind", "")) == "castle":
+        return CastleInteriorBuilder.build(parameters, INTERIOR_ORIGIN)
     return HouseInteriorBuilder.build(parameters, INTERIOR_ORIGIN) # Keep travel ownership separate from static room construction.
 
 func get_save_position() -> Vector3: # Keep wilderness saves outside disposable building interiors.
