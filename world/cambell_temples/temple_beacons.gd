@@ -2,6 +2,8 @@ extends Node3D
 class_name TempleBeacons
 ## Permanent beam ownership is independent of streamed temple geometry.
 
+signal beacon_activated(identity: String, point: Vector3)
+
 const HEIGHT: float = 8192.0
 const MAX_BEACONS: int = 4096
 var activated: Dictionary[String, Vector3] = {}
@@ -21,6 +23,7 @@ func activate(podium: TemplePodium) -> bool:
     if not valid_snapshot({podium.temple_id: point}): return false
     activated[podium.temple_id] = point
     _create_beam(podium.temple_id, point)
+    beacon_activated.emit(podium.temple_id, point)
     return true
 
 func snapshot() -> Dictionary:

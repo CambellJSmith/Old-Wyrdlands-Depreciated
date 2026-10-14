@@ -88,6 +88,7 @@ func run() -> void:
     assert(not SaveFileJob.valid_state(invalid))
     var legacy: Dictionary = disk.duplicate(true)
     legacy.erase("temple_beacons")
+    legacy.erase("cambell_awakening")
     assert(SaveFileJob.valid_state(legacy))
     _game.free()
     SaveSystem.requested_load = "quick"

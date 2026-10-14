@@ -4,6 +4,7 @@ class_name TemplePodiumInteraction
 const REACH: float = 3.0
 @onready var _player: FirstPersonPlayer = $"../DynamicEntities/Player"
 @onready var _beacons: TempleBeacons = $"../World/TempleBeacons"
+@onready var _awakening: CambellAwakening = $"../CambellAwakening"
 var _prompt: Label
 var _elapsed: float = 0.0
 
@@ -33,14 +34,16 @@ func _process(delta: float) -> void:
     _elapsed += delta
     if _elapsed < 0.12: return
     _elapsed = 0.0
-    _prompt.visible = _target() != null
+    var podium: TemplePodium = _target()
+    _prompt.visible = podium != null
+    if podium != null: _prompt.text = "[E / X] Listen To Cambell" if _awakening.can_commune(podium) else "[E / X] Awaken Temple Podium"
 
 func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventKey and (event as InputEventKey).echo: return
     if not event.is_action_pressed("Interact") or not _gameplay_active(): return
     var podium: TemplePodium = _target()
     if podium == null: return
-    if _beacons.activate(podium):
+    if _beacons.activate(podium) or _awakening.commune(podium):
         _prompt.hide()
         get_viewport().set_input_as_handled()
 
@@ -53,5 +56,5 @@ func _target() -> TemplePodium:
     var hit: Dictionary = camera.get_world_3d().direct_space_state.intersect_ray(query)
     if hit.is_empty() or not hit.collider is TemplePodium: return null
     var podium: TemplePodium = hit.collider as TemplePodium
-    if not podium.is_visible_in_tree() or not podium.can_process() or not _beacons.can_activate(podium): return null
+    if not podium.is_visible_in_tree() or not podium.can_process() or (not _beacons.can_activate(podium) and not _awakening.can_commune(podium)): return null
     return podium

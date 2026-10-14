@@ -53,6 +53,36 @@ so leaving the area does not remove them. Absolute positions and stable temple
 identities save in the optional `temple_beacons` field; loading restores every
 beam, floating-origin shifts rebase them, and a new game starts with none.
 
+The first three distinct awakenings now reveal a main-quest chapter. At the
+first beam, the locket grows warm and a voice whispers **You remembered**. The
+first account depicts Cambell as a healer; the second calls his protection
+tyranny; the third depicts a prisoner betrayed by the first king. Repeated
+visits do not count, and later beams remain permanent without repeating these
+three accounts. A recruited shadow companion notices distant watchers; without
+one present the narration describes the figures directly. Two neutral native
+shadow actors watch the first temple and retreat if approached.
+
+Town wizards gain a root dialogue action after the first awakening. They reveal
+an ancient royal decree erased Cambell's name and sealed his temples, and explain
+that three awakened temples let the locket reach him. The original king can then
+confirm he inherited the protection order without its explanation. After all
+three awakenings and the wizard's counsel, an awakened podium offers **Listen To
+Cambell** while the actual locket is carried. Cambell answers once, leaving the
+protector-or-prisoner question unresolved. Wizard dialogue remains available to
+review the accounts and progress.
+
+`CambellAwakeningState` saves at most three temple identities, counsel, communion,
+the first beam position, watcher completion and unrest timing/sequence in the
+optional `cambell_awakening` field. Existing activated-beacon saves migrate into
+the chapter. `StoryMessage` presents scrollable narration, pauses combat while
+it is read, and restores input on dismissal. `CambellUnrest` admits real zombie
+ambushes on offscreen, loaded, dry ground during eligible exterior gameplay.
+The interval falls from 240 to 150 to 90 seconds across the three awakenings;
+unfinished fights and menus postpone further attacks. At most three living
+zombies attack per admitted wave, with bounded corpse retention. Native health,
+combat and loot persistence remain authoritative. The chapter introduces no
+symbols inside zombie armour.
+
 Temple discovery advances the story only after permission. Visiting a temple
 early still records it on the exploration map; granting permission reconciles
 those existing markers without requiring another discovery event. Legacy saves
@@ -91,6 +121,8 @@ godot --headless --path . --script application/story/tests/check_royal_permissio
 godot --headless --fixed-fps 60 --path . --script application/story/tests/check_royal_battle_placement.gd
 godot --headless --fixed-fps 60 --path . --script application/story/tests/check_royal_siege.gd
 godot --headless --fixed-fps 60 --path . --script world/cambell_temples/tests/check_temple_beacons.gd
+godot --headless --path . --script application/story/tests/check_cambell_awakening_state.gd
+godot --headless --fixed-fps 60 --path . --script application/story/tests/check_cambell_awakening.gd
 ```
 
 The first checks progression and JSON validation. The second uses real actors,
