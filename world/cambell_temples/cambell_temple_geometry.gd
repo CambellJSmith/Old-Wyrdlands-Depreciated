@@ -15,7 +15,7 @@ var _base_height: float # Converts absolute terrain elevation into root-local ge
 var _yaw: float # Rotates the complete authored temple plan around the world vertical axis.
 var _rng: RandomNumberGenerator # Supplies deterministic ruin variation for each temple.
 
-func build(sampler: CambellTempleSampler, definition: Dictionary) -> Node3D: # Creates one complete collidable temple shrine.
+func build(sampler: CambellTempleSampler, definition: Dictionary, boarded: bool = true) -> Node3D: # Creates one complete collidable temple shrine.
     _sampler = sampler # Captures authoritative terrain grounding.
     _definition = definition # Retains stable generated identity and orientation.
     _origin = definition["position"] # Stores the absolute horizontal world position.
@@ -47,11 +47,15 @@ func build(sampler: CambellTempleSampler, definition: Dictionary) -> Node3D: # C
     collision.name = "Temple Collision" # Identifies the physical monument surface.
     collision.shape = mesh.create_trimesh_shape() # Matches stairs, floors, columns and shrine stone exactly with one static shape.
     root.add_child(collision) # Couples collision lifetime to the streamed temple.
+    _build_boards(root, material, boarded)
     return root # Leaves floating-origin placement and discovery to the streamer.
 
 func _build_foundation() -> void: # Builds a broad buried platform that remains solid across modest terrain variation.
     _box(Transform3D(Basis.IDENTITY, Vector3(0.0, -0.45, 0.0)), Vector3(54.0, 4.1, 42.0), _stone(0.02)) # Buries the main plinth deeply enough to avoid exposed floating edges.
-    _box(Transform3D(Basis.IDENTITY, Vector3(0.0, 1.98, -2.0)), Vector3(36.0, 0.75, 28.0), _stone(0.05)) # Raises the inner sanctum court above the processional platform.
+    _box(Transform3D(Basis.IDENTITY, Vector3(0.0, 1.98, 0.0)), Vector3(36.0, 0.75, 32.0), _stone(0.05)) # Raises the inner sanctum court above the processional platform.
+    for step: int in range(3):
+        var rise: float = float(step + 1) * 0.25
+        _box(Transform3D(Basis.IDENTITY, Vector3(0, PLATFORM_TOP + rise * 0.5, 18.4 - step * 0.8)), Vector3(8.0, rise, 0.9), _stone(0.05))
     for tier: int in range(8): # Builds a broad eight-step southern approach from terrain to the raised court.
         var progress: float = float(tier) / 7.0 # Normalizes the current stair height across the approach.
         var height: float = 0.25 + progress * (PLATFORM_TOP - 0.25) # Rises gently enough for normal character traversal.
@@ -78,8 +82,12 @@ func _build_colonnade() -> void: # Surrounds the raised sanctum with large colum
     _box(Transform3D(Basis.IDENTITY, Vector3(0.0, 12.65, -12.0)), Vector3(19.0, 1.1, 1.9), _stone(0.06)) # Crowns the shrine end with a surviving monumental beam.
 
 func _build_sanctum() -> void: # Builds the inner altar and unmistakable Cambell monument at the rear of the temple.
-    _box(Transform3D(Basis.IDENTITY, Vector3(0.0, 5.4, -15.4)), Vector3(30.0, 6.1, 2.4), DARK_STONE.lightened(0.08)) # Forms a heavy rear shrine wall behind the altar.
-    for side: int in [-1, 1]: # Builds broken side returns without enclosing the whole sanctuary.
+    _box(Transform3D(Basis.IDENTITY, Vector3(0.0, 5.4, -15.4)), Vector3(36.0, 6.1, 2.4), DARK_STONE.lightened(0.08)) # Forms a heavy rear shrine wall behind the altar.
+    for side: int in [-1, 1]:
+        _box(Transform3D(Basis.IDENTITY, Vector3(float(side) * 17.0, SANCTUM_TOP + 3.1, -1.5)), Vector3(2.0, 6.2, 31.0), DARK_STONE.lightened(0.1))
+        _box(Transform3D(Basis.IDENTITY, Vector3(float(side) * 10.25, SANCTUM_TOP + 3.5, 14.4)), Vector3(15.5, 7.0, 2.0), _stone(0.06))
+    _box(Transform3D(Basis.IDENTITY, Vector3(0, SANCTUM_TOP + 6.1, 14.4)), Vector3(5.0, 1.8, 2.0), _stone(0.1))
+    for side: int in [-1, 1]: # Retain the old broken inner wall returns.
         _box(Transform3D(Basis.IDENTITY, Vector3(float(side) * 14.0, 4.2, -10.0)), Vector3(2.0, 3.7 + _rng.randf_range(0.0, 2.4), 10.0), DARK_STONE.lightened(0.10)) # Suggests a roofless ruined inner chamber.
     _box(Transform3D(Basis.IDENTITY, Vector3(0.0, SANCTUM_TOP + 0.65, -5.8)), Vector3(9.0, 1.3, 6.5), ALTAR_STONE) # Raises a broad ritual altar before the god monument.
     _box(Transform3D(Basis.IDENTITY, Vector3(0.0, SANCTUM_TOP + 1.55, -7.0)), Vector3(5.8, 0.5, 2.0), BRONZE.darkened(0.12)) # Adds a surviving bronze offering plate as part of the static mesh.
@@ -89,6 +97,39 @@ func _build_sanctum() -> void: # Builds the inner altar and unmistakable Cambell
     for side: int in [-1, 1]: # Adds flanking votive stones to broaden the central composition.
         _box(Transform3D(Basis.IDENTITY, Vector3(float(side) * 5.4, 4.6, -12.8)), Vector3(2.2, 4.5, 2.2), _stone(0.04)) # Creates two square devotional pillars.
         _box(Transform3D(Basis.IDENTITY, Vector3(float(side) * 5.4, 7.0, -12.8)), Vector3(2.8, 0.45, 2.8), BRONZE.darkened(0.18)) # Gives each votive pillar a small oxidised cap.
+
+static func set_boarded(root: Node3D, boarded: bool) -> void:
+    var boards: StaticBody3D = root.get_node("Royal Door Boards") as StaticBody3D
+    boards.visible = boarded
+    (boards.get_node("Boards Collision") as CollisionShape3D).set_deferred("disabled", not boarded)
+
+func _build_boards(root: Node3D, material: StandardMaterial3D, boarded: bool) -> void:
+    _stream = SurfaceTool.new()
+    _stream.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for row: int in range(8):
+        var colour: Color = Color(0.32, 0.18, 0.08).lightened(float(row % 3) * 0.035)
+        _box(Transform3D(Basis.IDENTITY, Vector3(0, SANCTUM_TOP + 0.32 + row * 0.64, 15.5)), Vector3(5.6, 0.62, 0.24), colour)
+        for side: int in [-1, 1]:
+            _box(Transform3D(Basis.IDENTITY, Vector3(side * 2.25, SANCTUM_TOP + 0.32 + row * 0.64, 15.65)), Vector3(0.09, 0.09, 0.08), Color(0.14, 0.14, 0.13))
+    for side: int in [-1, 1]:
+        _box(Transform3D(Basis(Vector3.BACK, deg_to_rad(side * 40.0)), Vector3(0, SANCTUM_TOP + 2.6, 15.72)), Vector3(6.4, 0.32, 0.2), Color(0.24, 0.12, 0.05))
+    var mesh: ArrayMesh = _stream.commit()
+    mesh.surface_set_material(0, material)
+    var boards: StaticBody3D = StaticBody3D.new()
+    boards.name = "Royal Door Boards"
+    boards.visible = boarded
+    var visual: MeshInstance3D = MeshInstance3D.new()
+    visual.mesh = mesh
+    boards.add_child(visual)
+    var collision: CollisionShape3D = CollisionShape3D.new()
+    collision.name = "Boards Collision"
+    var shape: BoxShape3D = BoxShape3D.new()
+    shape.size = Vector3(5.6, 5.2, 0.5)
+    collision.shape = shape
+    collision.position = Vector3(0, SANCTUM_TOP + 2.6, 15.6)
+    collision.disabled = not boarded
+    boards.add_child(collision)
+    root.add_child(boards)
 
 func _append_cambell_mark() -> void: # Builds a raised abstract W-shaped divine mark on the monolith face.
     var face_z: float = -13.12 # Places bronze slightly proud of the monolith's approach-facing surface.

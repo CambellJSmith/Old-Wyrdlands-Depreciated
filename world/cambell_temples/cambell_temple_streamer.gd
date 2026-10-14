@@ -17,7 +17,10 @@ var _sampler: CambellTempleSampler # Shares deterministic temple plans with clea
 @onready var _terrain: InfiniteTerrain = $"../Terrain" # Resolves terrain and floating-origin conversion.
 @onready var _player: FirstPersonPlayer = $"../../DynamicEntities/Player" # Resolves the exterior player being followed.
 
+@onready var _story: LocketStory = get_node_or_null("../../LocketStory") as LocketStory
+
 func _ready() -> void: # Connects temple streaming to the existing world lifecycle.
+    if _story != null: _story.temple_permission_changed.connect(_refresh_access)
     _ensure_sampler() # Establishes shared placement even if another reservation consumer reached this provider before ready.
     _terrain.origin_shifted.connect(_update_origin_positions) # Rebases retained temples only when the floating origin changes.
 
@@ -100,11 +103,15 @@ func _in_range(cell: Vector2i) -> bool: # Checks current retention membership af
     return maxi(absi(cell.x - _centre.x), absi(cell.y - _centre.y)) <= STREAM_RADIUS # Uses the same square-ring rule as refresh.
 
 func _install(definition: Dictionary) -> Node3D: # Creates and places one complete temple root.
-    var root: Node3D = CambellTempleGeometry.new().build(_sampler, definition) # Builds one batched monument with static collision.
+    var root: Node3D = CambellTempleGeometry.new().build(_sampler, definition, _story == null or not _story.has_temple_permission()) # Builds one batched monument with static collision.
     root.position = _terrain.world_to_local_position(root.get_meta("world_position")) # Places it through authoritative floating-origin conversion.
     root.rotation.y = float(definition["yaw"]) # Applies the sampled temple heading to rendering and collision together.
     add_child(root) # Couples temple lifetime to this streamer.
     return root # Returns the complete retained POI root.
+
+func _refresh_access(granted: bool) -> void:
+    for root: Node3D in _cells.values():
+        if is_instance_valid(root): CambellTempleGeometry.set_boarded(root, not granted)
 
 func _check_discoveries(player_point: Vector2) -> void: # Detects physical entry into streamed temple grounds without procedural searching.
     for root: Node3D in _cells.values(): # Visits only already streamed accepted temple roots.
