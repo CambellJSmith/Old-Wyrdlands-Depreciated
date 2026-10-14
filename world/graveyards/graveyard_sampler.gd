@@ -4,6 +4,7 @@ class_name GraveyardSampler # Shares cached graveyard plans with streaming and s
 const CELL_SIZE: float = 768.0 # Spreads wilderness graveyards across exploration regions.
 const CHANCE: float = 0.65 # Leaves some world regions without a cemetery.
 const ATTEMPTS: int = 16 # Bounds candidate searches in difficult terrain.
+const LANDMARK_RESERVATION_GROUP: StringName = &"world_landmark_reservations" # Lets independent large landmarks join existing scenery clearing without sampler dependencies.
 static var _shared: Dictionary = {} # Retains samplers only while their terrain remains alive.
 var _terrain: InfiniteTerrain # Supplies authoritative ground and water queries.
 var _ground: CampSampler # Grounds grave geometry on the rendered terrain triangles.
@@ -49,14 +50,23 @@ func sample_cell_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> 
     _remember(cell, result) # Publishes only a completed plan.
     return result # Returns the complete deterministic regional result.
 
-func prepare_area(area: Rect2, scheduler: GenerationScheduler) -> void: # Prepares graveyard reservations before asynchronous scenery sampling.
+func prepare_area(area: Rect2, scheduler: GenerationScheduler) -> void: # Prepares cemetery and registered large-landmark reservations before asynchronous scenery sampling.
     var first: Vector2i = Vector2i((area.position / CELL_SIZE).floor()) # Resolves the first intersecting ownership region.
     var last: Vector2i = Vector2i((area.end / CELL_SIZE).floor()) # Resolves the last intersecting ownership region.
     for z: int in range(first.y, last.y + 1): # Visits each intersecting region row.
         for x: int in range(first.x, last.x + 1): # Visits each intersecting region column.
             await sample_cell_incremental(Vector2i(x, z), scheduler) # Budgets planning before per-candidate clearing queries.
+    for owner: Node in _landmark_reservation_owners(): # Visits independently composed large-landmark reservation providers.
+        if owner.has_method("prepare_landmark_reservations"): # Accepts only the small reservation-provider interface.
+            await owner.call("prepare_landmark_reservations", area, scheduler) # Budgets provider planning without importing or coupling its sampler type.
 
-func is_clearing(point: Vector2, padding: float = 0.0) -> bool: # Reports whether scenery or roads would intrude on a graveyard POI.
+func is_clearing(point: Vector2, padding: float = 0.0) -> bool: # Reports whether scenery would intrude on a cemetery or registered large landmark.
+    if is_graveyard_clearing(point, padding): return true # Preserves existing cemetery reservations unchanged.
+    for owner: Node in _landmark_reservation_owners(): # Queries independent large-landmark reservation providers only when a cemetery did not match.
+        if owner.has_method("is_landmark_clearing") and bool(owner.call("is_landmark_clearing", point, padding)): return true # Keeps existing scenery consumers unaware of provider implementation types.
+    return false # Reports that no registered static landmark reserves this point.
+
+func is_graveyard_clearing(point: Vector2, padding: float = 0.0) -> bool: # Reports only cemetery reservations so other landmark samplers can avoid graveyards without recursion.
     if GraveyardLayout.is_start_clearing(point, padding): return true # Reserves the special cemetery even before its visuals exist.
     var cell: Vector2i = Vector2i((point / CELL_SIZE).floor()) # Resolves the candidate's owning cemetery region.
     var definition: Dictionary = sample_cell(cell) # Reuses the deterministic regional plan.
@@ -64,6 +74,10 @@ func is_clearing(point: Vector2, padding: float = 0.0) -> bool: # Reports whethe
 
 func ground_height(point: Vector2) -> float: # Exposes exact triangle grounding to geometry without exposing sampler internals.
     return _ground.ground_height(point) # Matches the visible and collidable ground grid.
+
+func _landmark_reservation_owners() -> Array[Node]: # Finds optional clearing providers without introducing script-class dependency cycles.
+    if not is_instance_valid(_terrain) or not _terrain.is_inside_tree(): return [] # Keeps isolated sampler tests independent from scene composition.
+    return _terrain.get_tree().get_nodes_in_group(LANDMARK_RESERVATION_GROUP) # Uses scene composition rather than sampler imports to extend clearing policy.
 
 func _random(cell: Vector2i) -> RandomNumberGenerator: # Creates a random stream independent of other POI systems.
     var rng: RandomNumberGenerator = RandomNumberGenerator.new() # Allocates a private candidate sequence.
