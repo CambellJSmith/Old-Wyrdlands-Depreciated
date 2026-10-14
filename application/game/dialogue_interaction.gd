@@ -98,6 +98,8 @@ func open_dialogue(npc: Villager) -> bool: # Open a conversation only during act
         return false # Respect dead, hostile and otherwise unavailable speakers.
     _speaker = npc # Retain the accepted speaker for lifecycle checks.
     _context = DialogueContext.build(npc, _terrain, _cycle) # Resolve factual substitutions once rather than per frame.
+    var story: LocketStory = _locket_story()
+    if story != null: story.begin_conversation(npc) # Count only successfully opened conversations, before composing this speaker's choices.
     var identity: String = str(npc.get_social_record().get("npc_id", npc.get_instance_id())) # Separate each generated speaker's recent conversation history.
     if not _reply_pickers.has(identity): # Allocate variation only when meeting an uncached speaker.
         CacheEviction.make_room(_reply_pickers, SPEAKER_CACHE_LIMIT) # Bound retained speaker history without per-frame maintenance.
@@ -144,6 +146,14 @@ func _speak(topic: String) -> void: # Respond to a selected authored player phra
     if not _encounter_definition.is_empty() or not _wizard_lesson_definition.is_empty() or not _adventure_definition.is_empty() or not _bounty_definition.is_empty(): # Keep explicit decisions isolated from stale casual controls.
         return # Preserve the pending transaction until it is resolved or declined.
     var current: String = _path.back() if not _path.is_empty() else "" # Resolve the actual current authored branch.
+    if topic == LocketStory.TOPIC_ID:
+        var story: LocketStory = _locket_story()
+        if current.is_empty() and story != null:
+            var response: String = story.ask(_speaker, _player.get_node("PlayerInventory") as PlayerInventory)
+            if not response.is_empty():
+                _menu.show_response(response)
+                _menu.present_choices(_choices_for(), false) # Retire the consumed story action and preserve ordinary conversation.
+        return
     if topic == BountyDirector.TOPIC: # Route shared bounty conversation outside ordinary casual branches.
         if current.is_empty() and _choices_for().has(topic): _open_bounty() # Require this original speaker's available bounty action.
         return # Keep hunt acceptance and reward payment separate from casual subjects.
@@ -201,7 +211,16 @@ func _choices_for(topic: String = "") -> Dictionary: # Compose ordinary authored
             choices[ADVENTURE_TOPIC_ID] = ADVENTURE_TOPIC_LABEL # Append the party invitation after ordinary authored subjects.
         if WizardLessonService.can_offer(_speaker, _player_caster()): # Preserve independent wizard teaching eligibility beside party actions.
             choices[WizardLessonService.TOPIC_ID] = WizardLessonService.TOPIC_LABEL # Append the transaction action after ordinary human conversation choices.
+        var story: LocketStory = _locket_story()
+        var story_label: String = story.topic_for(_speaker, _player.get_node("PlayerInventory") as PlayerInventory) if story != null else ""
+        if not story_label.is_empty():
+            var story_choices: Dictionary = {LocketStory.TOPIC_ID: story_label}
+            story_choices.merge(choices)
+            choices = story_choices # Keep the third resident's new option visible on the first page.
     return choices # Keep non-eligible and branched conversations exactly on the existing graph.
+
+func _locket_story() -> LocketStory:
+    return get_node_or_null("../LocketStory") as LocketStory
 
 func _player_caster() -> MagicCaster: # Resolve the player's existing persistent magic ownership without duplicating learned state.
     return _player.get_node_or_null("MagicCaster") as MagicCaster if is_instance_valid(_player) else null # Reuse the canonical player caster composed by the game scene.
