@@ -80,7 +80,7 @@ script = ExtResource("26_shrines")
 [node name="Graveyards" type="Node3D" parent="World"]
 script = ExtResource("45_graveyards")
 
-[node name="CambellTemples" type="Node3D" parent="World"]
+[node name="CambellTemples" type="Node3D" parent="World" groups=["world_landmark_reservations"]]
 script = ExtResource("48_cambell_temples")
 
 [node name="DynamicEntities" type="Node3D" parent="." unique_id=1123549643]
