@@ -4,6 +4,7 @@ extends SceneTree
 func _initialize() -> void:
     var story: LocketStoryState = LocketStoryState.new()
     assert(not story.reveal())
+    assert(not story.discover_temple("cambell_temple:0:0"))
     story.meet_resident("")
     story.meet_resident("npc:resident:0:101")
     story.meet_resident("npc:resident:0:101")
@@ -27,22 +28,43 @@ func _initialize() -> void:
     assert(story.reveal())
     story = _round_trip(story)
     assert(story.stage == LocketStoryState.Stage.REVEALED and not story.reveal())
+    assert(story.temple_id.is_empty())
+    assert(not story.discover_temple(""))
+    assert(not story.discover_temple("x".repeat(LocketStoryState.MAX_TEMPLE_ID_LENGTH + 1)))
+    assert(story.discover_temple("cambell_temple:4:-2"))
+    assert(not story.discover_temple("cambell_temple:5:-2"))
+    story = _round_trip(story)
+    assert(story.stage == LocketStoryState.Stage.TEMPLE_FOUND)
+    assert(story.temple_id == "cambell_temple:4:-2")
     var detached: Dictionary = story.snapshot()
     detached.residents.clear()
+    detached.temple_id = "changed"
     assert(story.snapshot().residents.size() == 3)
+    assert(story.temple_id == "cambell_temple:4:-2")
+    var legacy_revealed: Dictionary = {"stage": 3, "residents": ["a", "b", "c"]}
+    assert(LocketStoryState.valid_snapshot(legacy_revealed))
+    var restored_legacy: LocketStoryState = LocketStoryState.new()
+    restored_legacy.restore(legacy_revealed)
+    assert(restored_legacy.stage == LocketStoryState.Stage.REVEALED and restored_legacy.temple_id.is_empty())
     story.restore({})
-    assert(story.stage == LocketStoryState.Stage.MEETING_RESIDENTS and story.snapshot().residents.is_empty())
+    assert(story.stage == LocketStoryState.Stage.MEETING_RESIDENTS and story.snapshot().residents.is_empty() and story.temple_id.is_empty())
     assert(LocketStoryState.valid_snapshot({}))
     for invalid: Variant in [null, [], {"stage": 0}, {"stage": 0, "residents": "bad"},
-            {"stage": -1, "residents": []}, {"stage": 4, "residents": []},
+            {"stage": -1, "residents": []}, {"stage": 5, "residents": []},
             {"stage": 0.5, "residents": []}, {"stage": "0", "residents": []},
             {"stage": INF, "residents": []}, {"stage": NAN, "residents": []},
             {"stage": 0, "residents": [""]}, {"stage": 0, "residents": [1]},
             {"stage": 0, "residents": ["a", "a"]}, {"stage": 0, "residents": ["x".repeat(257)]},
             {"stage": 1, "residents": ["a", "b"]}, {"stage": 0, "residents": ["a", "b", "c"]},
-            {"stage": 3, "residents": ["a", "b", "c", "d"]}]:
+            {"stage": 3, "residents": ["a", "b", "c", "d"]},
+            {"stage": 4, "residents": ["a", "b", "c"]},
+            {"stage": 4, "residents": ["a", "b", "c"], "temple_id": ""},
+            {"stage": 4, "residents": ["a", "b", "c"], "temple_id": 1},
+            {"stage": 4, "residents": ["a", "b", "c"], "temple_id": "x".repeat(257)},
+            {"stage": 3, "residents": ["a", "b", "c"], "temple_id": "cambell_temple:0:0"},
+            {"stage": 0, "residents": [], "extra": true}]:
         assert(not LocketStoryState.valid_snapshot(invalid), str(invalid))
-    print("PASS locket story state: distinct residents, fixed third speaker, ordered transitions, JSON round trips, detached snapshots, legacy reset and malformed-save rejection")
+    print("PASS locket story state: distinct residents, ordered revelation and temple discovery, exact temple persistence, legacy round trips, detached snapshots and malformed-save rejection")
     quit()
 
 func _round_trip(story: LocketStoryState) -> LocketStoryState:
