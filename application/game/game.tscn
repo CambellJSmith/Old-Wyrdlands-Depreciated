@@ -45,6 +45,7 @@
 [ext_resource type="Script" path="res://world/graveyards/graveyard_streamer.gd" id="45_graveyards"]
 
 [ext_resource type="PackedScene" path="res://application/ui/main_menu/pause_menu.tscn" id="46_pause"]
+[ext_resource type="Script" path="res://application/story/locket_story.gd" id="47_locket_story"]
 
 [node name="Game" type="Node3D" unique_id=1438919531]
 script = ExtResource("1_game")
@@ -150,6 +151,9 @@ script = ExtResource("30_scheduler")
 
 [node name="SaveSystem" type="Node" parent="." unique_id=1481313246]
 script = ExtResource("29_save")
+
+[node name="LocketStory" type="Node" parent="."]
+script = ExtResource("47_locket_story")
 
 [node name="Dialogue Interaction" parent="." instance=ExtResource("38_dialogue")]
 

@@ -96,6 +96,7 @@ static func valid_state(s: Variant) -> bool: # Validate a private decoded snapsh
     if not MagicSave.valid(s.get("magic", {})): return false # Validate optional player magic while accepting legacy saves.
     if not ExplorationRecord.valid_snapshot(s.get("exploration", {})): return false # Validate optional map knowledge while accepting legacy saves.
     if not BountySave.valid_snapshot(s.get("bounties", {})): return false # Validate accepted hunt, return and paid states while accepting older saves.
+    if not LocketStoryState.valid_snapshot(s.get("locket_story", {})): return false # Reject malformed story progress before replacing any live records.
     for stack in s.inventory: # Validate every persisted entry before accepting the snapshot.
         if not stack is InventoryStack: return false # Reject incompatible or malformed saved state.
     for record in s.loot.values(): # Validate every persisted entry before accepting the snapshot.
