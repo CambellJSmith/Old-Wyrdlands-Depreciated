@@ -44,6 +44,15 @@ and collision on all loaded temples. Newly streamed temples read current quest
 permission; restoring an earlier save reinstates the barricades. No per-temple
 unlock state is saved. Completed legacy discoveries retain their granted access.
 
+Each temple has a central stone-and-bronze podium with a blue crystal. After
+royal permission, looking at it within three metres offers **Awaken Temple
+Podium** through the normal Interact control. Activation creates a permanent blue
+beam extending into the sky. Repeated interaction cannot duplicate or switch it
+off. `TempleBeacons` owns active beams independently of streamed temple roots,
+so leaving the area does not remove them. Absolute positions and stable temple
+identities save in the optional `temple_beacons` field; loading restores every
+beam, floating-origin shifts rebase them, and a new game starts with none.
+
 Temple discovery advances the story only after permission. Visiting a temple
 early still records it on the exploration map; granting permission reconciles
 those existing markers without requiring another discovery event. Legacy saves
@@ -81,6 +90,7 @@ godot --headless --path . --script application/story/tests/check_locket_story.gd
 godot --headless --path . --script application/story/tests/check_royal_permission_state.gd
 godot --headless --fixed-fps 60 --path . --script application/story/tests/check_royal_battle_placement.gd
 godot --headless --fixed-fps 60 --path . --script application/story/tests/check_royal_siege.gd
+godot --headless --fixed-fps 60 --path . --script world/cambell_temples/tests/check_temple_beacons.gd
 ```
 
 The first checks progression and JSON validation. The second uses real actors,
