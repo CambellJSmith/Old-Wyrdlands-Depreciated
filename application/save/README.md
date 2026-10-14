@@ -1,5 +1,10 @@
 # Saved games
 
+The optional `locket_story` snapshot preserves up to three distinct resident
+identities, the selected third resident, the wizard referral and the completed
+Cambell revelation. It is validated before restoring runtime records. Older saves
+without this field begin the story from the first new resident conversation.
+
 The title menu now offers explicit Continue, New, and Load. Continue resumes the newest verified saved point; New creates a separate named playthrough; Load chooses a particular saved point. Directly running the game scene still preserves legacy current-slot resume. Periodic autosaving defaults to every 60 seconds, can be configured in System → Settings, and saves still run when the gameplay window closes. F5 writes the separate quick-save slot; F9 reloads that slot. A small message confirms saves and loads.
 
 The developer console also accepts `save`, `load`, `save quick`, `load quick`, and `save folder`. Loading rebuilds the game scene so streamed actors bind to the restored world records. The current slot resumes automatically; the quick slot is explicitly loaded with F9.
