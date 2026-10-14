@@ -88,7 +88,7 @@ func _remember(cell: Vector2i, definition: Dictionary) -> void: # Prevents unbou
     _cache[cell] = definition # Stores both accepted and empty completed results.
 
 func _probe(point: Vector2) -> bool: # Rejects terrain and established world reservations unsuitable for monumental foundations.
-    return not _terrain.has_water_at(point) and not BiomeProfile.is_lava(point) and not BiomeProfile.is_waterfall_gap(point) and not _ground.is_clearing(point) and not _wayshrines.is_clearing(point, 8.0) and not _wayshrines._settlement_obstruction(point) and not _graveyards.is_clearing(point, 8.0) and TerrainPathSampler.get_wilderness_grass_suppression(point) <= 0.1 # Preserves roads, camps, settlements, wayshrines and graveyards around the temple.
+    return not _terrain.has_water_at(point) and not BiomeProfile.is_lava(point) and not BiomeProfile.is_waterfall_gap(point) and not _ground.is_clearing(point) and not _wayshrines.is_clearing(point, 8.0) and not _wayshrines._settlement_obstruction(point) and not _graveyards.is_graveyard_clearing(point, 8.0) and TerrainPathSampler.get_wilderness_grass_suppression(point) <= 0.1 # Preserves roads, camps, settlements, wayshrines and graveyards around the temple.
 
 func _suitable(point: Vector2) -> bool: # Checks the complete large temple footprint synchronously.
     var low: float = INF # Tracks the lowest sampled foundation point.
