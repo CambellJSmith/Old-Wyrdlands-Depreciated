@@ -13,7 +13,7 @@ static func route(terrain: InfiniteTerrain, player: FirstPersonPlayer, actor: Vi
     var allowed: Callable = func(location: Vector2) -> bool:
         var sample: Vector3 = point(terrain, player, Vector3(location.x, target.y, location.y), excluded)
         samples[location] = sample
-        return sample.is_finite() and absf(sample.y - target.y) < 2.0
+        return sample.is_finite() and sample.y >= minf(target.y, actor.world_position.y) - 1.0 and sample.y <= maxf(target.y, actor.world_position.y) + 1.0
     var goal: Vector2 = Vector2(target.x, target.z)
     if not allowed.call(goal): return PackedVector3Array()
     var walk: Array[Vector2] = NpcHouseholdPath.find(Vector2(actor.world_position.x, actor.world_position.z), goal, allowed)

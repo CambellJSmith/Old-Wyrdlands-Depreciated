@@ -92,15 +92,18 @@ func guard_is_deployed(seed_value: int) -> bool:
     return state().city_seed == seed_value and state().stage in [RoyalPermissionState.Stage.DEFENDING, RoyalPermissionState.Stage.VICTORY]
 
 func prepare_city_entry(seed_value: int) -> void:
-    if state().city_seed != seed_value: return
+    if state().stage == RoyalPermissionState.Stage.NONE or state().city_seed != seed_value: return
     _retire_battle()
     for index: int in range(RoyalPermissionState.GUARDS):
+        var key: String = "g%d" % index
+        if not state().positions.has(key): continue # Leave ordinary castle routines untouched unless this knight deployed.
         var identity: String = "npc:city_knight:9:%d" % (seed_value + 900100 + index * 113)
         var record: Dictionary = LootSession.records.get(identity, {})
         if record.is_empty(): continue
         record.erase("household") # Returning soldiers rejoin their actual castle's current clock schedule.
         record["city_position"] = Vector3(-9 + index * 3, 0.04, -72)
         if record.health.is_dead(): record["position"] = record.city_position # Keep overworld corpse coordinates out of the city pocket.
+        if state().stage >= RoyalPermissionState.Stage.REPORT_REQUESTED: state().positions.erase(key)
 
 func _physics_process(delta: float) -> void:
     if is_instance_valid(_approach.actor): _arrived = _approach.tick(delta)
@@ -151,6 +154,7 @@ func _court_interruption() -> void:
         _herald.configure_space(observer, {"model":9, "role":"royal_herald", "seed":state().city_seed + 901000, "route":route})
         _herald.world_position = spawn
         observer.add_child(_herald)
+        _herald._synchronize_world_position()
         _herald.set_affection(100)
         var target: Vector3 = observer.navigation.nearest(king.world_position + Vector3(1.8, 0, -0.8))
         var occupants: Array[Vector3] = [observer.to_local(_player.global_position), king.world_position]
@@ -212,6 +216,7 @@ func _spawn_fighter(key: String, model: int, role_value: String, seed_value: int
     fighter.configure(_terrain, {"model":model, "role":role_value, "seed":seed_value, "route":route, "start":0})
     fighter.world_position = point
     _actors.add_child(fighter)
+    fighter._synchronize_world_position()
     fighter.set_affection(100 if side == "royal" else AffectionState.HATE)
     _fighters[key] = fighter
     return fighter
@@ -239,7 +244,7 @@ func _victory_report() -> void:
                 _reporter = _spawn_fighter("g%d" % index, 9, "city_knight", seed_value, point, "royal")
                 break
         if not is_instance_valid(_reporter):
-            var point: Vector3 = RoyalBattlePlacement.point(_terrain, _player, state().gate + -Basis(Vector3.UP, state().yaw).z * 5)
+            var point: Vector3 = RoyalBattlePlacement.nearby(_terrain, _player, state().gate + -Basis(Vector3.UP, state().yaw).z * 5)
             if not point.is_finite(): return
             var relief_seed: int = state().city_seed + 901001
             while LootSession.records.has("npc:royal_relief:9:%d" % relief_seed) and LootSession.records["npc:royal_relief:9:%d" % relief_seed].health.is_dead():
@@ -255,9 +260,12 @@ func _victory_report() -> void:
         _sync_marker()
         return
     if not _dialogue.is_dialogue_open():
-        var target: Vector3 = _terrain.local_to_world_position(_player.global_position) + Vector3(1.8, 0, 0)
+        var target: Vector3 = _terrain.local_to_world_position(_player.global_position)
         if not is_instance_valid(_approach.actor) or target.distance_to(_report_goal) > 2.0 or Time.get_ticks_msec() - _report_repath > 2000:
-            var path: PackedVector3Array = RoyalBattlePlacement.route(_terrain, _player, _reporter, target)
+            var path: PackedVector3Array = PackedVector3Array()
+            for offset: Vector3 in [Vector3(1.8, 0, 0), Vector3(-1.8, 0, 0), Vector3(0, 0, 1.8), Vector3(0, 0, -1.8)]:
+                path = RoyalBattlePlacement.route(_terrain, _player, _reporter, target + offset)
+                if not path.is_empty(): break
             _approach.start(_reporter, null, path)
             _report_goal = target
             _report_repath = Time.get_ticks_msec()
