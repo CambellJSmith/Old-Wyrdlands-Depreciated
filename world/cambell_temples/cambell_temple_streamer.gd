@@ -21,6 +21,12 @@ func _ready() -> void: # Connects temple streaming to the existing world lifecyc
     _sampler = CambellTempleSampler.for_terrain(_terrain) # Shares placement plans with vegetation and decoration exclusions.
     _terrain.origin_shifted.connect(_update_origin_positions) # Rebases retained temples only when the floating origin changes.
 
+func prepare_landmark_reservations(area: Rect2, scheduler: GenerationScheduler) -> void: # Implements the generic large-landmark reservation provider interface.
+    await _sampler.prepare_area(area, scheduler) # Budgets temple planning before existing scenery consumers query shared clearings.
+
+func is_landmark_clearing(point: Vector2, padding: float = 0.0) -> bool: # Implements the generic synchronous clearing-provider interface.
+    return _sampler.is_clearing(point, padding) # Delegates deterministic footprint ownership without exposing sampler type to consumers.
+
 func _process(delta: float) -> void: # Streams and discovers temples only during active exterior gameplay.
     if not _player.is_physics_processing() or _terrain.get_loaded_chunk_count() == 0: return # Avoids work during loading, interiors and paused exterior ownership.
     _elapsed += delta # Accumulates time for one bounded world update.
