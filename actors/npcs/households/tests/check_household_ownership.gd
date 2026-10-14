@@ -3,12 +3,13 @@ extends SceneTree # Verify deterministic ordinary, tower and city household owne
 const LIFE: GDScript = preload("res://actors/npcs/households/tests/check_household_life.gd") # Reuse the native actor fixture while keeping model art outside identity checks.
 
 class City extends CitySpace: # Exercise production city construction with model-free actual NPC behavior.
-    func _npc(model: int, role_value: String, seed_value: int, points: Array[Vector2], start: int) -> void: # Preserve the production population builder's exact actor contract.
+    func _npc(model: int, role_value: String, seed_value: int, points: Array[Vector2], start: int) -> Villager: # Preserve the production population builder's exact actor contract.
         var actor: Villager = LIFE.Resident.new() # Keep real health, routines and body movement while isolating imported art.
         actor.name = "%s_%d" % [role_value, seed_value] # Retain exact original persistent city actor names.
         actor.set_meta("spawn_seed", seed_value) # Retain deterministic personal daily timing.
         actor.configure_space(self, {"model": model, "role": role_value, "seed": seed_value, "route": points, "start": start}) # Preserve actual city save and route identities.
         add_child(actor) # Admit the same production-typed resident used by household ownership.
+        return actor
 
 func _initialize() -> void: # Begin after production class registration.
     run.call_deferred() # Compose population identity fixtures after initialization.
@@ -50,7 +51,10 @@ func run() -> void: # Check actual generated household names and appropriate occ
             assert(bool(actor.home_routine.home.wizard) == (actor.model_index == 7)) # Reserve the city tower for its appropriate wizard.
             shared[actor.home_routine.home.key] = int(shared.get(actor.home_routine.home.key, 0)) + 1 # Retain actual same-house ownership counts.
             owners += 1 # Count verified original city inhabitants.
-        else: assert(actor.home_routine == null) # Keep kings, guards and shadow courtiers on existing non-house patrols.
+        elif actor.role in ["city_king", "city_knight"]:
+            assert(actor.home_routine != null)
+            assert(actor.home_routine.home.key == CastleResidence.home(city.get_node("CityCastle"), "king").key)
+        else: assert(actor.home_routine == null) # Shadow courtiers retain their existing route.
     assert(owners == city.resident_count + city.wizard_count and owners == 53) # Preserve all original resident identities while assigning homes.
     assert(city.house_count == 52 and shared.size() == 52) # Preserve existing plots with one deliberate shared domestic household.
     city.free() # Release production city geometry and actual typed actor fixtures.

@@ -106,7 +106,7 @@ func path_avoiding(start: Vector3, target: Vector3, occupants: Array[Vector3]) -
                 if not _cells.has(cell): continue
                 var id: int = _cells[cell]
                 var actual: Vector3 = graph.get_point_position(id)
-                if actual.distance_to(start) < 0.35 or actual.distance_to(point) > 0.7 or graph.is_point_disabled(id): continue
+                if actual.distance_to(start) < 0.35 or actual.distance_to(target) < 0.15 or actual.distance_to(point) > 0.7 or graph.is_point_disabled(id): continue
                 graph.set_point_disabled(id, true)
                 disabled.append(id)
     var result: PackedVector3Array = path(start, target)

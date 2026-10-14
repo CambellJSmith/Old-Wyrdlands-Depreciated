@@ -54,6 +54,10 @@ func run():
     var save := SaveSystem.new()
     save.name = "SaveSystem"
     game.add_child(save)
+    var exploration: ExplorationTracker = ExplorationTracker.new()
+    exploration.name = "ExplorationMap"
+    exploration.process_mode = Node.PROCESS_MODE_DISABLED # The focused city fixture needs save ownership, not wilderness reveal work.
+    game.add_child(exploration)
     var travel := CityTravel.new()
     travel.name = "CityTravel"
     game.add_child(travel)
@@ -162,6 +166,27 @@ func run():
         if child is Villager and child.model_index == 11: assert(child.affection.score == 73)
         if child is Villager and child.model_index == 12: assert(child.affection.score == 64)
         if child is Villager and child.model_index == SettlementWizardPopulation.MODEL_INDEX: assert(child.affection.score == 82) # Restore the wizard's established relationship rather than rerolling it.
+    var keep: Node3D = travel.active.get_node("CityCastle")
+    player.global_position = keep.to_global(Vector3(0, 1, -CastleResidence.DEPTH * 0.5 - 0.8))
+    assert(interiors._nearest_building() == keep)
+    await interiors._enter_room(keep)
+    assert(interiors._active_room.name == "Royal Keep Interior")
+    assert(interiors._household_residents._residents.size() == 7)
+    assert(not terrain.can_process() and not travel.active.can_process())
+    var castle_state: Dictionary = travel.snapshot()
+    assert(castle_state.room.house == "CityCastle")
+    assert(save.save_slot("quick"))
+    var castle_disk: Dictionary = save.read_slot("quick")
+    assert(castle_disk.city.room.house == "CityCastle")
+    await interiors._leave_room()
+    assert(player.global_position.distance_to(travel.active.to_global(castle_state.position)) < 0.1)
+    await travel.leave()
+    LootSession.records = castle_disk.loot
+    await travel.restore(castle_disk.city)
+    assert(interiors._active_exterior.name == "CityCastle")
+    assert(player.global_position.distance_to(castle_state.room.position) < 0.1)
+    assert(interiors._household_residents._residents.size() == 7)
+    await interiors._leave_room()
     var house: Node3D = travel.active.get_node("CityHouse_0")
     await interiors._enter_room(house)
     assert(interiors._active_room != null and player._terrain == null)
