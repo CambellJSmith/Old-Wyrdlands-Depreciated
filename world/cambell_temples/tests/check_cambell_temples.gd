@@ -45,7 +45,7 @@ func _run() -> void: # Exercises deterministic placement, monument composition a
     assert(temple.name == "Temple Of Cambell", "Temple root must use the readable authored POI name") # Verifies scene and map naming.
     assert(String(temple.get_meta("temple_id")) == String(definition["id"]), "Temple geometry must expose its stable quest identity") # Verifies discovery metadata.
     assert(String(temple.get_meta("poi_title")) == "Temple Of Cambell", "Temple geometry must expose its map title") # Verifies exploration metadata.
-    assert(temple.get_child_count() == 2 and temple.get_child(0) is MeshInstance3D and temple.get_child(1) is CollisionShape3D, "Temple must remain one batched renderer plus one static collision shape") # Protects the low-node-count composition.
+    assert(temple.get_child_count() == 3 and temple.get_child(0) is MeshInstance3D and temple.get_child(1) is CollisionShape3D, "Temple must retain batched architecture and a separate removable door barricade") # Protects the low-node-count composition.
     var visual: MeshInstance3D = temple.get_child(0) as MeshInstance3D # Reads the single temple render batch.
     var collision: CollisionShape3D = temple.get_child(1) as CollisionShape3D # Reads the single temple collision batch.
     assert(visual.mesh != null and visual.mesh.get_surface_count() == 1, "Temple must render as one material surface") # Protects draw-call count.
@@ -57,6 +57,10 @@ func _run() -> void: # Exercises deterministic placement, monument composition a
     streamer._cells[accepted_cell] = temple # Publishes the test monument through the same collection used by compass and discovery.
     streamer.add_child(temple) # Registers the actual mesh and collision in the production world.
     await physics_frame # Allows static collision resources to enter the active physics space.
+    var boards: StaticBody3D = temple.get_node("Royal Door Boards") as StaticBody3D
+    assert(_door_blocked(temple, player), "The barricade must stop a player-sized capsule")
+    assert(boards.visible and not (boards.get_node("Boards Collision") as CollisionShape3D).disabled)
+    assert(_door_hit(temple, player).get("collider") == boards, "Wooden boards must physically block the doorway before permission")
     var compass: WorldCompass = game.get_node("WorldCompass") # Resolves the existing heading guidance UI.
     var compass_points: Array[Dictionary] = [] # Collects only nearby temple compass entries.
     compass._collect_cells(streamer, "_cells", "temple", "◆", definition["position"] + Vector2(80.0, 0.0), compass_points) # Queries the temple from outside its immediate discovery threshold.
@@ -71,6 +75,31 @@ func _run() -> void: # Exercises deterministic placement, monument composition a
     assert(story.progress.royal.alert() and story.progress.royal.defend())
     for index: int in range(RoyalPermissionState.ZOMBIES): assert(story.progress.royal.mark_dead(index))
     assert(story.progress.royal.request_report() and story.progress.royal.permit("npc:city_king:11:900001"))
+    var before_permission: Dictionary = story.snapshot()
+    before_permission.royal.stage = RoyalPermissionState.Stage.REPORT_REQUESTED
+    story.on_royal_permission_granted()
+    await physics_frame
+    await physics_frame
+    assert(not boards.visible and (boards.get_node("Boards Collision") as CollisionShape3D).disabled)
+    assert(not _door_blocked(temple, player), "Permission must allow a player-sized capsule through")
+    assert(_door_hit(temple, player).is_empty(), "Permission must clear the actual doorway collision")
+    var after_permission: Dictionary = story.snapshot()
+    story.restore(before_permission)
+    await physics_frame
+    await physics_frame
+    assert(boards.visible and _door_hit(temple, player).get("collider") == boards, "Loading an earlier save must restore the barricade")
+    var locked_regenerated: Node3D = streamer._install(definition)
+    assert((locked_regenerated.get_node("Royal Door Boards") as StaticBody3D).visible)
+    assert(not (locked_regenerated.get_node("Royal Door Boards/Boards Collision") as CollisionShape3D).disabled)
+    locked_regenerated.free()
+    story.restore(after_permission)
+    await physics_frame
+    await physics_frame
+    assert(not boards.visible and _door_hit(temple, player).is_empty(), "Loading permission must restore the open doorway")
+    var regenerated: Node3D = streamer._install(definition)
+    assert(not (regenerated.get_node("Royal Door Boards") as StaticBody3D).visible, "Newly streamed temples must respect existing permission")
+    assert((regenerated.get_node("Royal Door Boards/Boards Collision") as CollisionShape3D).disabled)
+    regenerated.free()
     story.reconcile_known_temples() # Preserve the discovery fact when permission is earned after an earlier visit.
     assert(story.progress.stage == LocketStoryState.Stage.TEMPLE_FOUND, "Entering a Cambell temple must continue the main quest") # Verifies scene signal wiring to the quest service.
     assert(story.progress.temple_id == String(definition["id"]), "Quest progress must retain the exact discovered temple") # Verifies save-relevant shrine identity.
@@ -89,8 +118,29 @@ func _run() -> void: # Exercises deterministic placement, monument composition a
     terrain._world_origin_offset -= Vector2(4096.0, -4096.0) # Restores the original world-origin offset.
     streamer._update_origin_positions() # Returns retained temples to their previous local frame.
     assert(temple.position == original_local, "Temple must return losslessly after origin restoration") # Checks stable placement across repeated rebasing.
+    var legacy: Dictionary = story.snapshot()
+    legacy.erase("royal")
+    story.restore(legacy)
+    await physics_frame
+    await physics_frame
+    assert(story.has_temple_permission() and not boards.visible and _door_hit(temple, player).is_empty(), "Legacy completed temple saves retain open access")
     streamer._cells.erase(accepted_cell) # Releases temporary collection ownership before teardown.
     game.queue_free() # Releases the production fixture and all temple resources.
     await process_frame # Allows complete scene teardown before exiting.
-    print("PASS Cambell temple shrines: deterministic placement, large batched solid architecture, shared clearings, scheduler parity, compass/map discovery, quest continuation, persistence and rebasing") # Reports complete focused coverage.
+    print("PASS Cambell temple shrines: deterministic placement, large batched solid architecture, shared clearings, scheduler parity, compass/map discovery, quest continuation, persistence, rebasing and solid boarded doors before royal permission") # Reports complete focused coverage.
     quit() # Completes the regression process successfully.
+
+func _door_hit(temple: Node3D, player: FirstPersonPlayer) -> Dictionary:
+    var from: Vector3 = temple.to_global(Vector3(0, CambellTempleGeometry.SANCTUM_TOP + 1.0, 18.0))
+    var to: Vector3 = temple.to_global(Vector3(0, CambellTempleGeometry.SANCTUM_TOP + 1.0, 13.0))
+    return player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1))
+
+func _door_blocked(temple: Node3D, player: FirstPersonPlayer) -> bool:
+    var shape: CapsuleShape3D = CapsuleShape3D.new()
+    shape.radius = 0.35
+    shape.height = 1.8
+    var query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
+    query.shape = shape
+    query.collision_mask = 1
+    query.transform = temple.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, CambellTempleGeometry.SANCTUM_TOP + 0.95, 15.6))
+    return not player.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()

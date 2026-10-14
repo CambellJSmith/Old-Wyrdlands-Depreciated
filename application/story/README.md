@@ -36,6 +36,14 @@ shadow can accept at affection 90, while ordinary recruitment remains above 175.
 The assignment, affection and subsequent party membership use the NPC's existing
 save record, and later conversations do not reset affection.
 
+Every Cambell sanctuary has a stone doorway boarded with nailed wooden planks
+and crossed braces until royal permission is granted. Its separate solid door
+collider prevents entry, while the surrounding roofless sanctuary walls prevent
+simply walking around the boards. Granting permission clears both visible boards
+and collision on all loaded temples. Newly streamed temples read current quest
+permission; restoring an earlier save reinstates the barricades. No per-temple
+unlock state is saved. Completed legacy discoveries retain their granted access.
+
 Temple discovery advances the story only after permission. Visiting a temple
 early still records it on the exploration map; granting permission reconciles
 those existing markers without requiring another discovery event. Legacy saves

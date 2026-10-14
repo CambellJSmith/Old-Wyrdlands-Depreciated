@@ -135,6 +135,8 @@ func run() -> void:
         if child is Villager and child.role == "city_shadow": shadow = child as Villager
     assert(shadow != null)
     shadow.set_affection(20)
+    var permission_events: Array[bool] = []
+    _story.temple_permission_changed.connect(func(granted: bool) -> void: permission_events.append(granted))
     var replace_shadow: bool = "--dead-shadow" in OS.get_cmdline_user_args()
     if replace_shadow: shadow.health.set_health(0)
     _dialogue._speak(LocketStory.TOPIC_ID)
@@ -143,6 +145,7 @@ func run() -> void:
         for child: Node in _cities.active.get_children():
             if child is Villager and child.role == "royal_shadow": shadow = child as Villager
         assert(shadow.role == "royal_shadow" and not shadow.health.is_dead())
+    assert(permission_events == [true], "The king must notify every loaded temple when granting permission")
     assert(shadow.get_affection() == 90)
     assert(shadow.can_adventure_with_player(_player) and not shadow.is_adventuring_with_player())
     assert(menu._response.text == RoyalSiegeDirector.PERMISSION)
