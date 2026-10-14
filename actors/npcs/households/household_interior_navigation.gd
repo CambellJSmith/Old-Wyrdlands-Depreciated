@@ -95,6 +95,24 @@ func path(start: Vector3, target: Vector3) -> PackedVector3Array: # Plan body-cl
     var last: int = graph.get_closest_point(target) # Resolve the nearest destination walking surface.
     return graph.get_point_path(first, last) if first >= 0 and last >= 0 else PackedVector3Array() # Return only a connected native route.
 
+func path_avoiding(start: Vector3, target: Vector3, occupants: Array[Vector3]) -> PackedVector3Array:
+    var disabled: Array[int] = []
+    for point: Vector3 in occupants:
+        var level: int = roundi((point.y - 0.08) / float(_plan.height))
+        var centre: Vector3i = Vector3i(roundi(point.x / STEP), level, roundi(point.z / STEP))
+        for x: int in range(-2, 3):
+            for z: int in range(-2, 3):
+                var cell: Vector3i = centre + Vector3i(x, 0, z)
+                if not _cells.has(cell): continue
+                var id: int = _cells[cell]
+                var actual: Vector3 = graph.get_point_position(id)
+                if actual.distance_to(start) < 0.35 or actual.distance_to(target) < 0.15 or actual.distance_to(point) > 0.7 or graph.is_point_disabled(id): continue
+                graph.set_point_disabled(id, true)
+                disabled.append(id)
+    var result: PackedVector3Array = path(start, target)
+    for id: int in disabled: graph.set_point_disabled(id, false)
+    return result # Temporary local exclusions never change another resident's shared graph.
+
 func floor_height(point: Vector2, y: float) -> float: # Support existing combat movement in the observed home's coordinate frame.
     var actual: Vector3 = nearest(Vector3(point.x, y, point.y)) # Resolve the nearest real standing surface.
     return actual.y - 0.08 if actual.is_finite() else y # Preserve safe physical height when no graph point is available.

@@ -73,7 +73,7 @@ func tick(delta: float, interrupted: bool) -> bool: # Advance household intentio
     if _decision_elapsed >= 0.5: # Reconcile ordinary time, accelerated waiting and explicit time changes.
         _decision_elapsed = 0.0 # Restart the low-frequency decision interval.
         var clock: DayNightCycle = _actor.get_tree().get_first_node_in_group(DayNightCycle.GROUP_NAME) as DayNightCycle # Resolve the authoritative saved game clock.
-        var desired: String = NpcHouseholdSchedule.activity(clock.get_time_of_day_hours() if clock != null else 8.0, int(_actor.get_meta("spawn_seed", _actor._rng.seed)), bool(home.wizard)) # Resolve a stable personal daily intention.
+        var desired: String = NpcHouseholdSchedule.activity(clock.get_time_of_day_hours() if clock != null else 8.0, int(_actor.get_meta("spawn_seed", _actor._rng.seed)), bool(home.wizard), String(home.get("duty", "")), int(home.slot)) # Resolve a stable personal daily intention.
         if desired != _intention: # Start travel only when the daily intention actually changes.
             _intention = desired # Retain the current schedule choice.
             _retry_remaining = 0.0 # Admit a fresh route for the changed intention.
@@ -162,7 +162,7 @@ func _materialize() -> void: # Place logical indoor occupancy into its one actua
     _actor._space = _observer # Give existing combat, dialogue and social checks the correct room frame.
     var saved: Dictionary = _record.get("household", {}) # Restore the same resident's last observed room position.
     var start: Vector3 = saved.get("room_position", _observer.room.get_meta("spawn_position")) # Read optional room-local saved movement.
-    var actual: Vector3 = _observer.navigation.nearest(start, 0.8) # Admit saved standing positions only on actual reachable surfaces.
+    var actual: Vector3 = _observer.arrival_position(_actor, start) # Admit reachable saved positions with body-clear space for co-residents.
     _actor.world_position = actual if actual.is_finite() else _observer.navigation.nearest(_observer.room.get_meta("spawn_position")) # Begin from a body-clear entrance when furniture or older saves invalidate a position.
     if _record.health.is_dead() and start.is_finite(): _actor.world_position = start # Retain a dead resident's actual room-local corpse location.
     _actor.velocity = Vector3.ZERO # Clear exterior gravity and movement before indoor collision starts.
@@ -173,7 +173,7 @@ func _materialize() -> void: # Place logical indoor occupancy into its one actua
     _retry_remaining = 0.0 # Plan immediately against the newly observed real room instead of retaining an exterior retry delay.
     apply_visibility() # Show the same resident in its observed household.
     var clock: DayNightCycle = _actor.get_tree().get_first_node_in_group(DayNightCycle.GROUP_NAME) as DayNightCycle # Resolve the authoritative clock immediately for sleeping residents.
-    _intention = NpcHouseholdSchedule.activity(clock.get_time_of_day_hours() if clock != null else 8.0, int(_actor.get_meta("spawn_seed", _actor._rng.seed)), bool(home.wizard)) # Reconcile saved activity with elapsed world time.
+    _intention = NpcHouseholdSchedule.activity(clock.get_time_of_day_hours() if clock != null else 8.0, int(_actor.get_meta("spawn_seed", _actor._rng.seed)), bool(home.wizard), String(home.get("duty", "")), int(home.slot)) # Reconcile saved activity with elapsed world time.
     if _intention == "sleep" and String(saved.get("activity", "")) == "sleep" and not _record.health.is_dead(): # Restore an already-sleeping resident directly to their reserved mattress.
         _activity = _observer.reserve(_actor, "sleep", int(home.slot)) # Reclaim the resident's own stable bed.
         if not _activity.is_empty(): _settle() # Preserve the sleeping pose rather than making the resident re-enter from the door.
@@ -210,8 +210,14 @@ func _walk_inside(delta: float) -> bool: # Move along actual three-dimensional i
     _actor._play("walk") # Reuse the actor's real locomotion animation.
     var before: Vector3 = _actor.global_position # Retain actual motion before checking a small native stair-slab lip.
     _actor.move_and_slide() # Let stairs, furniture and other residents participate in real physics.
-    if Vector2(_actor.global_position.x - before.x, _actor.global_position.z - before.z).length() < delta * 0.1: _step_lip(direction) # Permit only a checked small floor seam when ordinary capsule movement is blocked.
+    var blocked: bool = Vector2(_actor.global_position.x - before.x, _actor.global_position.z - before.z).length() < delta * 0.1
+    if blocked: _step_lip(direction) # Permit only a checked small floor seam when ordinary capsule movement is blocked.
     _actor.world_position = _observer.to_local(_actor.global_position) # Retain actual room-local progress without exterior grounding correction.
+    _blocked_seconds = _blocked_seconds + delta if blocked else 0.0
+    if _blocked_seconds >= 0.9:
+        _blocked_seconds = 0.0
+        var replacement: PackedVector3Array = _observer.route_around_residents(_actor, _path[_path.size() - 1])
+        if not replacement.is_empty(): _path = replacement; _path_index = 0
     persist() # Keep floor and activity travel safe through saves and room disposal.
     return false # Continue until the connected destination is physically reached.
 
@@ -220,7 +226,7 @@ func _settle() -> void: # Use the furnishing only after completing its body-clea
     _actor.rotation.y = float(_activity.yaw) # Face the actual work surface or pillow end.
     _actor.velocity = Vector3.ZERO # Release walking motion before resting or working.
     _actor._synchronize_world_position() # Align the actor with its reserved actual furnishing.
-    pose.set_activity(_actor, String(_activity.kind)) # Apply a reversible sitting, lying or working pose.
+    pose.set_activity(_actor, String(_activity.get("posture", _activity.kind))) # Apply a reversible sitting, lying or working pose.
     _actor._play("idle") # Preserve the model's existing idle breathing clip.
     apply_visibility() # Keep posture physics stable inside its furnishing envelope.
     persist() # Preserve the settled household activity.

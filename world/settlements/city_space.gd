@@ -70,7 +70,7 @@ func build(source: Dictionary) -> void:
             build_progress.emit("Building city… %d houses"%house_count)
             # Building and actor import are spread over frames behind the loading screen.
             await get_tree().process_frame
-    CityGeometry.castle(self)
+    var keep: Node3D = CityGeometry.castle(self, int(source.seed))
     obstacles.append(Rect2(-14,-102,28,23))
     obstacles.append(Rect2(-25,-108,3,50))
     obstacles.append(Rect2(22,-108,3,50))
@@ -78,7 +78,8 @@ func build(source: Dictionary) -> void:
     obstacles.append(Rect2(-25,-64,20,5))
     obstacles.append(Rect2(5,-64,20,5))
     var court: Array[Vector2] = [Vector2(-9,-72),Vector2(9,-72),Vector2(9,-67),Vector2(-9,-67)]
-    _npc(11,"city_king",source.seed+900001,court,0)
+    var king: Villager = _npc(11,"city_king",source.seed+900001,court,0)
+    king.set_household_home(CastleResidence.home(keep, "king"))
     king_count = 1
     var shadow_route: Array[Vector2] = [Vector2(-12,-77),Vector2(12,-77),Vector2(12,-74),Vector2(-12,-74)]
     _npc(12,"city_shadow",source.seed+900050,shadow_route,0)
@@ -86,7 +87,8 @@ func build(source: Dictionary) -> void:
     for i in range(6):
         var patrol: Array[Vector2] = []
         patrol.assign(court if i < 2 else [Vector2(-48,-48),Vector2(48,-48),Vector2(48,96),Vector2(-48,96)])
-        _npc(9,"city_knight",source.seed+900100+i*113,patrol,i%4)
+        var guard: Villager = _npc(9,"city_knight",source.seed+900100+i*113,patrol,i%4)
+        guard.set_household_home(CastleResidence.home(keep, "royal_guard" if i < 2 else "city_guard", i))
         knight_count += 1
         await get_tree().process_frame
     # A fountain, stalls and benches give the square a purpose without blocking its streets.
@@ -113,11 +115,12 @@ func build(source: Dictionary) -> void:
     build_progress.emit("Preparing city scenery…")
     await CityStaticBatch.build(self)
 
-func _npc(model: int, role: String, seed_value: int, points: Array[Vector2], start: int) -> void:
+func _npc(model: int, role: String, seed_value: int, points: Array[Vector2], start: int) -> Villager:
     var npc := Villager.new()
     npc.name = "%s_%d"%[role,seed_value]
     npc.configure_space(self,{"model":model,"role":role,"seed":seed_value,"route":points,"start":start})
     add_child(npc)
+    return npc
 
 func is_walkable(point: Vector2) -> bool:
     if absf(point.x) > 108 or absf(point.y) > 108: return false
