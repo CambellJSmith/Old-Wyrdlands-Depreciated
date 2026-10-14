@@ -5,7 +5,7 @@ class_name RoyalSiegeDirector
 const REFUSAL: String = "No. Cambell's temples are under royal protection. I will not permit a stranger to disturb them, whatever trinket they carry."
 const ALARM: String = "Guard: Your Majesty! A large group of zombies is attacking the town! The knights are fighting outside the gate!\n\nKing: Then we have no time for this dispute. You and my guards will go to the gates and fight them off. Defend my people!"
 const REPORT: String = "The last zombie has fallen. The city is safe! Return to the king and tell him we have driven off the attack."
-const PERMISSION: String = "You stood with my knights and helped save this city. You have my thanks. I grant you royal permission to investigate and work with the temples of Cambell. May you find the answers you seek."
+const PERMISSION: String = "You stood with my knights and helped save this city. You have my thanks. I grant you royal permission to investigate and work with the temples of Cambell. I also assign one of my shadow ninjas to accompany you. They await you in the castle courtyard. Speak with them and invite them to join your party. May you find the answers you seek."
 
 @onready var _story: LocketStory = $"../LocketStory"
 @onready var _terrain: InfiniteTerrain = $"../World/Terrain"
@@ -73,10 +73,24 @@ func ask_king(npc: Villager) -> String:
         RoyalPermissionState.Stage.VICTORY: return "Find the surviving knight outside the gate and hear his report, then return to me."
         RoyalPermissionState.Stage.REPORT_REQUESTED:
             if quest.permit(identity):
+                _assign_shadow()
                 _story.reconcile_known_temples()
                 _sync_marker()
                 return PERMISSION
     return ""
+
+func _assign_shadow() -> void:
+    var city: CitySpace = _cities().active
+    var shadow: Villager
+    for child: Node in city.get_children():
+        if child is Villager and child.role == "city_shadow" and not child.health.is_dead():
+            shadow = child as Villager
+            break
+    if shadow == null:
+        var route: Array[Vector2] = [Vector2(-12, -77), Vector2(12, -77), Vector2(12, -74), Vector2(-12, -74)]
+        shadow = city._npc(12, "royal_shadow", state().city_seed + 901100, route, 0)
+    shadow.get_social_record()[NpcAdventureCompanion.ROYAL_ASSIGNMENT_KEY] = true
+    shadow.set_affection(NpcAdventureCompanion.ROYAL_AFFECTION_THRESHOLD)
 
 func _begin_defense() -> bool:
     if not state().defend(): return false

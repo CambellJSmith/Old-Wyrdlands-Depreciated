@@ -130,7 +130,21 @@ func run() -> void:
     var home_state: Dictionary = guard_record.get("household", {}).duplicate(true)
     _siege.prepare_city_entry(300)
     assert(guard_record.get("household", {}) == home_state, "Subsequent visits must preserve normal castle life")
+    var shadow: Villager
+    for child: Node in _cities.active.get_children():
+        if child is Villager and child.role == "city_shadow": shadow = child as Villager
+    assert(shadow != null)
+    shadow.set_affection(20)
+    var replace_shadow: bool = "--dead-shadow" in OS.get_cmdline_user_args()
+    if replace_shadow: shadow.health.set_health(0)
     _dialogue._speak(LocketStory.TOPIC_ID)
+    if replace_shadow:
+        assert(shadow.health.is_dead(), "Assignment must not resurrect the original ninja")
+        for child: Node in _cities.active.get_children():
+            if child is Villager and child.role == "royal_shadow": shadow = child as Villager
+        assert(shadow.role == "royal_shadow" and not shadow.health.is_dead())
+    assert(shadow.get_affection() == 90)
+    assert(shadow.can_adventure_with_player(_player) and not shadow.is_adventuring_with_player())
     assert(menu._response.text == RoyalSiegeDirector.PERMISSION)
     assert(_story.progress.royal.stage == RoyalPermissionState.Stage.PERMITTED)
     assert(not menu._choices.has(LocketStory.TOPIC_ID))
@@ -141,7 +155,19 @@ func run() -> void:
     assert(complete.locket_story.royal.stage == RoyalPermissionState.Stage.PERMITTED)
     assert(complete.locket_story.temple_id == "protected-shrine")
     await _interiors._leave_room()
+    _player.global_position = shadow.global_position + Vector3(0, 0, 2)
+    assert(_dialogue.open_dialogue(shadow))
+    assert(menu._choices.has(DialogueInteraction.ADVENTURE_TOPIC_ID))
+    _dialogue._speak(DialogueInteraction.ADVENTURE_TOPIC_ID)
+    _dialogue._resolve_adventure_invitation(true)
+    assert(shadow.is_adventuring_with_player())
+    _dialogue.close_dialogue()
+    assert(_save.save_slot("quick"))
+    var shadow_record: Dictionary = _save.read_slot("quick").loot[shadow.get_social_record().npc_id]
+    assert(shadow_record[NpcAdventureCompanion.ROYAL_ASSIGNMENT_KEY] and shadow_record[NpcAdventureCompanion.RECORD_KEY])
+    assert(shadow_record.affection.get_score() == 90)
     await _cities.leave()
+    assert(is_instance_valid(shadow) and shadow.is_adventuring_with_player())
     _game.free()
     _cleanup()
     print("PASS royal siege: king refusal, real running alarm guard, royal orders, 18 zombies versus six original knights, partial-battle restart and wounds, no resurrection, running victory messenger, victory reload and relief after all knights die, king gratitude and persistent temple permission")

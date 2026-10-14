@@ -2,6 +2,8 @@ extends Node # Own player-party behaviour without expanding the villager control
 class_name NpcAdventureCompanion # Expose reusable adventuring state to dialogue, movement and combat.
 
 const AFFECTION_THRESHOLD: float = 175.0 # Require exceptional player affection before an NPC can join.
+const ROYAL_ASSIGNMENT_KEY: String = "royal_shadow_assignment"
+const ROYAL_AFFECTION_THRESHOLD: float = 90.0
 const PARTY_GROUP: StringName = &"player_party" # Mark active allies for shared combat and gameplay queries.
 const RECORD_KEY: String = "adventuring_with_player" # Persist party membership inside the NPC's existing save-backed social record.
 const LOOT_RADIUS: float = 5.0 # Restrict automatic corpse looting to the companion's immediate surroundings.
@@ -33,6 +35,8 @@ func can_join(player: FirstPersonPlayer) -> bool: # Report whether this NPC can 
         return false # Preserve current state without side effects.
     if _actor.health == null or _actor.health.is_dead(): # Exclude dead actors from recruitment.
         return false # Keep corpse state independent from party state.
+    if bool(_record.get(ROYAL_ASSIGNMENT_KEY, false)) and _actor.model_index == 12 and _actor.role in ["city_shadow", "royal_shadow"]:
+        return _actor.get_affection() >= ROYAL_AFFECTION_THRESHOLD
     return _actor.get_affection() > AFFECTION_THRESHOLD # Enforce the strict player-affection requirement requested by design.
 
 func join(player: FirstPersonPlayer) -> bool: # Add an eligible NPC to the player's adventuring party.

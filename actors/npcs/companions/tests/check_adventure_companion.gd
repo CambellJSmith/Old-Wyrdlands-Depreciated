@@ -25,6 +25,23 @@ func run() -> void: # Build the minimum live world needed for real villager and 
     var town: Dictionary = sampler._settlements.find_nearby(Vector2.ZERO, "town") # Resolve the same stable nearby settlement used by existing loot tests.
     var definition: Dictionary = sampler.town(town)[0] # Start from a fully valid routed villager definition.
     var companion: Villager = _spawn_villager(world, terrain, definition) # Instantiate the recruitment candidate through normal composition.
+    companion.set_affection(90)
+    companion.get_social_record()[NpcAdventureCompanion.ROYAL_ASSIGNMENT_KEY] = true
+    assert(not companion.can_adventure_with_player(player), "Royal assignment must not lower the threshold for ordinary residents")
+    companion.get_social_record().erase(NpcAdventureCompanion.ROYAL_ASSIGNMENT_KEY)
+    var shadow_definition: Dictionary = definition.duplicate(true)
+    shadow_definition.model = 12
+    shadow_definition.role = "city_shadow"
+    shadow_definition.seed = 998877
+    var shadow: Villager = _spawn_villager(world, terrain, shadow_definition)
+    shadow.set_affection(90)
+    assert(not shadow.can_adventure_with_player(player), "Unassigned shadows keep normal recruitment rules")
+    shadow.get_social_record()[NpcAdventureCompanion.ROYAL_ASSIGNMENT_KEY] = true
+    shadow.set_affection(89.9)
+    assert(not shadow.can_adventure_with_player(player))
+    shadow.set_affection(90)
+    assert(shadow.can_adventure_with_player(player))
+    shadow.free()
     companion.set_affection(NpcAdventureCompanion.AFFECTION_THRESHOLD) # Place affection exactly on the requested boundary.
     assert(not companion.can_adventure_with_player(player), "Affection exactly at the threshold must not unlock recruitment") # Enforce the strict greater-than requirement.
     companion.set_affection(NpcAdventureCompanion.AFFECTION_THRESHOLD + 1.0) # Move just above the recruitment gate.
