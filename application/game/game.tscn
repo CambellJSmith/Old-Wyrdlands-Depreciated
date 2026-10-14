@@ -46,6 +46,7 @@
 
 [ext_resource type="PackedScene" path="res://application/ui/main_menu/pause_menu.tscn" id="46_pause"]
 [ext_resource type="Script" path="res://application/story/locket_story.gd" id="47_locket_story"]
+[ext_resource type="Script" path="res://world/cambell_temples/cambell_temple_streamer.gd" id="48_cambell_temples"]
 
 [node name="Game" type="Node3D" unique_id=1438919531]
 script = ExtResource("1_game")
@@ -78,6 +79,9 @@ script = ExtResource("26_shrines")
 
 [node name="Graveyards" type="Node3D" parent="World"]
 script = ExtResource("45_graveyards")
+
+[node name="CambellTemples" type="Node3D" parent="World"]
+script = ExtResource("48_cambell_temples")
 
 [node name="DynamicEntities" type="Node3D" parent="." unique_id=1123549643]
 
@@ -114,7 +118,7 @@ offset_right = 1280.0
 offset_bottom = 720.0
 color = Color(0.015, 0.02, 0.03, 1)
 
-[node name="Label" type="Label" parent="LoadingScreen/Panel" unique_id=82868463]
+[node name="Label" type="Label" parent="LoadingScreen" unique_id=82868463]
 layout_mode = 0
 offset_left = 480.0
 offset_top = 340.0
@@ -173,3 +177,5 @@ script = ExtResource("40_map")
 script = ExtResource("44_bounties")
 
 [node name="PauseMenu" parent="." instance=ExtResource("46_pause")]
+
+[connection signal="temple_discovered" from="World/CambellTemples" to="LocketStory" method="discover_temple"]
