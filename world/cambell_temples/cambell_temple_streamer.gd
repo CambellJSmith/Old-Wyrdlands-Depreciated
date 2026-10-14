@@ -18,14 +18,26 @@ var _sampler: CambellTempleSampler # Shares deterministic temple plans with clea
 @onready var _player: FirstPersonPlayer = $"../../DynamicEntities/Player" # Resolves the exterior player being followed.
 
 func _ready() -> void: # Connects temple streaming to the existing world lifecycle.
-    _sampler = CambellTempleSampler.for_terrain(_terrain) # Shares placement plans with vegetation and decoration exclusions.
+    _ensure_sampler() # Establishes shared placement even if another reservation consumer reached this provider before ready.
     _terrain.origin_shifted.connect(_update_origin_positions) # Rebases retained temples only when the floating origin changes.
 
 func prepare_landmark_reservations(area: Rect2, scheduler: GenerationScheduler) -> void: # Implements the generic large-landmark reservation provider interface.
-    await _sampler.prepare_area(area, scheduler) # Budgets temple planning before existing scenery consumers query shared clearings.
+    var sampler: CambellTempleSampler = _ensure_sampler() # Makes the provider independent from sibling ready-order details.
+    if sampler == null: return # Leaves isolated incomplete scene fixtures unaffected when no terrain exists.
+    await sampler.prepare_area(area, scheduler) # Budgets temple planning before existing scenery consumers query shared clearings.
 
 func is_landmark_clearing(point: Vector2, padding: float = 0.0) -> bool: # Implements the generic synchronous clearing-provider interface.
-    return _sampler.is_clearing(point, padding) # Delegates deterministic footprint ownership without exposing sampler type to consumers.
+    var sampler: CambellTempleSampler = _ensure_sampler() # Resolves placement lazily for early synchronous scenery queries.
+    return sampler != null and sampler.is_clearing(point, padding) # Delegates deterministic footprint ownership without exposing sampler type to consumers.
+
+func _ensure_sampler() -> CambellTempleSampler: # Resolves the shared sampler safely before or after this node's ready callback.
+    if _sampler != null: return _sampler # Reuses the established per-terrain cache.
+    if _terrain == null: # Handles reservation queries arriving before onready variables have been assigned.
+        var terrain_node: Node = get_node_or_null("../Terrain") # Resolves the sibling terrain through scene composition only when necessary.
+        if terrain_node is InfiniteTerrain: _terrain = terrain_node as InfiniteTerrain # Captures the authoritative terrain without duplicating ownership.
+    if _terrain == null: return null # Supports isolated scene inspection without a complete world hierarchy.
+    _sampler = CambellTempleSampler.for_terrain(_terrain) # Shares one deterministic temple cache across streaming and clearings.
+    return _sampler # Returns the established sampler to the caller.
 
 func _process(delta: float) -> void: # Streams and discovers temples only during active exterior gameplay.
     if not _player.is_physics_processing() or _terrain.get_loaded_chunk_count() == 0: return # Avoids work during loading, interiors and paused exterior ownership.
