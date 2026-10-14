@@ -1,19 +1,24 @@
 extends SceneTree # Exercise detached save snapshots and safe file transactions.
 
+const GAME: PackedScene = preload("res://application/game/game.tscn") # Resolve integrated equipment dependencies before typed save services, as in check_save.gd.
+
 func _initialize() -> void: run.call_deferred() # Start after the scene tree is ready.
 
 func run() -> void: # Verify live changes cannot leak into an accepted background snapshot.
-    var game: Node = load("res://application/game/game.tscn").instantiate() # Use the production save hierarchy.
+    var game: Node = GAME.instantiate() # Use the production save hierarchy.
     var saves: SaveSystem = game.get_node("SaveSystem") # Select the real save component.
     saves.folder = "user://background-save-test" # Isolate test files from ordinary saves.
     root.add_child(game) # Finish production initialization.
     while not saves.ready_to_save: await physics_frame # Wait for a valid point-in-time snapshot.
+    var story: LocketStory = game.get_node("LocketStory") as LocketStory
+    story.progress.meet_resident("npc:resident:0:710101")
     var record: Dictionary = LootSession.get_record("worker-snapshot", 42, true) # Persist a mutable NPC record.
     record.health.set_health(17.0) # Mark the accepted snapshot state.
     record.inventory.stacks.clear() # Make the mutable inventory fixture deterministic.
     record.inventory.try_add_item(&"coins", "Coins", 0.01, 17) # Populate worker snapshot inventory.
     assert(saves.request_save(), "Background save was not accepted") # Start the production nonblocking API.
     assert(not saves.request_save(), "Duplicate autosave was queued") # Bound in-flight transactions.
+    story.progress.meet_resident("npc:resident:1:710102") # Progress after capture must not leak into the worker's snapshot.
     record.health.set_health(3.0) # Mutate the live resource after snapshot capture.
     record.inventory.stacks[0].remove_quantity(15) # Mutate a live stack after snapshot capture.
     LootSession.records["worker-snapshot"].position = Vector3.ONE # Mutate the live dictionary after capture.
@@ -21,6 +26,7 @@ func run() -> void: # Verify live changes cannot leak into an accepted backgroun
     while saves._save_task >= 0 and Time.get_ticks_msec() < deadline: await process_frame # Let ordinary frame polling apply completion.
     assert(saves._save_task < 0, "Save worker did not finish") # Verify nonblocking completion.
     var recovered: Dictionary = saves.read_slot("current") # Read the actual installed file.
+    assert(recovered.locket_story.residents == ["npc:resident:0:710101"], "Worker read live story progress")
     assert(recovered.loot["worker-snapshot"].health.get_health() == 17.0, "Worker read live health") # Preserve accepted snapshot health.
     assert(recovered.loot["worker-snapshot"].inventory.stacks[0].get_quantity() == 17, "Worker read live inventory") # Preserve accepted snapshot inventory.
     assert(not recovered.loot["worker-snapshot"].has("position"), "Worker read live dictionary") # Preserve accepted snapshot dictionary contents.
@@ -28,6 +34,7 @@ func run() -> void: # Verify live changes cannot leak into an accepted backgroun
     assert(saves.request_save("quick"), "Quick save was not accepted") # Start an explicit background transaction.
     assert(saves.save_slot(), "Synchronous save could not follow a worker") # Join pending work before another file transaction.
     assert(saves.read_slot("quick").loot["worker-snapshot"].health.get_health() == 3.0) # Confirm the joined quick save captured the later state.
+    assert(saves.read_slot("quick").locket_story.residents.size() == 2) # A later snapshot captures the newer story progress.
     assert(saves.request_save(), "Teardown save was not accepted") # Leave a live task for scene cleanup.
     var folder: String = saves.folder # Preserve the file identity after the scene is freed.
     game.free() # Exercise worker joining without touching freed notices.
