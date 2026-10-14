@@ -49,6 +49,9 @@
 [ext_resource type="Script" path="res://world/cambell_temples/cambell_temple_streamer.gd" id="48_cambell_temples"]
 [ext_resource type="Script" path="res://application/story/royal_siege_director.gd" id="49_royal_siege"]
 
+[ext_resource type="Script" path="res://world/cambell_temples/temple_beacons.gd" id="50_beacons"]
+[ext_resource type="Script" path="res://application/game/temple_podium_interaction.gd" id="51_podium"]
+
 [node name="Game" type="Node3D" unique_id=1438919531]
 script = ExtResource("1_game")
 
@@ -80,6 +83,9 @@ script = ExtResource("26_shrines")
 
 [node name="Graveyards" type="Node3D" parent="World"]
 script = ExtResource("45_graveyards")
+
+[node name="TempleBeacons" type="Node3D" parent="World"]
+script = ExtResource("50_beacons")
 
 [node name="CambellTemples" type="Node3D" parent="World" groups=["world_landmark_reservations"]]
 script = ExtResource("48_cambell_temples")
@@ -181,6 +187,9 @@ script = ExtResource("40_map")
 script = ExtResource("44_bounties")
 
 [node name="PauseMenu" parent="." instance=ExtResource("46_pause")]
+
+[node name="TemplePodiumInteraction" type="CanvasLayer" parent="."]
+script = ExtResource("51_podium")
 
 [connection signal="temple_discovered" from="World/CambellTemples" to="LocketStory" method="discover_temple"]
 [connection signal="temple_marker_discovered" from="World/CambellTemples" to="ExplorationMap" method="add_marker"]

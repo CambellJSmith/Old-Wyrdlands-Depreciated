@@ -45,7 +45,9 @@ func _run() -> void: # Exercises deterministic placement, monument composition a
     assert(temple.name == "Temple Of Cambell", "Temple root must use the readable authored POI name") # Verifies scene and map naming.
     assert(String(temple.get_meta("temple_id")) == String(definition["id"]), "Temple geometry must expose its stable quest identity") # Verifies discovery metadata.
     assert(String(temple.get_meta("poi_title")) == "Temple Of Cambell", "Temple geometry must expose its map title") # Verifies exploration metadata.
-    assert(temple.get_child_count() == 3 and temple.get_child(0) is MeshInstance3D and temple.get_child(1) is CollisionShape3D, "Temple must retain batched architecture and a separate removable door barricade") # Protects the low-node-count composition.
+    assert(temple.get_child_count() == 4 and temple.get_child(0) is MeshInstance3D and temple.get_child(1) is CollisionShape3D, "Temple must retain batched architecture and a separate removable door barricade") # Protects the low-node-count composition.
+    var podium: TemplePodium = temple.get_node("Temple Podium") as TemplePodium
+    assert(podium.temple_id == String(definition["id"]) and podium.position == Vector3(0, CambellTempleGeometry.SANCTUM_TOP, 0), "Every temple needs an interactable central podium")
     var visual: MeshInstance3D = temple.get_child(0) as MeshInstance3D # Reads the single temple render batch.
     var collision: CollisionShape3D = temple.get_child(1) as CollisionShape3D # Reads the single temple collision batch.
     assert(visual.mesh != null and visual.mesh.get_surface_count() == 1, "Temple must render as one material surface") # Protects draw-call count.
