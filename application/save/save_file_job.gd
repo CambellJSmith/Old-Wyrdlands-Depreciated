@@ -66,6 +66,7 @@ static func valid_state(s: Variant) -> bool: # Validate a private decoded snapsh
         if s.vitals[i+1] <= 0 or s.vitals[i] < 0 or s.vitals[i] > s.vitals[i+1]: return false # Reject incompatible or malformed saved state.
     if vitals_size >= 7 and s.vitals[6] < 0: return false # Requires non-negative banked XP while allowing valid rollover to exceed the current visible bar cost.
     if vitals_size >= 8 and s.vitals[7] <= 0: return false # Requires a positive persisted XP threshold for current-format saves.
+    if not TempleBeacons.valid_snapshot(s.get("temple_beacons", {})): return false
     if s.has("city"): # Validate the optional persisted gameplay field.
         if not s.city is Dictionary: return false # Reject incompatible or malformed saved state.
         if not s.city.is_empty(): # Validate the optional persisted gameplay field.

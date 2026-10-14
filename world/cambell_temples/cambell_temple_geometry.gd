@@ -48,6 +48,10 @@ func build(sampler: CambellTempleSampler, definition: Dictionary, boarded: bool 
     collision.shape = mesh.create_trimesh_shape() # Matches stairs, floors, columns and shrine stone exactly with one static shape.
     root.add_child(collision) # Couples collision lifetime to the streamed temple.
     _build_boards(root, material, boarded)
+    var podium: TemplePodium = TemplePodium.new()
+    podium.temple_id = String(definition["id"])
+    podium.position = Vector3(0, SANCTUM_TOP, 0)
+    root.add_child(podium)
     return root # Leaves floating-origin placement and discovery to the streamer.
 
 func _build_foundation() -> void: # Builds a broad buried platform that remains solid across modest terrain variation.
