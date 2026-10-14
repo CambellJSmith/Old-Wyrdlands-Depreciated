@@ -52,6 +52,11 @@
 [ext_resource type="Script" path="res://world/cambell_temples/temple_beacons.gd" id="50_beacons"]
 [ext_resource type="Script" path="res://application/game/temple_podium_interaction.gd" id="51_podium"]
 
+[ext_resource type="Script" path="res://application/story/cambell_awakening.gd" id="52_awakening"]
+[ext_resource type="Script" path="res://application/story/story_message.gd" id="53_story_message"]
+
+[ext_resource type="Script" path="res://application/story/cambell_unrest.gd" id="54_unrest"]
+
 [node name="Game" type="Node3D" unique_id=1438919531]
 script = ExtResource("1_game")
 
@@ -190,6 +195,15 @@ script = ExtResource("44_bounties")
 
 [node name="TemplePodiumInteraction" type="CanvasLayer" parent="."]
 script = ExtResource("51_podium")
+
+[node name="CambellAwakening" type="Node" parent="."]
+script = ExtResource("52_awakening")
+
+[node name="StoryMessage" type="CanvasLayer" parent="."]
+script = ExtResource("53_story_message")
+
+[node name="CambellUnrest" type="Node" parent="."]
+script = ExtResource("54_unrest")
 
 [connection signal="temple_discovered" from="World/CambellTemples" to="LocketStory" method="discover_temple"]
 [connection signal="temple_marker_discovered" from="World/CambellTemples" to="ExplorationMap" method="add_marker"]

@@ -66,6 +66,7 @@ static func valid_state(s: Variant) -> bool: # Validate a private decoded snapsh
         if s.vitals[i+1] <= 0 or s.vitals[i] < 0 or s.vitals[i] > s.vitals[i+1]: return false # Reject incompatible or malformed saved state.
     if vitals_size >= 7 and s.vitals[6] < 0: return false # Requires non-negative banked XP while allowing valid rollover to exceed the current visible bar cost.
     if vitals_size >= 8 and s.vitals[7] <= 0: return false # Requires a positive persisted XP threshold for current-format saves.
+    if not CambellAwakeningState.valid_snapshot(s.get("cambell_awakening", {})): return false
     if not TempleBeacons.valid_snapshot(s.get("temple_beacons", {})): return false
     if s.has("city"): # Validate the optional persisted gameplay field.
         if not s.city is Dictionary: return false # Reject incompatible or malformed saved state.
@@ -98,6 +99,14 @@ static func valid_state(s: Variant) -> bool: # Validate a private decoded snapsh
     if not ExplorationRecord.valid_snapshot(s.get("exploration", {})): return false # Validate optional map knowledge while accepting legacy saves.
     if not BountySave.valid_snapshot(s.get("bounties", {})): return false # Validate accepted hunt, return and paid states while accepting older saves.
     if not LocketStoryState.valid_snapshot(s.get("locket_story", {})): return false # Reject malformed story progress before replacing any live records.
+    var awakening: Dictionary = s.get("cambell_awakening", {})
+    if not awakening.is_empty():
+        var locket: LocketStoryState = LocketStoryState.new()
+        locket.restore(s.get("locket_story", {}))
+        if locket.royal.stage != RoyalPermissionState.Stage.PERMITTED: return false
+        for identity: String in awakening.temples:
+            if not s.get("temple_beacons", {}).has(identity): return false
+        if awakening.first_point != s.temple_beacons[awakening.temples[0]]: return false
     for stack in s.inventory: # Validate every persisted entry before accepting the snapshot.
         if not stack is InventoryStack: return false # Reject incompatible or malformed saved state.
     for record in s.loot.values(): # Validate every persisted entry before accepting the snapshot.

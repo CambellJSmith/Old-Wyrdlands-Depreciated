@@ -20,6 +20,8 @@ func topic_for(npc: Villager, inventory: PlayerInventory) -> String:
     if siege != null and progress.stage >= LocketStoryState.Stage.REVEALED:
         var label: String = siege.topic_for(npc)
         if not label.is_empty(): return label
+    var awakening: CambellAwakening = get_node_or_null("../CambellAwakening") as CambellAwakening
+    if awakening != null and not awakening.topic_for(npc).is_empty(): return awakening.topic_for(npc)
     if not is_instance_valid(npc) or not npc.can_talk() or not _has_locket(inventory):
         return ""
     if _ordinary_resident(npc) and progress.can_ask_resident(_identity(npc)):
@@ -33,6 +35,8 @@ func ask(npc: Villager, inventory: PlayerInventory) -> String:
         return "" # Recheck live state and possession before accepting a stale button.
     var siege: RoyalSiegeDirector = get_node_or_null("../RoyalSiege") as RoyalSiegeDirector
     if siege != null and not siege.topic_for(npc).is_empty(): return siege.ask_king(npc)
+    var awakening: CambellAwakening = get_node_or_null("../CambellAwakening") as CambellAwakening
+    if awakening != null and not awakening.topic_for(npc).is_empty(): return awakening.ask(npc)
     if _ordinary_resident(npc) and progress.ask_resident(_identity(npc)):
         return RESIDENT_REPLY
     if _town_wizard(npc) and progress.reveal():
