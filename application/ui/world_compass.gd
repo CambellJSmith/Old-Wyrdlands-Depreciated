@@ -53,6 +53,7 @@ func _refresh_points() -> void:
 	var next: Array[Dictionary] = []
 	_collect_cells(get_node_or_null("../EnemyCamps"), "_cells", "camp", "⛺", origin, next)
 	_collect_cells(get_node_or_null("../World/Graveyards"), "_cells", "graveyard", "†", origin, next) # Includes streamed cemetery POIs in the existing heading guidance.
+	_collect_cells(get_node_or_null("../World/CambellTemples"), "_cells", "temple", "◆", origin, next) # Guides the player toward nearby streamed Cambell temple ruins.
 	var settlements := get_node_or_null("../World/Settlements")
 	_collect_cells(settlements, "_towns", "town", "⌂", origin, next)
 	_collect_cells(settlements, "_homes", "home", "⌂", origin, next)
