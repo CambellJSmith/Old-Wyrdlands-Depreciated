@@ -3,10 +3,13 @@ class_name LootChest
 var loot_key: String
 var seed_value: int
 var _record: Dictionary
+var _opened: bool = false
+var _cycle: DayNightCycle
 var _lid: MeshInstance3D
 func _ready():
     collision_layer = 1
     _record = LootSession.get_record(loot_key,seed_value)
+    if not _record.has(ContainerReset.VISIT_KEY): ContainerReset.visit(_record, _world_hours())
     _box(Vector3(0,.28,0),Vector3(1.15,.56,.70),Color("65492f"))
     _lid = _box(Vector3(0,.60,0),Vector3(1.22,.13,.76),Color("7e5c39"))
     for x in [-.42,.42]: _box(Vector3(x,.36,-.36),Vector3(.075,.58,.035),Color("404346"))
@@ -29,7 +32,18 @@ func _box(point: Vector3,size_value: Vector3,colour: Color) -> MeshInstance3D:
     node.material_override = material
     add_child(node)
     return node
-func get_loot_inventory() -> LootStorage: return _record.inventory
+func _world_hours() -> float:
+    if not is_instance_valid(_cycle):
+        _cycle = get_tree().get_first_node_in_group(DayNightCycle.GROUP_NAME) as DayNightCycle
+    return _cycle.get_elapsed_world_hours() if _cycle != null else 0.0
+
+func get_loot_inventory() -> LootStorage:
+    ContainerReset.refresh(_record, seed_value, _world_hours(), _opened)
+    return _record.inventory
 func get_loot_title() -> String: return "Wooden chest"
 func set_loot_open(open: bool):
+    var now: float = _world_hours()
+    ContainerReset.refresh(_record, seed_value, now, _opened)
+    _opened = open
+    ContainerReset.visit(_record, now) # Keep a viewed container protected until the menu closes.
     _lid.rotation.x = -.65 if open else 0.0

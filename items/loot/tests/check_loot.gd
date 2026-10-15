@@ -1,4 +1,5 @@
 extends SceneTree
+const GAME: PackedScene = preload("res://application/game/game.tscn")
 func _initialize(): run.call_deferred()
 func run():
     LootSession.records.clear()
@@ -57,7 +58,8 @@ func run():
     assert(storage.get_stack_at(0).get_quantity() == coins-1)
     var sampler = VillagerPopulationSampler.new(terrain)
     var town = sampler._settlements.find_nearby(Vector2.ZERO,"town")
-    var definition = sampler.town(town)[0]
+    var definition: Dictionary = sampler.town(town)[0].duplicate(true)
+    definition.erase("home") # Keep the corpse/ray fixture outdoors, independent of merchant home occupancy.
     var npc = Villager.new()
     npc.configure(terrain,definition)
     world.add_child(npc)
@@ -82,9 +84,11 @@ func run():
     player.global_position = npc.global_position+Vector3(0,0,2)
     player.set_physics_process(true)
     var camera = player.get_view_camera()
-    camera.look_at(npc.global_position+Vector3(0,.25,0))
     await physics_frame
     await process_frame
+    var corpse_point: Vector3 = npc._ragdoll.get_body_position()
+    camera.global_position = corpse_point + Vector3(0, 0.3, 2.0)
+    camera.look_at(corpse_point) # Aim at the actual physical corpse rather than its former standing origin.
     assert(ui._ray_target() == npc,"A dead NPC must be searchable through the interaction ray")
     var wall = StaticBody3D.new()
     var shape_node = CollisionShape3D.new()
@@ -93,7 +97,7 @@ func run():
     shape_node.shape = shape
     wall.add_child(shape_node)
     world.add_child(wall)
-    wall.global_position = camera.global_position.lerp(npc.global_position+Vector3(0,.25,0),.5)
+    wall.global_position = camera.global_position.lerp(corpse_point, .5)
     await physics_frame
     await process_frame
     assert(ui._ray_target() == null,"Loot must not be accessible through a wall")

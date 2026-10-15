@@ -39,6 +39,7 @@ const MOON_COLOR: Color = Color(0.48, 0.58, 0.82, 1.0)
 var _environment: Environment # Stores the mutable environment resource.
 var _sky_material: ProceduralSkyMaterial # Stores the procedural sky material when available.
 var _time_of_day_hours: float = 8.0 # Starts the world in morning light.
+var _elapsed_world_hours: float = 0.0 # Monotonic playthrough time, including waiting and resting.
 var _speed_multiplier: float = 1.0 # Scales the default twenty-minute full day.
 var _environment_update_accumulator: float = 0.0 # Throttles comparatively expensive sky updates.
 
@@ -53,7 +54,9 @@ func _process(delta: float) -> void: # Advances time and updates visible world l
     if is_zero_approx(_speed_multiplier): # Detects a paused clock.
         return # Avoids repeating identical light and sky resource writes while paused.
     var hours_per_second: float = HOURS_PER_DAY / DEFAULT_FULL_DAY_SECONDS # Converts real seconds into game-world hours.
-    _time_of_day_hours = fposmod(_time_of_day_hours + delta * hours_per_second * _speed_multiplier, HOURS_PER_DAY) # Advances and wraps the clock.
+    var advance: float = delta * hours_per_second * _speed_multiplier
+    _elapsed_world_hours += advance
+    _time_of_day_hours = fposmod(_time_of_day_hours + advance, HOURS_PER_DAY) # Advances and wraps the clock.
     _update_celestial_lights() # Moves the sun and moon every frame for smooth light direction.
     _environment_update_accumulator += delta # Accumulates time toward the next sky refresh.
     if _environment_update_accumulator >= ENVIRONMENT_UPDATE_INTERVAL: # Detects when environment resources should be refreshed.
@@ -69,6 +72,17 @@ func get_speed_multiplier() -> float: # Reports the active multiplier.
 func set_time_of_day_hours(hours: float) -> void: # Moves directly to a requested lighting condition.
     _time_of_day_hours = fposmod(hours, HOURS_PER_DAY) # Normalizes arbitrary input into one day.
     _apply_cycle_state() # Refreshes all visible state immediately.
+
+func advance_hours(hours: float) -> void:
+    if not is_finite(hours) or hours <= 0.0: return
+    _elapsed_world_hours += hours
+    set_time_of_day_hours(_time_of_day_hours + hours)
+
+func get_elapsed_world_hours() -> float:
+    return _elapsed_world_hours
+
+func restore_elapsed_world_hours(hours: float) -> void:
+    _elapsed_world_hours = hours if is_finite(hours) and hours >= 0.0 else 0.0
 
 func get_time_of_day_hours() -> float: # Reports the current normalized hour.
     return _time_of_day_hours

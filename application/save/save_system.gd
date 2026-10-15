@@ -50,6 +50,8 @@ func prepare() -> Dictionary:
     if not startup.is_empty():
         LootSession.records = startup.loot
         WayshrineRegistry.activated = startup.shrines
+    var cycle: DayNightCycle = get_tree().get_first_node_in_group(DayNightCycle.GROUP_NAME) as DayNightCycle
+    if cycle != null: cycle.restore_elapsed_world_hours(float(startup.get("world_hours", 0.0)))
     var story: LocketStory = get_parent().get_node_or_null("LocketStory") as LocketStory
     if story != null: story.restore(startup.get("locket_story", {})) # Restore before gameplay; new and legacy games reset the scene-owned story.
     var beacons: TempleBeacons = get_parent().get_node_or_null("World/TempleBeacons") as TempleBeacons
@@ -109,7 +111,7 @@ func snapshot() -> Dictionary:
     var story: LocketStory = game.get_node_or_null("LocketStory") as LocketStory
     var beacons: TempleBeacons = get_parent().get_node_or_null("World/TempleBeacons") as TempleBeacons
     var awakening: CambellAwakening = get_parent().get_node_or_null("CambellAwakening") as CambellAwakening
-    return {"cambell_awakening":awakening.snapshot() if awakening != null else {},"temple_beacons":beacons.snapshot() if beacons != null else {},"locket_story":story.snapshot() if story != null else {},"bounties":bounties.snapshot() if bounties != null else {},"magic":magic.snapshot(),"exploration":exploration.snapshot(),"city":city_state,"position":city_state.return_position if not city_state.is_empty() else player.global_position if dungeon._active_dungeon != null else player.water_transport.save_position(player) if is_instance_valid(player.water_transport) else interiors.get_save_position(),"yaw":interiors.get_save_yaw() if city_state.is_empty() else player.rotation.y,"pitch":player._pitch,"inventory":stacks,"equipment":String(player.get_node("PlayerEquipment").get_equipped_item_id()),"ingredient_effects":vitals.get_ingredient_effects(),"base_vitals":[vitals.get_base_maximum_health(),vitals.get_base_maximum_stamina(),vitals.get_base_maximum_mana()],"vitals":[vitals.get_health(),vitals.get_maximum_health(),vitals.get_stamina(),vitals.get_maximum_stamina(),vitals.get_mana(),vitals.get_maximum_mana(),vitals.get_experience(),vitals.get_experience_to_level()],"time":clock.get_time_of_day_hours(),"time_speed":clock.get_speed_multiplier(),"loot":LootSession.records,"shrines":WayshrineRegistry.activated,"starting_pair":dungeon._starting_pair,"active_pair":dungeon._active_pair} # Persist the exact XP bar cost alongside current XP so compounded progression survives reloads.
+    return {"world_hours":clock.get_elapsed_world_hours(),"cambell_awakening":awakening.snapshot() if awakening != null else {},"temple_beacons":beacons.snapshot() if beacons != null else {},"locket_story":story.snapshot() if story != null else {},"bounties":bounties.snapshot() if bounties != null else {},"magic":magic.snapshot(),"exploration":exploration.snapshot(),"city":city_state,"position":city_state.return_position if not city_state.is_empty() else player.global_position if dungeon._active_dungeon != null else player.water_transport.save_position(player) if is_instance_valid(player.water_transport) else interiors.get_save_position(),"yaw":interiors.get_save_yaw() if city_state.is_empty() else player.rotation.y,"pitch":player._pitch,"inventory":stacks,"equipment":String(player.get_node("PlayerEquipment").get_equipped_item_id()),"ingredient_effects":vitals.get_ingredient_effects(),"base_vitals":[vitals.get_base_maximum_health(),vitals.get_base_maximum_stamina(),vitals.get_base_maximum_mana()],"vitals":[vitals.get_health(),vitals.get_maximum_health(),vitals.get_stamina(),vitals.get_maximum_stamina(),vitals.get_mana(),vitals.get_maximum_mana(),vitals.get_experience(),vitals.get_experience_to_level()],"time":clock.get_time_of_day_hours(),"time_speed":clock.get_speed_multiplier(),"loot":LootSession.records,"shrines":WayshrineRegistry.activated,"starting_pair":dungeon._starting_pair,"active_pair":dungeon._active_pair} # Persist the exact XP bar cost alongside current XP so compounded progression survives reloads.
 
 func _can_save(slot: String) -> bool: # Share readiness checks between synchronous and background saves.
     if not SaveFormat.is_safe_slot(slot): return _fail("Unsupported save slot.") # Reject unsupported destinations.
@@ -216,6 +218,7 @@ func restore_player():
     player.rotation.y = startup.yaw
     player._pitch = clampf(startup.pitch,FirstPersonPlayer.MINIMUM_PITCH,FirstPersonPlayer.MAXIMUM_PITCH)
     player.get_node("Head").rotation.x = player._pitch
+    get_tree().get_first_node_in_group(DayNightCycle.GROUP_NAME).restore_elapsed_world_hours(float(startup.get("world_hours", 0.0)))
     get_tree().get_first_node_in_group(DayNightCycle.GROUP_NAME).set_time_of_day_hours(startup.time)
     get_tree().get_first_node_in_group(DayNightCycle.GROUP_NAME).set_speed_multiplier(startup.time_speed)
 
