@@ -123,3 +123,8 @@ func _assign_selected() -> void: # Equip a learned spell through shared actor va
 func _activate_selection() -> void: # Give pointer and native keyboard activation a useful consistent result.
     if _caster.knows(_selected_id()): _assign_selected() # Assign an actually learned selected ability.
     else: _learn_selected() # Attempt learning only through real physical tome stock.
+
+func _input(event: InputEvent) -> void:
+    if _is_open and event.is_action_pressed("Button_A") and get_viewport().gui_get_focus_owner() == _list:
+        _activate_selection()
+        get_viewport().set_input_as_handled()

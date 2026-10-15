@@ -71,7 +71,7 @@ func _ready() -> void:
     details.add_child(_continue)
     var footer: HBoxContainer = HBoxContainer.new()
     stack.add_child(footer)
-    var hint: Label = _label("Drag empty sky to pan · Scroll to zoom · Points can be saved", 14, Color("8f9fb7"))
+    var hint: Label = _label("Right stick / Drag: Pan · LB / RB: Zoom · B: Continue · Points can be saved", 14, Color("8f9fb7"))
     hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     footer.add_child(hint)
@@ -121,7 +121,11 @@ func finish() -> void:
 
 func _input(event: InputEvent) -> void:
     if not visible or event.is_echo(): return
-    if event.is_action_pressed("ui_cancel") or event.is_action_pressed("Button_B"):
+    if event.is_action_pressed("Button_L1") or event.is_action_pressed("Button_R1"):
+        canvas.zoom = clampf(canvas.zoom * (1.2 if event.is_action_pressed("Button_R1") else 0.833333), 0.25, 1.5)
+        canvas.refresh()
+        get_viewport().set_input_as_handled()
+    elif event.is_action_pressed("ui_cancel") or event.is_action_pressed("Button_B"):
         finish()
         get_viewport().set_input_as_handled()
     elif event.is_action_pressed("Button_A"):
@@ -165,3 +169,10 @@ func _panel_style() -> StyleBoxFlat:
     style.set_corner_radius_all(12)
     for side: int in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]: style.set_content_margin(side, 20)
     return style
+
+func _process(delta: float) -> void:
+    if not visible: return
+    var direction: Vector2 = Input.get_vector("StickRight_West", "StickRight_East", "StickRight_North", "StickRight_South")
+    if not direction.is_zero_approx():
+        canvas.pan -= direction * delta * 500.0
+        canvas.refresh()

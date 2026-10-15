@@ -57,7 +57,19 @@ func _ready():
     _panel.hide()
 func _input(event: InputEvent):
     if event is InputEventKey and event.echo: return
-    if _panel.visible and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("Interact") or event.is_action_pressed("Inventory")):
+    if _panel.visible and (event.is_action_pressed("Button_L1") or event.is_action_pressed("Button_R1")):
+        _lists[0 if event.is_action_pressed("Button_L1") else 1].grab_focus()
+        get_viewport().set_input_as_handled()
+        return
+    if _panel.visible and event.is_action_pressed("Button_A"):
+        var focus: Control = get_viewport().gui_get_focus_owner()
+        if focus is ItemList and focus in _lists:
+            var selected: PackedInt32Array = (focus as ItemList).get_selected_items()
+            if not selected.is_empty(): _move(_lists.find(focus), selected[0], 1)
+        elif focus is Button: (focus as Button).pressed.emit()
+        get_viewport().set_input_as_handled()
+        return
+    if _panel.visible and (event.is_action_pressed("Button_Start") or event.is_action_pressed("ui_cancel") or event.is_action_pressed("Interact") or event.is_action_pressed("Inventory")):
         close_loot()
         get_viewport().set_input_as_handled()
 func _unhandled_input(event: InputEvent):
@@ -131,11 +143,12 @@ func open_loot(target: Node3D):
     _target = target
     _storage = storage
     _panel.show()
-    _message.text = "Double-click an item to move one."
+    _message.text = "A / Double-click: Move one · LB / RB: Contents / Inventory · Buttons: Move stack · B: Close"
     _player.set_gameplay_input_enabled(false)
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     if target.has_method("set_loot_open"): target.set_loot_open(true)
     _refresh()
+    _lists[0].grab_focus()
 func close_loot():
     if not _panel.visible: return
     if is_instance_valid(_target) and _target.has_method("set_loot_open"): _target.set_loot_open(false)
@@ -158,6 +171,7 @@ func _refresh():
             list.set_item_metadata(i,stack.get_item_id())
             list.set_item_tooltip(i, SpellCatalogue.description(stack.get_item_id()) if not SpellCatalogue.spell_from_tome(stack.get_item_id()).is_empty() else FantasyItemCatalogue.get_description(stack.get_item_id())) # Show the same item descriptions while searching containers or NPC belongings.
             if stack.get_item_id() == selected_id: list.select(i)
+        if list.get_selected_items().is_empty() and list.item_count > 0: list.select(0)
     _revision = Vector2i(_storage.get_revision(),_inventory.get_revision())
 func _move(side: int,index: int,amount: int):
     if not is_instance_valid(_target) or not _target.can_process() or _target.get_loot_inventory() == null:

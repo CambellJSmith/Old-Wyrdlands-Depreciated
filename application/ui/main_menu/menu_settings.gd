@@ -3,6 +3,8 @@ class_name MenuSettings # Shares validated configuration with menu and gameplay 
 
 const FILE: String = "user://settings.cfg" # Keeps user preferences outside repository assets.
 static var look_sensitivity: float = 1.0 # Scales mouse and controller look through one shared preference.
+static var controller_sensitivity: float = 1.0
+static var controller_deadzone: float = 0.2
 static var invert_look: bool = false # Controls vertical look direction.
 static var autosave_enabled: bool = true # Controls periodic automatic saving independently from manual saving.
 static var autosave_interval: float = 60.0 # Supplies the periodic save scheduler cadence.
@@ -17,6 +19,8 @@ static func load_preferences() -> void: # Reads and validates optional configura
     var config: ConfigFile = ConfigFile.new() # Uses plain configuration rather than executable resources.
     if config.load(FILE) == OK: # Retains safe defaults when no configuration exists.
         look_sensitivity = _number(config.get_value("input", "sensitivity", 1.0), 0.2, 3.0, 1.0) # Bounds look scaling independently from frame rate.
+        controller_sensitivity = _number(config.get_value("input", "controller_sensitivity", 1.0), 0.2, 3.0, 1.0)
+        controller_deadzone = _number(config.get_value("input", "controller_deadzone", 0.2), 0.05, 0.4, 0.2)
         invert_look = config.get_value("input", "invert", false) == true # Accepts only explicit enabled state.
         autosave_enabled = config.get_value("save", "enabled", true) == true # Retains independent periodic save ownership.
         autosave_interval = _number(config.get_value("save", "interval", 60.0), 30.0, 300.0, 60.0) # Bounds periodic work without allowing invalid intervals.
@@ -46,6 +50,8 @@ static func _volume(bus: String, value: float) -> void: # Applies exact silence 
 static func save_preferences() -> Error: # Persists only validated menu-owned preferences.
     var config: ConfigFile = ConfigFile.new() # Builds a plain local configuration file.
     config.set_value("input", "sensitivity", look_sensitivity) # Stores shared look scaling.
+    config.set_value("input", "controller_sensitivity", controller_sensitivity)
+    config.set_value("input", "controller_deadzone", controller_deadzone)
     config.set_value("input", "invert", invert_look) # Stores vertical look direction.
     config.set_value("save", "enabled", autosave_enabled) # Stores periodic-save preference.
     config.set_value("save", "interval", autosave_interval) # Stores periodic-save cadence.

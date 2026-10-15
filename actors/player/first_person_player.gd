@@ -233,10 +233,12 @@ func _apply_climb_movement(delta: float) -> bool:
     return true
 
 func _apply_controller_look(delta: float) -> void:
-    var look_input: Vector2 = Input.get_vector("StickRight_West", "StickRight_East", "StickRight_North", "StickRight_South")
+    var look_input: Vector2 = Input.get_vector("StickRight_West", "StickRight_East", "StickRight_North", "StickRight_South", MenuSettings.controller_deadzone)
     if look_input.is_zero_approx():
         return
-    _rotate_view(look_input * CONTROLLER_LOOK_SPEED * delta)
+    # A gentle response near centre makes precise aiming easier without slowing full turns.
+    look_input *= look_input.length()
+    _rotate_view(look_input * CONTROLLER_LOOK_SPEED * delta, MenuSettings.controller_sensitivity)
 
 func _apply_vertical_movement(delta: float) -> void:
     if is_on_floor():
@@ -254,7 +256,7 @@ func _apply_horizontal_movement(delta: float) -> void:
     var local_direction: Vector3 = Vector3(movement_input.x, 0.0, movement_input.y)
     var world_direction: Vector3 = global_transform.basis * local_direction
     world_direction.y = 0.0
-    world_direction = world_direction.normalized()
+    world_direction = world_direction.normalized() * movement_input.length()
     var movement_speed: float = WALK_SPEED
     var sprint_requested: bool = _gameplay_input_enabled and not movement_input.is_zero_approx() and Input.is_action_pressed("StickLeft_Click")
     if sprint_requested and _consume_stamina(SPRINT_STAMINA_DRAIN_PER_SECOND, delta):
@@ -283,7 +285,7 @@ func _apply_swim_movement(delta: float) -> void:
     var local_direction: Vector3 = Vector3(movement_input.x, 0.0, movement_input.y)
     var world_direction: Vector3 = global_transform.basis * local_direction
     world_direction.y = 0.0
-    world_direction = world_direction.normalized()
+    world_direction = world_direction.normalized() * movement_input.length()
     var movement_speed: float = SWIM_SPEED
     var fast_swim_requested: bool = player_directed_swimming and not movement_input.is_zero_approx() and Input.is_action_pressed("StickLeft_Click")
     var fast_swimming: bool = false
@@ -347,7 +349,7 @@ func _apply_fly_movement(delta: float) -> void:
     var local_direction: Vector3 = Vector3(movement_input.x, 0.0, movement_input.y)
     var world_direction: Vector3 = global_transform.basis * local_direction
     world_direction.y = vertical_input
-    world_direction = world_direction.normalized()
+    world_direction = world_direction.limit_length(1.0)
     var movement_speed: float = FLY_SPEED
     if _gameplay_input_enabled and Input.is_action_pressed("StickLeft_Click"):
         movement_speed = FLY_SPRINT_SPEED
@@ -360,8 +362,8 @@ func _apply_fly_movement(delta: float) -> void:
     var target_velocity: Vector3 = world_direction * movement_speed
     velocity = velocity.move_toward(target_velocity, FLY_ACCELERATION * delta)
 
-func _rotate_view(rotation_input: Vector2) -> void:
-    rotation_input *= MenuSettings.look_sensitivity # Scales both mouse and controller look through the same bounded preference.
+func _rotate_view(rotation_input: Vector2, sensitivity: float = -1.0) -> void:
+    rotation_input *= MenuSettings.look_sensitivity if sensitivity < 0.0 else sensitivity # Scales both mouse and controller look through the same bounded preference.
     if MenuSettings.invert_look: rotation_input.y = -rotation_input.y # Applies the chosen vertical direction without changing horizontal look.
     rotate_y(-rotation_input.x)
     _pitch = clampf(_pitch - rotation_input.y, MINIMUM_PITCH, MAXIMUM_PITCH)

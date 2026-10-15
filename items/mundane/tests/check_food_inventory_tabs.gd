@@ -1,5 +1,7 @@
 extends SceneTree # Verify Food and Ingredients remain distinct game-facing inventory categories.
 
+const GAME: PackedScene = preload("res://application/game/game.tscn")
+
 func _initialize() -> void: # Wait until global classes and authored catalogues are available.
     _run.call_deferred() # Start the focused inventory-category validation after scene initialization.
 
