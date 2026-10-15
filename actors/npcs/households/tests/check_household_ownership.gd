@@ -56,7 +56,7 @@ func run() -> void: # Check actual generated household names and appropriate occ
             assert(actor.home_routine.home.key == CastleResidence.home(city.get_node("CityCastle"), "king").key)
         else: assert(actor.home_routine == null) # Shadow courtiers retain their existing route.
     assert(owners == city.resident_count + city.wizard_count and owners == 53) # Preserve all original resident identities while assigning homes.
-    assert(city.house_count == 52 and shared.size() == 52) # Preserve existing plots with one deliberate shared domestic household.
+    assert(city.house_count == 53 and shared.size() == 52) # Preserve occupied plots and the shared household while reserving one vacant player home.
     city.free() # Release production city geometry and actual typed actor fixtures.
-    print("PASS town, isolated wizard and full 52-house city ownership: appropriate homes, unique town households, retained population and distinct shared bed preferences") # Report completed ownership checks.
+    print("PASS town, isolated wizard and full 53-house city ownership: appropriate homes, unique town households, retained population and distinct shared bed preferences") # Report completed ownership checks.
     quit() # Finish the production identity fixture.

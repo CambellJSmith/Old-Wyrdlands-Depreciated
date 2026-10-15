@@ -15,6 +15,7 @@ const LEAVE_PARTY_TOPIC_LABEL: String = "Leave My Party" # Present an explicit w
 @onready var _prompt: Label = $Prompt # Resolve the authored interaction prompt.
 var _encounter_accepted: bool = false # Preserve a completed friendly exchange until the player dismisses its confirmation.
 var _encounter_definition: Dictionary = {} # Retain the current unsolicited event decision until resolution.
+var _housing_quote: Dictionary = {}
 var _shopping: bool = false
 var _shop_quote: Dictionary = {}
 var _wizard_lesson_definition: Dictionary = {} # Retain a wizard-only paid teaching decision independently from radiant event state.
@@ -69,7 +70,9 @@ func _input(event: InputEvent) -> void: # Handle conversation-only controls befo
     if _context.is_empty() or (event is InputEventKey and event.echo): # Ignore input outside an active conversation or from repetition.
         return # Leave ordinary gameplay input routing unchanged.
     if event.is_action_pressed("ui_cancel") or event.is_action_pressed("Button_B") or event.is_action_pressed("Interact") or event.is_action_pressed("Inventory"): # Support the mapped conversation exit controls.
-        if (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and _shopping:
+        if (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and not _housing_quote.is_empty():
+            _leave_housing()
+        elif (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and _shopping:
             if not _shop_quote.is_empty(): _show_shop()
             else: _leave_shop()
         elif (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and not _bounty_definition.is_empty(): # Let bounty refusal return to the surrounding ordinary conversation.
@@ -127,6 +130,7 @@ func close_dialogue() -> void: # Restore gameplay after every conversation exit 
     var event_accepted: bool = _encounter_accepted # Preserve completed friendly consent when its confirmation closes.
     _encounter_accepted = false # Reset completion state before callbacks can open another conversation.
     _encounter_definition.clear() # Prevent duplicate radiant consent resolution or reentrant callbacks.
+    _housing_quote.clear()
     _shopping = false
     _shop_quote.clear()
     _wizard_lesson_definition.clear() # Release any pending teaching display without altering the wizard's persistent quote.
@@ -165,6 +169,7 @@ func _speak(topic: String) -> void: # Respond to a selected authored player phra
     if not _speaker_valid(): # Revalidate after an actor dies or unloads between frames.
         close_dialogue() # Release ownership instead of displaying a stale response.
         return # Stop the invalid conversation.
+    if not _housing_quote.is_empty(): return
     if _shopping:
         if not _shop_quote.is_empty(): return
         if topic == ShopService.BACK: _leave_shop()
@@ -177,6 +182,9 @@ func _speak(topic: String) -> void: # Respond to a selected authored player phra
         return
     if not _encounter_definition.is_empty() or not _wizard_lesson_definition.is_empty() or not _adventure_definition.is_empty() or not _bounty_definition.is_empty(): # Keep explicit decisions isolated from stale casual controls.
         return # Preserve the pending transaction until it is resolved or declined.
+    if topic == CityHousing.TOPIC:
+        if _path.is_empty() and _choices_for().has(topic): _open_housing()
+        return
     var current: String = _path.back() if not _path.is_empty() else "" # Resolve the actual current authored branch.
     if topic == LocketStory.TOPIC_ID:
         var story: LocketStory = _locket_story()
@@ -214,6 +222,7 @@ func _speak(topic: String) -> void: # Respond to a selected authored player phra
     _menu.present_choices(_choices_for(topic), true, str(DialoguePaths.LABELS.get(topic, DialoguePhrases.TOPICS.get(topic, "Conversation")))) # Present related follow-up questions through native reusable buttons.
 
 func _back_subject() -> void: # Restore a previously selected casual subject without rerolling its reply.
+    if not _housing_quote.is_empty(): return
     if _shopping:
         _leave_shop()
         return
@@ -250,6 +259,10 @@ func _choices_for(topic: String = "") -> Dictionary: # Compose ordinary authored
             var shop_choices: Dictionary = {ShopService.TOPIC:"Browse Wares"}
             shop_choices.merge(choices)
             choices = shop_choices
+        if CityHousing.eligible(_speaker, _housing_city()):
+            var housing_choices: Dictionary = {CityHousing.TOPIC:"May I Buy A House In The City?"}
+            housing_choices.merge(choices)
+            choices = housing_choices
         var story: LocketStory = _locket_story()
         var story_label: String = story.topic_for(_speaker, _player.get_node("PlayerInventory") as PlayerInventory) if story != null else ""
         if not story_label.is_empty():
@@ -417,6 +430,38 @@ func _resolve_wizard_lesson(accepted: bool) -> void: # Settle wizard teaching se
     _wizard_lesson_definition.clear() # Make stale acceptance impossible after irreversible learning succeeds.
     _menu.present_encounter_result(success_text) # Confirm permanent learning before the player dismisses the conversation.
 
+func _housing_city() -> CitySpace:
+    var travel: CityTravel = get_node_or_null("../CityTravel") as CityTravel
+    return travel.active if travel != null else null
+
+func _open_housing() -> void:
+    var offer: Dictionary = CityHousing.prepare(_speaker, _housing_city())
+    if offer.has("message"):
+        _menu.show_response(String(offer.message))
+        _menu.present_choices(_choices_for(), false)
+    elif not offer.is_empty():
+        _housing_quote = offer
+        _menu.present_encounter(offer)
+
+func _leave_housing() -> void:
+    _housing_quote.clear()
+    _menu.show_response("Return When You Are Ready.")
+    _menu.present_choices(_choices_for(), false)
+
+func _resolve_housing(accepted: bool) -> void:
+    if not _speaker_valid():
+        close_dialogue()
+        return
+    if not accepted:
+        _leave_housing()
+        return
+    var result: Dictionary = CityHousing.buy(_speaker, _housing_city(), _player.get_node("PlayerInventory") as PlayerInventory, _housing_quote)
+    if not result.success:
+        _menu.show_response(String(result.message))
+        return
+    _housing_quote.clear()
+    _menu.present_encounter_result(String(result.message))
+
 func _show_shop(message: String = "Choose Something From My Wares.") -> void:
     _shopping = true
     _shop_quote.clear()
@@ -442,6 +487,9 @@ func _resolve_shop(accepted: bool) -> void:
     else: _menu.show_response(String(outcome.message))
 
 func _resolve_encounter(accepted: bool) -> void: # Apply explicit consent exactly once before releasing or continuing the conversation.
+    if not _housing_quote.is_empty():
+        _resolve_housing(accepted)
+        return
     if _shopping:
         _resolve_shop(accepted)
         return

@@ -83,7 +83,7 @@ func run():
     travel._process(.1)
     while travel.busy: await process_frame
     var city := travel.active
-    assert(city.house_count == 52 and city.resident_count == 52)
+    assert(city.house_count == 53 and city.resident_count == 52)
     assert(city.business_count == SettlementBusinesses.KINDS.size())
     var business_kinds: Dictionary = {}
     var bakery: Node3D

@@ -65,6 +65,10 @@ func _exterior_door(exterior: Node3D) -> Vector3: # Resolve the usable entrance 
     return exterior.to_global(Vector3(0.0, 1.0, -float(parameters.depth) * 0.5 - 0.8)) # Keep exterior interaction aligned with the front doorway.
 
 func _enter_room(exterior: Node3D) -> void:
+    if CityHousing.locked(exterior):
+        var save: SaveSystem = get_node_or_null("../SaveSystem") as SaveSystem
+        if save != null: save._show_notice("This Home Is For Sale. Speak To The King.")
+        return
     if _busy or _active_room != null or not is_instance_valid(exterior): return # Reject overlapping travel and stale streamed entrances.
     _busy = true # Claim building travel before any asynchronous loading.
     _player.set_physics_process(false) # Stop movement before freezing the exterior collision space.

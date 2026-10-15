@@ -72,6 +72,8 @@ func build(source: Dictionary) -> void:
             build_progress.emit("Building city… %d houses"%house_count)
             # Building and actor import are spread over frames behind the loading screen.
             await get_tree().process_frame
+    CityHousing.build(self)
+    house_count += 1
     var keep: Node3D = CityGeometry.castle(self, int(source.seed))
     obstacles.append(Rect2(-14,-102,28,23))
     obstacles.append(Rect2(-25,-108,3,50))
@@ -81,6 +83,7 @@ func build(source: Dictionary) -> void:
     obstacles.append(Rect2(5,-64,20,5))
     var court: Array[Vector2] = [Vector2(-9,-72),Vector2(9,-72),Vector2(9,-67),Vector2(-9,-67)]
     var king: Villager = _npc(11,"city_king",source.seed+900001,court,0)
+    king.add_child(CityHousing.Permission.new())
     king.set_household_home(CastleResidence.home(keep, "king"))
     king_count = 1
     var shadow_route: Array[Vector2] = [Vector2(-12,-77),Vector2(12,-77),Vector2(12,-74),Vector2(-12,-74)]
