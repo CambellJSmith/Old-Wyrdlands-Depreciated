@@ -59,7 +59,14 @@ func _unhandled_input(event: InputEvent) -> void:
         _set_inventory_open(not _is_open) # Toggles between the current open and closed state.
         get_viewport().set_input_as_handled() # Prevents the same action from reaching lower-priority gameplay handlers.
         return # Stops further inventory input processing for this event.
-    if _is_open and event.is_action_pressed("ui_cancel"): # Allows the standard UI cancel action to close an open inventory.
+    if _is_open and (event.is_action_pressed("Button_L1") or event.is_action_pressed("Button_R1")):
+        var direction: int = -1 if event.is_action_pressed("Button_L1") else 1
+        _category_tabs.current_tab = wrapi(_category_tabs.current_tab + direction, 0, _category_tabs.tab_count)
+        _refresh_inventory()
+        _item_tree.grab_focus()
+        get_viewport().set_input_as_handled()
+        return
+    if _is_open and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("Button_Start")): # Allows the standard UI cancel action to close an open inventory.
         _set_inventory_open(false) # Closes the inventory without changing the selected category.
         get_viewport().set_input_as_handled() # Prevents cancel from affecting gameplay beneath the overlay.
 
@@ -114,6 +121,7 @@ func _set_inventory_open(enabled: bool) -> void: # Applies inventory visibility 
     if _is_open: # Handles the transition into inventory interaction.
         _player.set_gameplay_input_enabled(false) # Suspends ordinary player gameplay controls.
         Input.mouse_mode = Input.MOUSE_MODE_VISIBLE # Exposes the pointer for tab and row interaction.
+        _item_tree.grab_focus()
         _refresh_inventory() # Ensures category counts and rows are current the moment the panel opens.
         return # Leaves close-only behavior out of the open path.
     if _player != null: # Verifies the player still exists when leaving the inventory.
@@ -149,6 +157,8 @@ func _on_item_activated() -> void: # Handles the action associated with the acti
 
 func _refresh_inventory() -> void: # Rebuilds category counts, filtered rows, equipment status, and the global carrying summary.
     _refresh_category_tab_titles() # Updates every tab label with its current held item-unit count.
+    var selection: TreeItem = _item_tree.get_selected()
+    var selected_id: Variant = selection.get_metadata(0) if selection != null else null
     _item_tree.clear() # Removes rows from the previously displayed category.
     var root_item: TreeItem = _item_tree.create_item() # Creates the hidden Tree root required before adding rows.
     var selected_category: int = _get_selected_category() # Captures the currently active category for this complete refresh.
@@ -174,6 +184,7 @@ func _refresh_inventory() -> void: # Rebuilds category counts, filtered rows, eq
         var description: String = SpellCatalogue.description(item_id) # Resolve functional spell book descriptions through canonical magic rules.
         if description.is_empty(): description = FantasyItemCatalogue.get_description(item_id)
         row_item.set_tooltip_text(0, description) # Show authored flavour text for ordinary fantasy belongings.
+        if visible_stack_count == 1 or item_id == selected_id: row_item.select(0)
         row_item.set_metadata(0, item_id) # Stores the stable identifier for activation behavior.
         row_item.set_text(0, stack.get_display_name()) # Shows the human-readable item name.
         row_item.set_text(1, str(stack.get_quantity())) # Shows the number of held units in this stack.
@@ -234,3 +245,8 @@ func _consumable_effect_text(effect: Dictionary, is_active: bool) -> String: # D
 func _consumable_stat_text(title: String, current_maximum: float, bonus: float, is_active: bool) -> String: # Format an item bonus without implying that repeat servings stack.
     if is_active: return "%s +%.2f Active (Maximum: %.2f)" % [title, bonus, current_maximum] # Show the existing contribution already included in the current maximum.
     return "%s +%.2f (%.2f → %.2f)" % [title, bonus, current_maximum, current_maximum + bonus] # Show the actual additive gain and resulting effective maximum for a new item.
+
+func _input(event: InputEvent) -> void:
+    if _is_open and event.is_action_pressed("Button_A") and get_viewport().gui_get_focus_owner() == _item_tree:
+        _on_item_activated()
+        get_viewport().set_input_as_handled()

@@ -31,6 +31,11 @@ func set_open(enabled: bool) -> void: # Apply map visibility and player input ow
 
 func _unhandled_input(event: InputEvent) -> void: # Route the authored map toggle and overlay close actions.
     if event is InputEventKey and (event as InputEventKey).echo: return # Ignore held-key repeats.
+    if _is_open and (event.is_action_pressed("Button_L1") or event.is_action_pressed("Button_R1") or event.is_action_pressed("Button_LevelUp")):
+        if event.is_action_pressed("Button_LevelUp"): _canvas.recenter()
+        else: _canvas.change_zoom(1.25 if event.is_action_pressed("Button_R1") else 0.8)
+        get_viewport().set_input_as_handled()
+        return
     if event.is_action_pressed("Button_Select") and (_is_open or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED): # Avoid opening over another interface that owns the pointer.
         set_open(not _is_open) # Toggle the map through its explicit owner.
         get_viewport().set_input_as_handled() # Keep the action away from gameplay.
@@ -43,4 +48,4 @@ func _process(delta: float) -> void: # Perform map view work only while the over
     _player.set_gameplay_input_enabled(false) # Keep gameplay suspended while the map owns interaction.
     _canvas.refresh() # Redraw only when recorded knowledge changes.
     _canvas.pan(Input.get_vector("StickLeft_West", "StickLeft_East", "StickLeft_North", "StickLeft_South"), delta) # Pan with existing keyboard and controller movement bindings.
-    _status.text = "Drag Or Move Stick To Pan · Scroll Or Buttons To Zoom · M / Select To Close" if _tracker.exterior_active else "Interior · Showing Last Exterior Position · M / Select To Close" # Explain the map's current coordinate scope and controls.
+    _status.text = "Drag Or Move Stick To Pan · LB / RB To Zoom · R3 To Center · M / Select To Close" if _tracker.exterior_active else "Interior · Showing Last Exterior Position · M / Select To Close" # Explain the map's current coordinate scope and controls.
