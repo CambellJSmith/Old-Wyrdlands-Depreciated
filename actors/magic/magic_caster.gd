@@ -163,7 +163,7 @@ func _physics_process(delta: float) -> void: # Advance only active casting, reso
     var focus_elapsed: float = maxf(minf(delta, _effects.get_remaining(&"focus")) - _regen_delay, 0.0) # Count concentration only during its actual overlap with resource recovery.
     var recovering: float = maxf(delta - _regen_delay, 0.0) # Count only time beyond the existing mana recovery delay.
     _regen_delay = maxf(_regen_delay - delta, 0.0) # Advance the resource recovery delay.
-    if recovering > 0.0 and not _channel.is_active() and get_mana() < get_maximum_mana(): _set_mana(get_mana() + recovering * MANA_REGEN_RATE + focus_elapsed * _effects.get_power(&"focus")) # Restore mana only outside sustained casting, including long-frame concentration overlap.
+    if recovering > 0.0 and not _channel.is_active() and get_mana() < get_maximum_mana(): _set_mana(get_mana() + recovering * MANA_REGEN_RATE * (1.0 + (_vitals.skill_tree.bonus("mana_recovery") if _vitals != null else 0.0)) + focus_elapsed * _effects.get_power(&"focus")) # Restore mana only outside sustained casting, including long-frame concentration overlap.
     _effects.advance(delta) # Apply active periodic effects independently from NPC animation cadence.
     if _channel.is_active(): _advance_channel(delta) # Spend resources only for accepted growth while the original gameplay space remains available.
     if _pending != null: # Revalidate preparation before delivering its impact.
