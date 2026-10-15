@@ -25,9 +25,16 @@ func run():
             if home.is_empty(): continue
             homes += 1
             example = home
-            assert(home["recipe"].floors == 1)
-            assert(home["recipe"].roof_style == HouseRecipe.RoofStyle.THATCH)
-            assert(home["recipe"].wall_style in [HouseRecipe.WallStyle.WOOD,HouseRecipe.WallStyle.STONE])
+            var recipe: HouseRecipe = home["recipe"]
+            assert(recipe.business.is_empty())
+            if recipe.layout == HouseRecipe.Layout.WIZARD_TOWER:
+                assert(recipe.floors == 3)
+                assert(recipe.roof_style == HouseRecipe.RoofStyle.SLATE)
+                assert(recipe.wall_style == HouseRecipe.WallStyle.STONE)
+            else:
+                assert(recipe.floors == 1)
+                assert(recipe.roof_style == HouseRecipe.RoofStyle.THATCH)
+                assert(recipe.wall_style in [HouseRecipe.WallStyle.WOOD,HouseRecipe.WallStyle.STONE])
             assert(sampler.is_clearing(home["position"]))
             assert(not sampler._within_town(home["position"],30))
             var other = SettlementSampler.new(terrain).sample_homestead(Vector2i(x,z))
