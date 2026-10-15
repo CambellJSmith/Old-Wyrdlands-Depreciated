@@ -68,7 +68,8 @@ void vertex() {
     vec2 jitter = (vec2(hash_2d(world_cell + vec2(5.0, 13.0)), hash_2d(world_cell + vec2(17.0, 3.0))) - vec2(0.5)) * patch_spacing * 0.65; // Break up the lattice while retaining absolute-world placement.
     absolute_patch_root += jitter; // Sample terrain and wind at the actual jittered clump root.
     vec2 patch_terrain_sample = sample_rendered_terrain(absolute_patch_root); // Read the authoritative shared height and coverage map.
-    float height_scale = mix(0.78, 1.18, hash_2d(world_cell + vec2(43.0, 7.0))); // Vary clump height without modifying CPU instance buffers.
+    float meadow_growth = smoothstep(0.35, 0.75, sin(absolute_patch_root.x * 0.07) * sin(absolute_patch_root.y * 0.065));
+    float height_scale = (1.0 + meadow_growth * 1.8) * mix(0.78, 1.18, hash_2d(world_cell + vec2(43.0, 7.0))); // Vary clump height without modifying CPU instance buffers.
 
     float radial_distance = length(map_uv - vec2(0.5));
     float radial_weight = 1.0 - smoothstep(0.445, 0.5, radial_distance);

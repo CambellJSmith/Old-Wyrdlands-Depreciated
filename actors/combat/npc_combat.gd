@@ -155,7 +155,7 @@ func tick(delta: float) -> bool:
         _protected_actor = null # Return naturally to ordinary relationship targeting.
     _selection_timer -= delta
     if _selection_timer <= 0: # Respect perception cadence even when no hostile target exists.
-        if target is FirstPersonPlayer and active and not awareness.track(self, target as FirstPersonPlayer, PERCEPTION_INTERVAL):
+        if is_instance_valid(target) and target is FirstPersonPlayer and active and not awareness.track(self, target as FirstPersonPlayer, PERCEPTION_INTERVAL):
             cancel()
             target = null
         select_target(PERCEPTION_INTERVAL)

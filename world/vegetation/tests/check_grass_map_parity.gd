@@ -14,6 +14,9 @@ class SettlementFixture extends SettlementSampler: # Remove unrelated building g
 class ShrineFixture extends WayshrineSampler: # Keep shrine preparation deterministic during yielded map generation.
     func is_clearing(_point: Vector2, _padding: float = 0.0) -> bool: return false # Keep the fixture map outside shrine clearings.
     func sample_cell_incremental(_cell: Vector2i, _scheduler: GenerationScheduler) -> Dictionary: return {} # Avoid unrelated procedural shrine work.
+class GraveyardFixture extends GraveyardSampler:
+    func is_clearing(_point: Vector2, _padding: float = 0.0) -> bool: return false
+    func prepare_area(_area: Rect2, _scheduler: GenerationScheduler) -> void: pass
 class RoadFixture extends WorldPathNetwork: # Supply a changing localized road without regional searches.
     var area: Rect2 = Rect2(Vector2(24, 24), Vector2(72, 72)) # Define a deterministic road neighborhood.
     var mask: float = 0.0 # Control whether the fixture road has completed.
@@ -47,6 +50,7 @@ func run() -> void: # Exercise exact pixel parity across signed moves, road upda
     WayshrineSampler._shared[terrain.get_instance_id()] = {"terrain": weakref(terrain), "sampler": shrine} # Match production shared shrine lookup.
     var road: RoadFixture = RoadFixture.new(terrain) # Supply shared fixture path masks.
     WorldPathNetwork._networks[terrain.get_instance_id()] = weakref(road) # Match production road lookup.
+    GraveyardSampler._shared[terrain.get_instance_id()] = {"terrain": weakref(terrain), "sampler": GraveyardFixture.new(terrain)} # Exclude cemetery generation from counted grass sampling.
     var rolling: DenseGroundCoverStreamer = make_streamer(terrain) # Retain committed overlap across consecutive moves.
     for origin: Vector2 in [Vector2.ZERO, Vector2(32, 0), Vector2.ZERO, Vector2(0, -32), Vector2(32, 0), Vector2(2048, -2048)]: # Cover signed one-axis moves, diagonal overlap and no-overlap travel.
         var expected_queries: int = 1849 # Default to a complete newly exposed grid.

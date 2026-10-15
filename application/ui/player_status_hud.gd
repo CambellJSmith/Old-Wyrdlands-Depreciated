@@ -4,6 +4,8 @@ class_name PlayerStatusHud # Makes the status HUD available to typed gameplay sy
 const HUD_LAYER: int = 90 # Places the player HUD above underwater effects but beneath inventory and developer console layers.
 const MINIMUM_RESOURCE_MAXIMUM: float = 0.001 # Prevents invalid zero-range progress bars when future systems initialize values.
 
+var _stealth_eye: StealthIndicator
+var _awareness_timer: float = 0.0
 var _sneak_label: Label
 var _player: FirstPersonPlayer
 var _rings: ResourceRings
@@ -14,6 +16,10 @@ var _displayed_revision: int = -1 # Caches the last rendered vitals revision for
 func _ready() -> void: # Applies draw order and resolves the player-owned resource model from the authored game scene.
     layer = HUD_LAYER # Keeps the status bars visible above world-space and underwater rendering.
     _player = get_node_or_null("../DynamicEntities/Player") as FirstPersonPlayer
+    _stealth_eye = StealthIndicator.new()
+    _stealth_eye.set_anchors_preset(Control.PRESET_CENTER_TOP)
+    _stealth_eye.position = Vector2(-125, 36)
+    add_child(_stealth_eye)
     _sneak_label = Label.new()
     _sneak_label.position = Vector2(25, 200)
     _sneak_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -34,6 +40,10 @@ func initialize(vitals: PlayerVitals) -> void: # Connects the HUD to the player-
     _refresh_from_vitals() # Displays accurate values immediately after game composition initializes the HUD.
 
 func _process(_delta: float) -> void: # Refreshes the bars only when authoritative resource values have changed.
+    _awareness_timer -= _delta
+    if _awareness_timer <= 0.0 and _player != null:
+        _awareness_timer = 0.1
+        _refresh_awareness()
     if _player != null and _player.sneaking != null:
         _sneak_label.visible = _player._gameplay_input_enabled and _player.sneaking.crouched
         _sneak_label.text = "SNEAKING · Harder to detect" if _player.sneaking.is_sneaking() else "CROUCHED · Concealment interrupted"
@@ -84,3 +94,20 @@ class ResourceRings extends Control:
         draw_arc(centre, radius, 0.0, TAU, 96, Color(0.06, 0.07, 0.09, 0.8), 7.0, true)
         if fraction > 0.001:
             draw_arc(centre, radius, -PI * 0.5, -PI * 0.5 + TAU * fraction, 96, colour, 7.0, true)
+
+func _refresh_awareness() -> void:
+    var level: float = 0.0
+    var investigating: bool = false
+    for body: Node3D in NearbyActorIndex.nearby(get_tree(), _player.global_position, 40.0):
+        var combat: NpcCombat = body.get_node_or_null("Combat") as NpcCombat
+        if combat == null or combat.health == null or combat.health.is_dead() or not body.is_visible_in_tree() or not body.can_process() or not combat.eligible(_player): continue
+        if combat.target == _player and combat.active: level = 1.0
+        elif combat.awareness.player == _player:
+            level = maxf(level, combat.awareness.suspicion)
+            investigating = investigating or combat.awareness.search_remaining > 0.0
+    _stealth_eye.amount = level
+    _stealth_eye.caption = "DETECTED" if level >= 0.99 else "SUSPICIOUS" if level > 0.05 else "SEARCHING" if investigating else "HIDDEN"
+    _stealth_eye.detail = _player.stealth.concealment_label if _player.stealth != null else ""
+    if _player.stealth != null and _player.stealth.ambush_notice > 0.0: _stealth_eye.detail = "SNEAK ATTACK ×2"
+    _stealth_eye.visible = _player._gameplay_input_enabled and (level > 0.0 or investigating or (_player.sneaking != null and _player.sneaking.crouched))
+    _stealth_eye.queue_redraw()
