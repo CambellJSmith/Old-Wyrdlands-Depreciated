@@ -1,0 +1,97 @@
+extends SceneTree
+const GAME: PackedScene = preload("res://application/game/game.tscn")
+
+func _initialize() -> void: run.call_deferred()
+
+func count(storage: Object) -> int:
+    var coins: InventoryStack = RadiantOfferService.find_item(storage, &"coins")
+    return coins.get_quantity() if coins != null else 0
+
+func run() -> void:
+    var game: Node3D = GAME.instantiate()
+    var save: SaveSystem = game.get_node("SaveSystem")
+    save.folder = "user://city-housing-test-" + str(Time.get_ticks_usec())
+    root.add_child(game)
+    while not save.ready_to_save: await physics_frame
+    var player: FirstPersonPlayer = game.get_node("DynamicEntities/Player")
+    var inventory: PlayerInventory = player.get_node("PlayerInventory")
+    (player.get_node("PlayerVitals") as PlayerVitals).set_maximum_stamina(500.0)
+    var city: CitySpace = CitySpace.new()
+    city.definition = {"seed":300}
+    game.add_child(city)
+    city.global_position = Vector3(12000, 100, 0)
+    var travel: CityTravel = game.get_node("CityTravel")
+    travel.active = city
+    var house: Node3D = CityHousing.build(city)
+    var parameters: Dictionary = house.get_meta("house_parameters").duplicate(true)
+    assert(CityHousing.locked(house))
+    var interiors: BuildingInteriors = game.get_node("BuildingInteriors")
+    await interiors._enter_room(house)
+    assert(interiors._active_room == null)
+    var king: Villager = Villager.new()
+    var route: Array[Vector2] = [Vector2.ZERO, Vector2(0, 3)]
+    king.configure_space(city, {"model":11, "role":"city_king", "seed":900301, "route":route})
+    city.add_child(king)
+    king.set_physics_process(false)
+    king.set_process(false)
+    king.set_affection(149.99)
+    king.add_child(CityHousing.Permission.new())
+    assert(not king.get_social_record().get(CityHousing.PERMISSION, false))
+    assert(CityHousing.prepare(king, city).has("message"))
+    assert(not CityHousing.buy(king, city, inventory, {"price":10000,"city":300}).success)
+    king.set_affection(150.0)
+    assert(king.get_social_record().get(CityHousing.PERMISSION, false))
+    king.set_affection(149.0)
+    assert(king.get_social_record().get(CityHousing.PERMISSION, false), "Once earned, permission must persist")
+    var quote: Dictionary = CityHousing.prepare(king, city)
+    assert(quote.price == 10000 and quote.accept.contains("10,000"))
+    assert(not CityHousing.buy(king, city, inventory, quote).success)
+    assert(not house.get_meta("player_owned"))
+    inventory.clear()
+    assert(inventory.try_add_item(&"coins", "Coins", 0.01, 9999))
+    assert(not CityHousing.buy(king, city, inventory, quote).success and count(inventory) == 9999)
+    assert(inventory.try_add_item(&"coins", "Coins", 0.01, 1))
+    var interaction: DialogueInteraction = game.get_node("Dialogue Interaction")
+    var menu: DialogueMenu = interaction.get_node("Menu")
+    player.global_position = king.global_position + Vector3(0.5, 0, 0)
+    interaction._speaker = king
+    interaction._context = {"species":"human"}
+    assert(interaction._choices_for().has(CityHousing.TOPIC))
+    interaction._speak(CityHousing.TOPIC)
+    assert(not interaction._housing_quote.is_empty() and menu._encounter.visible)
+    menu._decline.pressed.emit()
+    assert(interaction._housing_quote.is_empty() and count(inventory) == 10000)
+    interaction._speak(CityHousing.TOPIC)
+    var treasury: int = count(king.get_social_record().inventory)
+    menu._accept.pressed.emit()
+    assert(count(inventory) == 0 and count(king.get_social_record().inventory) == treasury + 10000)
+    assert(house.get_meta("player_owned") and not CityHousing.locked(house))
+    menu._accept.pressed.emit()
+    assert(count(king.get_social_record().inventory) == treasury + 10000)
+    assert(not CityHousing.buy(king, city, inventory, quote).success)
+    interaction.close_dialogue()
+    await interiors._enter_room(house)
+    assert(interiors._active_room != null and interiors._active_room.has_node("Household Chest"))
+    assert(save.save_slot("quick"))
+    var disk: Dictionary = SaveFileJob.read_file(save.folder.path_join("quick.json"))
+    assert(not disk.is_empty() and disk.city.room.house == CityHousing.HOUSE_NAME)
+    var saved: Dictionary = disk.loot[CityHousing.king_key(300)]
+    assert(saved[CityHousing.PERMISSION] and saved[CityHousing.OWNED])
+    interiors._leave_room()
+    travel.active = null
+    city.free()
+    LootSession.records[CityHousing.king_key(300)] = saved
+    city = CitySpace.new()
+    city.definition = {"seed":300}
+    game.add_child(city)
+    house = CityHousing.build(city)
+    assert(house.get_meta("player_owned") and not CityHousing.locked(house))
+    assert(house.get_meta("house_parameters") == parameters)
+    assert((house.get_node("Property Sign") as Label3D).text == "YOUR HOME")
+    var other: CitySpace = CitySpace.new()
+    other.definition = {"seed":303}
+    game.add_child(other)
+    assert(CityHousing.locked(CityHousing.build(other)), "Owning one city home must not grant another")
+    game.free()
+    print("PASS city housing: exact 150 threshold, permanent permission, 10000-coin purchase, insufficient funds, native confirm/decline, duplicate protection, private entry, usable interiors, disk ownership and city isolation")
+    quit()
