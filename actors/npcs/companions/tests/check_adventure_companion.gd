@@ -23,7 +23,12 @@ func run() -> void: # Build the minimum live world needed for real villager and 
 
     var sampler: VillagerPopulationSampler = VillagerPopulationSampler.new(terrain) # Reuse production deterministic NPC definitions.
     var town: Dictionary = sampler._settlements.find_nearby(Vector2.ZERO, "town") # Resolve the same stable nearby settlement used by existing loot tests.
-    var definition: Dictionary = sampler.town(town)[0] # Start from a fully valid routed villager definition.
+    var definition: Dictionary = {}
+    for candidate: Dictionary in sampler.town(town):
+        if String(candidate.role) == "resident" and int(candidate.model) != SettlementWizardPopulation.MODEL_INDEX and String(candidate.get("home", {}).get("business", "")).is_empty():
+            definition = candidate
+            break
+    assert(not definition.is_empty()) # Start from a fully valid routed villager definition.
     var companion: Villager = _spawn_villager(world, terrain, definition) # Instantiate the recruitment candidate through normal composition.
     companion.set_affection(90)
     companion.get_social_record()[NpcAdventureCompanion.ROYAL_ASSIGNMENT_KEY] = true
