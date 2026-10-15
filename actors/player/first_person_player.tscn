@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://actors/player/first_person_player.gd" id="1_player_script"]
 [ext_resource type="Script" path="res://actors/player/player_leveling_vitals.gd" id="2_player_vitals"]
@@ -8,6 +8,8 @@
 [ext_resource type="Script" path="res://actors/player/arms/first_person_arms.gd" id="5_arms"]
 
 [ext_resource type="Script" path="res://actors/magic/magic_caster.gd" id="6_magic"]
+
+[ext_resource type="Script" path="res://actors/player/sneaking/player_sneaking.gd" id="7_sneaking"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 radius = 0.4
@@ -50,3 +52,6 @@ script = ExtResource("5_arms")
 
 [node name="MagicCaster" type="Node" parent="."]
 script = ExtResource("6_magic")
+
+[node name="Sneaking" type="Node" parent="."]
+script = ExtResource("7_sneaking")

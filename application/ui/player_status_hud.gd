@@ -4,6 +4,8 @@ class_name PlayerStatusHud # Makes the status HUD available to typed gameplay sy
 const HUD_LAYER: int = 90 # Places the player HUD above underwater effects but beneath inventory and developer console layers.
 const MINIMUM_RESOURCE_MAXIMUM: float = 0.001 # Prevents invalid zero-range progress bars when future systems initialize values.
 
+var _sneak_label: Label
+var _player: FirstPersonPlayer
 var _rings: ResourceRings
 
 var _vitals: PlayerVitals # Supplies authoritative current and maximum resource values owned by the player.
@@ -11,6 +13,11 @@ var _displayed_revision: int = -1 # Caches the last rendered vitals revision for
 
 func _ready() -> void: # Applies draw order and resolves the player-owned resource model from the authored game scene.
     layer = HUD_LAYER # Keeps the status bars visible above world-space and underwater rendering.
+    _player = get_node_or_null("../DynamicEntities/Player") as FirstPersonPlayer
+    _sneak_label = Label.new()
+    _sneak_label.position = Vector2(25, 200)
+    _sneak_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    add_child(_sneak_label)
     $StatusPanel.hide()
     _rings = ResourceRings.new()
     _rings.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -27,6 +34,9 @@ func initialize(vitals: PlayerVitals) -> void: # Connects the HUD to the player-
     _refresh_from_vitals() # Displays accurate values immediately after game composition initializes the HUD.
 
 func _process(_delta: float) -> void: # Refreshes the bars only when authoritative resource values have changed.
+    if _player != null and _player.sneaking != null:
+        _sneak_label.visible = _player._gameplay_input_enabled and _player.sneaking.crouched
+        _sneak_label.text = "SNEAKING · Harder to detect" if _player.sneaking.is_sneaking() else "CROUCHED · Concealment interrupted"
     if _vitals == null or _vitals.get_revision() == _displayed_revision: # Detects unavailable or unchanged player resources.
         return # Avoids redundant progress-bar assignments every frame.
     _refresh_from_vitals() # Applies the latest current and maximum health, stamina, mana, and visible XP progress.

@@ -130,4 +130,4 @@ text = "Controller Bindings"
 
 [node name="Bindings" type="AcceptDialog" parent="."]
 title = "Controller Bindings"
-dialog_text = "Left stick: Move · Right stick: Look · L3: Hold Sprint\nA: Jump / Confirm · B: Back / Swim Down · X: Interact · Y: Inventory\nRT: Attack · LT: Defend · D-pad Left/Right: Cycle Equipment\nD-pad Up: Spells · Down: Wait · R3: Skills · View: Map · Start: Pause\nInventory: LB/RB Categories · Map: LB/RB Zoom, R3 Center\nSkill Web: Right stick Pan · LB/RB Zoom · A Select · B Continue"
+dialog_text = "Left stick: Move · Right stick: Look · L3: Hold Sprint\nA: Jump / Confirm · B: Crouch / Back / Swim Down · X: Interact · Y: Inventory\nC: Crouch (Keyboard) · RT: Attack · LT: Defend · D-pad Left/Right: Cycle Equipment\nD-pad Up: Spells · Down: Wait · R3: Skills · View: Map · Start: Pause\nInventory: LB/RB Categories · Map: LB/RB Zoom, R3 Center\nSkill Web: Right stick Pan · LB/RB Zoom · A Select · B Continue"
