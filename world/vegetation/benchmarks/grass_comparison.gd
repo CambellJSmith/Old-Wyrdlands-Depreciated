@@ -15,8 +15,7 @@ const VIEWS: Array[String] = ["standing", "grazing", "moving"] # Include ordinar
 @onready var _status: Label = $Interface/Margins/Status # Display benchmark progress through an authored native control.
 var _terrain: BenchmarkTerrain # Provide controlled world-to-local conversion.
 var _player: Node3D # Supply the moving detail reference used by the production grass renderer.
-var _grass: DenseGroundCoverStreamer # Own the real rolling renderer and style geometry.
-var _lod_elapsed: float = 0.0 # Match production detail refresh cadence during moving workloads.
+var _grass: DenseGroundCoverStreamer # Own the permanent clipmap renderer and style geometry.
 var _phase: int = 0 # Track the current view and style combination.
 var _elapsed: float = 0.0 # Resolve warmup and steady-state sample periods.
 var _cpu: Array[float] = [] # Retain whole-viewport render CPU samples for the current workload.
@@ -33,23 +32,22 @@ func _ready() -> void: # Compose a deterministic grass-only performance comparis
     _terrain.set_physics_process(false) # Keep the world origin fixed throughout each comparison.
     _player = Node3D.new() # Create the detail reference without gameplay or collision overhead.
     add_child(_player) # Register its global transform in the same scene.
-    _grass = DenseGroundCoverStreamer.new() # Use the actual production tile, shader and LOD implementation.
+    _grass = DenseGroundCoverStreamer.new() # Use the actual production clipmap, shader and LOD implementation.
     add_child(_grass) # Register its normal render ownership.
     _grass.set_process(false) # Keep procedural generation outside the controlled rendered comparison.
     _grass._terrain = _terrain # Bind stable absolute coordinate conversion.
     _grass._player = _player # Bind the controlled detail reference.
     _grass._material = ShaderMaterial.new() # Compose the shared grass material.
     _grass._material.shader = DenseGroundCoverStreamer.GRASS_SHADER # Begin with the production opaque variant.
-    _grass._terrain_image = Image.create_empty(43, 43, false, Image.FORMAT_RGF) # Match the retained production height-map dimensions.
+    _grass._terrain_image = Image.create_empty(DenseGroundCoverStreamer.TERRAIN_MAP_RESOLUTION, DenseGroundCoverStreamer.TERRAIN_MAP_RESOLUTION, false, Image.FORMAT_RGF) # Match the retained production height-map dimensions.
     _grass._terrain_image.fill(Color(0.0, 1.0, 0.0, 1.0)) # Provide a fully covered dry flat field for repeatable stress testing.
     _grass._terrain_texture = ImageTexture.create_from_image(_grass._terrain_image) # Upload the controlled authoritative map once.
     _grass._material.set_shader_parameter("terrain_map", _grass._terrain_texture) # Share the same grounding and coverage data between styles.
-    _grass._material.set_shader_parameter("carpet_size", DenseGroundCoverStreamer.CARPET_SIZE) # Match absolute map coordinates to instance placement.
     _grass._material.set_shader_parameter("patch_spacing", DenseGroundCoverStreamer.PATCH_SPACING) # Match shader hashing to the actual clump lattice.
-    _grass._create_tiles() # Allocate the same real production tile layout once.
-    _grass._apply_carpet_origin(Vector2.ZERO) # Place the full field around the camera reference.
-    _grass._reposition_tiles() # Commit the actual tile transforms.
-    _grass._update_tile_bounds(0.0, 0.0) # Supply tight flat-ground culling bounds.
+    _grass._create_clipmap() # Allocate the same permanent production regions once.
+    _grass._apply_map_origin(Vector2.ZERO) # Place the full field around the camera reference.
+    _grass._position_regions() # Commit the region origins.
+    _grass._update_region_bounds(0.0, 0.0) # Supply tight flat-ground culling bounds.
     _grass._applied_mask_revision = 0 # Mark the complete controlled map ready.
     RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true) # Enable actual renderer timing samples.
     _start_phase() # Begin the baseline workload and warmup period.
@@ -72,10 +70,7 @@ func _process(delta: float) -> void: # Run the same camera workload for each gra
     _camera.position = Vector3(sin(_elapsed * 0.8) * 12.0 if view == "moving" else 0.0, 0.25 if view == "grazing" else 1.7, 0.0) # Exercise horizontal overdraw and normal first-person movement at matching positions.
     _camera.rotation.x = -0.015 if view == "grazing" else -0.1 # Retain repeatable camera angles across styles.
     _player.position = _camera.position # Keep the production detail reference aligned with the current viewpoint.
-    _lod_elapsed += delta # Accumulate the production detail refresh interval.
-    if _lod_elapsed >= 0.12: # Match the normal periodic LOD refresh instead of charging every frame.
-        _lod_elapsed = 0.0 # Begin the next bounded refresh interval.
-        _grass._update_density_lods() # Apply real distance-based geometry and instance reductions.
+    _grass._update_clipmap() # Match production player tracking on every rendered frame.
     if _elapsed >= WARMUP_SECONDS: # Exclude initial pipeline compilation and setup frames.
         var viewport: RID = get_viewport().get_viewport_rid() # Resolve the measured scene viewport.
         _cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(viewport)) # Record the renderer's CPU contribution for this workload.
@@ -85,7 +80,7 @@ func _process(delta: float) -> void: # Run the same camera workload for each gra
     if _elapsed < WARMUP_SECONDS + SAMPLE_SECONDS: # Keep collecting the current steady workload.
         return # Avoid switching before its sample period ends.
     var statistics: Dictionary = _grass.get_grass_statistics() # Capture actual submitted grass geometry for this workload.
-    var result: Dictionary = {"view": view, "style": STYLES[_phase % STYLES.size()], "render_cpu_ms": _mean(_cpu), "render_gpu_ms": _mean(_gpu) if not _gpu.is_empty() else null, "samples": _cpu.size(), "grass": statistics if STYLES[_phase % STYLES.size()] != "off" else {"tiles": 0, "instances": 0, "triangles": 0}} # Keep timing scope, unsupported GPU values and geometry explicit.
+    var result: Dictionary = {"view": view, "style": STYLES[_phase % STYLES.size()], "render_cpu_ms": _mean(_cpu), "render_gpu_ms": _mean(_gpu) if not _gpu.is_empty() else null, "samples": _cpu.size(), "grass": statistics if STYLES[_phase % STYLES.size()] != "off" else {"regions": 0, "instances": 0, "triangles": 0}} # Keep timing scope, unsupported GPU values and geometry explicit.
     _results.append(result) # Retain the completed independently labelled comparison.
     print("GRASS_COMPARISON ", JSON.stringify(result)) # Emit reproducible structured measurements for external comparison.
     _phase += 1 # Advance to the next grass or camera workload.

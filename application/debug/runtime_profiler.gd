@@ -153,7 +153,7 @@ func _context() -> Dictionary:
 	var streams = {
 		"terrain":["World/Terrain","_chunks","_pending_chunks","_pending_chunk_index"],"paths":["World/Paths","_chunks","_pending",""],
 		"settlements":["World/Settlements","_towns","_pending",""],"homes":["World/Settlements","_homes","",""],"decorations":["WorldDecorations","_chunks","_pending_chunks","_pending_chunk_index"],
-		"flora":["GroundFlora","_chunks","_pending_chunks","_pending_index"],"grass":["DenseGroundCover","_tiles","",""],
+		"flora":["GroundFlora","_chunks","_pending_chunks","_pending_index"],"grass":["DenseGroundCover","_regions","",""],
 		"camps":["EnemyCamps","_cells","_pending",""],"biome_features":["World/BiomeFeatures","_chunks","_pending",""],"wayshrines":["World/Wayshrines","_cells","_pending",""]
 	}
 	var counts: Dictionary = {}

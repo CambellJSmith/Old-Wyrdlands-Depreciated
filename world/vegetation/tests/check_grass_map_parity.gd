@@ -34,7 +34,7 @@ func make_streamer(terrain: TerrainFixture) -> DenseGroundCoverStreamer: # Compo
     streamer._camp_sampler = CampFixture.new(terrain) # Supply deterministic camp clearing rules.
     streamer._settlement_sampler = SettlementFixture.new(terrain) # Supply deterministic settlement clearing rules.
     streamer._coverage_noise = streamer._create_noise(1031, 0.0048, 2, 0.48) # Preserve production regional vegetation noise.
-    streamer._terrain_image = Image.create_empty(43, 43, false, Image.FORMAT_RGF) # Stage production-format coverage pixels.
+    streamer._terrain_image = Image.create_empty(DenseGroundCoverStreamer.TERRAIN_MAP_RESOLUTION, DenseGroundCoverStreamer.TERRAIN_MAP_RESOLUTION, false, Image.FORMAT_RGF) # Stage production-format coverage pixels.
     streamer._terrain_texture = ImageTexture.create_from_image(streamer._terrain_image) # Exercise real texture storage.
     return streamer # Return the composed production fixture.
 
@@ -53,11 +53,11 @@ func run() -> void: # Exercise exact pixel parity across signed moves, road upda
     GraveyardSampler._shared[terrain.get_instance_id()] = {"terrain": weakref(terrain), "sampler": GraveyardFixture.new(terrain)} # Exclude cemetery generation from counted grass sampling.
     var rolling: DenseGroundCoverStreamer = make_streamer(terrain) # Retain committed overlap across consecutive moves.
     for origin: Vector2 in [Vector2.ZERO, Vector2(32, 0), Vector2.ZERO, Vector2(0, -32), Vector2(32, 0), Vector2(2048, -2048)]: # Cover signed one-axis moves, diagonal overlap and no-overlap travel.
-        var expected_queries: int = 1849 # Default to a complete newly exposed grid.
+        var expected_queries: int = DenseGroundCoverStreamer.TERRAIN_MAP_RESOLUTION * DenseGroundCoverStreamer.TERRAIN_MAP_RESOLUTION # Default to a complete newly exposed grid.
         if rolling._cached_map_origin.is_finite(): # Count overlap before committing this destination.
             expected_queries = 0 # Count only samples absent from the committed grid.
-            for z: int in range(43): # Visit destination rows.
-                for x: int in range(43): # Visit destination columns.
+            for z: int in range(DenseGroundCoverStreamer.TERRAIN_MAP_RESOLUTION): # Visit destination rows.
+                for x: int in range(DenseGroundCoverStreamer.TERRAIN_MAP_RESOLUTION): # Visit destination columns.
                     if rolling._cached_sample_index(origin + Vector2(x, z) * 8) < 0: expected_queries += 1 # Count newly exposed world positions.
         terrain.queries = 0 # Isolate this move's actual sampling cost.
         rolling._terrain_map_world_origin = origin # Set the destination absolute map origin.

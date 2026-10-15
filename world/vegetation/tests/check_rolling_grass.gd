@@ -10,13 +10,13 @@ func _initialize() -> void: # Begin the deterministic grid regression.
             for x: int in range(DenseGroundCoverStreamer.TERRAIN_MAP_RESOLUTION): # Visit every destination column.
                 var point: Vector2 = shift + Vector2(x, z) * DenseGroundCoverStreamer.TERRAIN_VERTEX_SPACING # Resolve the destination world coordinate.
                 if streamer._cached_sample_index(point) >= 0: reused += 1 # Count exact overlapping samples.
-        assert(reused == 1677, "A one-axis step did not preserve the expected overlap") # Confirm strip-only terrain sampling.
-    assert(not streamer._can_reuse_coverage(Vector2i(0, 10), Vector2(32, 80), 10 * 43 + 4)) # Refresh the new clamped slope boundary.
-    assert(not streamer._can_reuse_coverage(Vector2i(38, 10), Vector2(336, 80), 10 * 43 + 42)) # Refresh the old boundary that becomes an interior sample.
-    assert(streamer._can_reuse_coverage(Vector2i(10, 10), Vector2(112, 80), 10 * 43 + 14)) # Preserve interior slopes with identical neighbors.
+        assert(reused == 621, "A one-axis step did not preserve the expected overlap") # Confirm strip-only terrain sampling.
+    assert(not streamer._can_reuse_coverage(Vector2i(0, 10), Vector2(32, 80), 10 * 27 + 4)) # Refresh the new clamped slope boundary.
+    assert(not streamer._can_reuse_coverage(Vector2i(22, 10), Vector2(208, 80), 10 * 27 + 26)) # Refresh the old boundary that becomes an interior sample.
+    assert(streamer._can_reuse_coverage(Vector2i(10, 10), Vector2(112, 80), 10 * 27 + 14)) # Preserve interior slopes with identical neighbors.
     streamer._dirty_mask_areas.append(Rect2(Vector2(100, 70), Vector2(24, 24))) # Simulate a local road notification.
-    assert(not streamer._can_reuse_coverage(Vector2i(10, 10), Vector2(112, 80), 10 * 43 + 14)) # Refresh coverage inside the road area.
-    assert(streamer._can_reuse_coverage(Vector2i(20, 10), Vector2(192, 80), 10 * 43 + 24)) # Preserve unaffected coverage elsewhere.
+    assert(not streamer._can_reuse_coverage(Vector2i(10, 10), Vector2(112, 80), 10 * 27 + 14)) # Refresh coverage inside the road area.
+    assert(streamer._can_reuse_coverage(Vector2i(20, 10), Vector2(192, 80), 10 * 27 + 24)) # Preserve unaffected coverage elsewhere.
     assert(streamer._cached_sample_index(Vector2(1, 1)) == -1) # Reject unaligned sample reuse.
     streamer.free() # Release the fixture without starting gameplay.
     print("PASS grass overlap reuse, signed movement, slope borders and local road invalidation") # Report verified reuse rules.

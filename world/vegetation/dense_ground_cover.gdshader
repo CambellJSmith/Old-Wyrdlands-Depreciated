@@ -3,12 +3,13 @@ render_mode cull_disabled, diffuse_burley, specular_disabled;
 
 uniform sampler2D grass_atlas : source_color, filter_linear_mipmap, repeat_disable; // Share a mipmapped silhouette only in the cutout shader variant.
 uniform sampler2D terrain_map : filter_nearest, repeat_disable;
-uniform vec2 grass_world_origin = vec2(0.0); // Restore absolute roots from rebased instance transforms.
-uniform vec2 carpet_world_origin = vec2(0.0);
+uniform vec2 region_cell_origin = vec2(0.0);
+uniform int region_grid_width = 14;
+uniform int region_stride = 1;
+uniform int clipmap_level = 0;
 uniform vec2 terrain_map_world_origin = vec2(0.0);
 uniform vec2 player_world_position = vec2(0.0);
-uniform float carpet_size = 320.0;
-uniform float patch_spacing = 3.2;
+uniform float patch_spacing = 2.0;
 uniform float terrain_vertex_spacing = 8.0;
 uniform float root_embed_depth = 0.035;
 uniform vec3 dry_colour = vec3(0.36, 0.36, 0.12);
@@ -58,10 +59,12 @@ vec2 sample_rendered_terrain(vec2 world_position) {
 }
 
 void vertex() {
-    vec2 absolute_patch_root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xz + grass_world_origin; // Avoid reduced custom-data precision in Compatibility rendering.
-    vec2 map_uv = (absolute_patch_root - carpet_world_origin) / carpet_size; // Locate the exact instance root in the rolling coverage map.
-
-    vec2 world_cell = floor(absolute_patch_root / patch_spacing);
+    // MultiMesh buffers contain only identity transforms. INSTANCE_ID addresses
+    // a recycled grid; hashing absolute cells keeps overlapping roots unchanged.
+    ivec2 slot = ivec2(INSTANCE_ID % region_grid_width, INSTANCE_ID / region_grid_width);
+    vec2 world_cell = region_cell_origin + vec2(slot) * float(region_stride);
+    vec2 local_patch_root = (vec2(slot) * float(region_stride) + vec2(0.5)) * patch_spacing;
+    vec2 absolute_patch_root = (world_cell + vec2(0.5)) * patch_spacing;
     float density_random = hash_2d(world_cell + vec2(19.0, 47.0));
     float rotation_random = hash_2d(world_cell + vec2(73.0, 11.0));
     float colour_random = hash_2d(world_cell + vec2(31.0, 89.0));
@@ -71,16 +74,26 @@ void vertex() {
     float meadow_growth = smoothstep(0.35, 0.75, sin(absolute_patch_root.x * 0.07) * sin(absolute_patch_root.y * 0.065));
     float height_scale = (1.0 + meadow_growth * 1.8) * mix(0.78, 1.18, hash_2d(world_cell + vec2(43.0, 7.0))); // Vary clump height without modifying CPU instance buffers.
 
-    float radial_distance = length(map_uv - vec2(0.5));
-    float radial_weight = 1.0 - smoothstep(0.445, 0.5, radial_distance);
-    float distance_weight = 1.0 - smoothstep(55.0, 70.0, distance(absolute_patch_root, player_world_position));
-    float effective_coverage = clamp(patch_terrain_sample.g * radial_weight, 0.0, 1.0);
+    float player_distance = distance(absolute_patch_root, player_world_position);
+    // The same world-cell hash chooses exactly one level in overlapping bands.
+    // Coarse grids are nested subsets; density and topology fall with distance.
+    float transition = hash_2d(world_cell + vec2(137.0, 281.0));
+    float near_edge = mix(18.0, 24.0, transition);
+    float far_edge = mix(36.0, 44.0, transition);
+    int selected_level = player_distance < near_edge ? 0 : (player_distance < far_edge ? 1 : 2);
+    float distance_weight = 1.0 - smoothstep(55.0, 70.0, player_distance);
+    // Never extend clamped edge heights into an unprepared area after travel.
+    // Keep enough margin for every rotated blade and its grounding samples.
+    vec2 map_point = (absolute_patch_root - terrain_map_world_origin) / terrain_vertex_spacing;
+    vec2 map_end = vec2(textureSize(terrain_map, 0) - ivec2(1));
+    bool map_valid = all(greaterThanEqual(map_point, vec2(0.25))) && all(lessThanEqual(map_point, map_end - vec2(0.25)));
+    float effective_coverage = clamp(patch_terrain_sample.g, 0.0, 1.0);
     float density_threshold = mix(0.02, 0.98, density_random);
-    patch_visible = step(density_threshold, effective_coverage) * step(0.001, distance_weight);
+    patch_visible = map_valid && selected_level == clipmap_level ? step(density_threshold, effective_coverage) * step(0.001, distance_weight) : 0.0;
     grass_colour = mix(dry_colour, lush_colour, clamp(effective_coverage * 0.72 + colour_random * 0.28, 0.0, 1.0));
 
     if (patch_visible < 0.5) {
-        VERTEX.y -= 10000.0;
+        VERTEX = vec3(0.0); // Collapse rejected clumps before rasterization.
     } else {
         mat2 patch_rotation = rotation_2d(rotation_random * TAU);
         vec2 rotated_blade_root = patch_rotation * UV2;
@@ -92,7 +105,7 @@ void vertex() {
         float base_grounding_weight = 1.0 - smoothstep(0.0, 0.24, UV.y);
         float grounded_height = mix(root_height, projected_surface_height, base_grounding_weight);
 
-        VERTEX.xz = rotated_vertex_offset + jitter; // Keep visible geometry aligned with its jittered terrain samples.
+        VERTEX.xz = local_patch_root + rotated_vertex_offset + jitter; // Keep visible geometry aligned with its jittered terrain samples.
         NORMAL.xz = patch_rotation * NORMAL.xz; // Rotate lighting normals with the actual clump orientation.
         VERTEX.y = VERTEX.y * height_scale * distance_weight + grounded_height - root_embed_depth;
 

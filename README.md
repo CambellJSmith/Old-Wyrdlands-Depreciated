@@ -61,7 +61,7 @@ The overworld has a continuous day/night cycle with sun, moon, sky, fog and envi
 
 The world streams varied low-poly trees, closely fitted boulder collision, shrubs, flora and dense ground cover around the player. Placement shares reservations with roads, settlements, camps and other structures.
 
-Grass combines nearby instanced blade meshes with distant shading in the existing terrain material. Density drops at 42 and 65 metres; blades shorten and disappear by 95 metres as ground shading takes over. Both representations use shared road, shoreline, biome and clearing masks and stable world coordinates. This reduces distant geometry without an extra terrain render pass; performance still depends on the scene and hardware.
+Grass uses a player-centered GPU clipmap: 12 permanent MultiMesh regions with three density levels, stable world-cell placement and no instance-buffer rebuilds while moving. Density and blade detail decrease around 20 and 40 metres; blades shorten and disappear by 70 metres as terrain shading takes over. Both representations use shared road, shoreline, biome and clearing masks. See [the grass documentation](world/vegetation/README.md) for the retained terrain map, validation commands and hardware comparison scene.
 
 ### Graveyards
 
