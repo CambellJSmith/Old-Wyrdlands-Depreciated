@@ -12,10 +12,36 @@ Run `godot --headless --path . --script items/loot/tests/check_loot.gd`. It chec
 
 NPC health uses the same `HealthState` as `PlayerVitals`, exposed through a `DamageableHealth` child named Health. Damage, healing, maximum changes, invulnerability, health ratios and death transitions follow shared rules. Wounds survive streaming. Healing a corpse above zero restores its standing pose and movement and closes corpse-loot access.
 
-Caves contain seeded groups of one to four chests, placed in connected chambers away from both entrances and initial NPC patrol cells. Rewards use the existing coins, bread and equipment pool. Chest footprints remain inside their floor cells and are grounded above the authoritative cave floor. Region, cave pair and dungeon seed identify persistent contents, so returning or saving/loading does not refill emptied chests. Placement is generated only when the cave is built, with no per-frame scanning.
+Caves contain seeded groups of one to four chests, placed in connected chambers away from both entrances and initial NPC patrol cells. Rewards use the existing coins, bread and equipment pool. Chest footprints remain inside their floor cells and are grounded above the authoritative cave floor. Region, cave pair and dungeon seed identify persistent contents, so returning or saving/loading preserves withdrawals until the unopened-container timer expires. Placement is generated only when the cave is built, with no per-frame scanning.
 
 Run `godot --headless --path . --script world/dungeons/tests/check_cave_loot.gd` for varied layout safety, grounding, stable revisits and reward identity checks. `application/save/tests/check_save.gd` also checks cave reward withdrawals across a complete save/load.
 
 New chest and NPC loot records also draw from the [192-item fantasy goods catalogue](../mundane/README.md). Existing records retain their saved contents; new goods include food, herbs, materials, household clutter, travel supplies, curios and books. The inventory and loot lists share descriptive item tooltips.
 
 Camp chopping-stump axes are now [persistent weapon pickups](../pickups/README.md). Their Take action directly transfers the real Woodsman Axe into inventory; taken axes disappear and remain absent across camp reloads and saves. Chest and corpse interactions continue to use the search menu.
+
+## Unopened container reset
+
+All `LootChest` containers (including camp, house, castle and cave chests) restore
+original seeded contents after 24 in-game hours without being opened. Opening even
+an empty chest restarts its individual timer. Contents never change while the loot
+menu is open, and closing starts a fresh uninterrupted day. Reset replaces the
+contents, including any deposited items, rather than adding another loot roll.
+
+`ContainerReset` settles expired contents when a container is reconstructed or its
+inventory is queried, so unloaded containers need no timers or world-wide scans.
+The shared `LootStorage` object is retained and its revision changes after refill.
+The reset seed uses the same canonical generation as a fresh chest.
+
+`DayNightCycle` tracks monotonic elapsed world hours alongside the visible clock.
+Natural time, accelerated time, waiting and bedroll rest all advance it. Cosmetic
+console time-of-day changes do not age containers. SaveSystem stores world hours
+and per-container visit times; offline real time does not count. Older saves are
+compatible and existing containers get a full-day grace period when first adopted.
+NPC inventories/corpses, merchant stock and loose weapon pickups are not storage
+containers and retain their existing ownership rules.
+
+Run `godot --headless --path . --script items/loot/tests/check_container_reset.gd`
+for exact-boundary and midnight checks, open-menu protection, repeat visits,
+independent timers, streamed/save-restored stock, real waiting, actual disk
+persistence and legacy compatibility.
