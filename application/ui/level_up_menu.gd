@@ -83,7 +83,7 @@ func _on_mana_pressed() -> void: # Attempts to spend one current level cost on c
 func _on_stamina_pressed() -> void: # Attempts to spend one current level cost on compounded stamina growth.
     _apply_upgrade(PlayerLevelingVitals.UpgradeStat.STAMINA) # Sends the typed stamina choice through the shared atomic upgrade path.
 
-func _apply_upgrade(stat: PlayerLevelingVitals.UpgradeStat) -> void: # Completes one level transaction and immediately continues if rollover XP can pay another level.
+func _apply_upgrade(stat: PlayerLevelingVitals.UpgradeStat) -> void: # Complete one stat choice, then hand the earned point to the constellation screen.
     if not _is_open or not _upgrade_panel.visible or _skill_screen.visible or _vitals == null or not _vitals.try_level_up(stat): # Rejects stale or invalid transactions without closing the choice unexpectedly.
         return # Leaves the panel open when no XP was spent and no resource changed.
     _upgrade_panel.hide()
