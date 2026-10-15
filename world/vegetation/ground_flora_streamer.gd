@@ -275,8 +275,20 @@ func _add_batch(parent: Node3D, species: int, transforms: Array[Transform3D], co
     var instance: RoadFilteredFloraBatch = RoadFilteredFloraBatch.new() # Compose reusable road filtering with the render node.
     instance.name = SPECIES_NAMES[species]
     instance.multimesh = multimesh
-    instance.visibility_range_end = VISIBILITY_RANGES[species]
-    instance.visibility_range_end_margin = VISIBILITY_MARGIN
+    # Shader fades use each plant's distance. Cull the whole batch only after
+    # its nearest corner is outside the fade, rather than popping that corner.
+    instance.visibility_range_end = VISIBILITY_RANGES[species] + TerrainConfiguration.CHUNK_SIZE * sqrt(0.5) + 6.0
+    instance.visibility_range_end_margin = 0.0
+    var source_material: Material = _meshes[species].surface_get_material(0)
+    var fading_material: Material = source_material.duplicate() as Material if source_material != null else StandardMaterial3D.new()
+    if fading_material is ShaderMaterial:
+        fading_material.set_shader_parameter("visibility_end", VISIBILITY_RANGES[species])
+        fading_material.set_shader_parameter("visibility_margin", VISIBILITY_MARGIN)
+    elif fading_material is BaseMaterial3D:
+        fading_material.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+        fading_material.distance_fade_min_distance = VISIBILITY_RANGES[species]
+        fading_material.distance_fade_max_distance = VISIBILITY_RANGES[species] - VISIBILITY_MARGIN
+    instance.material_override = fading_material
     instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if species == Species.SHRUB else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     parent.add_child(instance)
     instance.configure_candidates(transforms, colours, limits, origin) # Retain immutable terrain-valid instance data.

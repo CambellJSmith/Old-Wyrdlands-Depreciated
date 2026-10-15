@@ -92,7 +92,30 @@ func suitable_incremental(point: Vector2, scheduler: GenerationScheduler) -> boo
             if high-low > 1.8: return false
     return true
 
+class PendingPlan extends RefCounted:
+    signal finished(result: Dictionary)
+
+var _pending_plans: Dictionary[Vector2i, PendingPlan] = {}
+
 func sample_cell_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> Dictionary:
+    if _cache.has(cell): return _cache[cell]
+    var owner: Node = scheduler.active_owner
+    var priority: int = scheduler.active_priority
+    if _pending_plans.has(cell):
+        var shared: Dictionary = await _pending_plans[cell].finished
+        scheduler.active_owner = owner if is_instance_valid(owner) else null
+        scheduler.active_priority = priority
+        return shared
+    var pending := PendingPlan.new()
+    _pending_plans[cell] = pending
+    var result: Dictionary = await _sample_cell_incremental(cell, scheduler)
+    _pending_plans.erase(cell)
+    pending.finished.emit(result)
+    scheduler.active_owner = owner if is_instance_valid(owner) else null
+    scheduler.active_priority = priority
+    return result
+
+func _sample_cell_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> Dictionary:
     if _cache.has(cell): return _cache[cell]
     if _cache.size() >= 128: _cache.clear()
     var rng = RandomNumberGenerator.new()

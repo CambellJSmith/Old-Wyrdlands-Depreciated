@@ -14,6 +14,17 @@ const PLAYER_SPAWN_FALLBACK_CLEARANCE: float = 16.0 # Keeps the emergency sample
 @onready var _developer_console: DeveloperConsole = $DeveloperConsole # Stores the reusable tilde console that controls developer commands.
 
 func _ready() -> void: # Connects environment and developer controls before deferring terrain-backed player initialization.
+    var npc_resources := NpcResourceCache.new()
+    npc_resources.name = "NpcResources"
+    add_child(npc_resources)
+    var visual_transitions := WorldVisualTransition.new()
+    visual_transitions.name = "WorldVisualTransitions"
+    add_child(visual_transitions)
+    visual_transitions.initialize(self)
+    var fog_frontier := LoadingFogFrontier.new()
+    fog_frontier.name = "LoadingFogFrontier"
+    add_child(fog_frontier)
+    fog_frontier.initialize(_terrain, $WorldDecorations, _player, _player.get_view_camera(), $World/WorldEnvironment.environment)
     LootSession.records.clear()
     WayshrineRegistry.activated.clear()
     $SaveSystem.prepare()

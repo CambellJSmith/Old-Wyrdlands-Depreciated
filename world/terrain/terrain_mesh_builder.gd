@@ -190,7 +190,8 @@ func _get_terrain_colour(height: float, normal: Vector3, water_level: float, wor
     var path_colour: Color = WORN_PATH_EDGE_COLOR.lerp(WORN_PATH_CORE_COLOR, path_core_weight) # Darkens the travelled centre while retaining lighter disturbed margins.
     final_colour = final_colour.lerp(path_colour, path_weight) # Replaces vegetation colour with compacted earth along suitable dry paths.
     var grain_weight: float = maxf(sand_weight, path_weight * 0.88) # Reuses the existing fine surface grain on both beaches and disturbed path soil.
-    return BiomeProfile.terrain_colour(world_position, Color(final_colour.r, final_colour.g, final_colour.b, grain_weight), normal) # Stores the shared loose-soil grain mask in alpha without affecting terrain opacity.
+    var definition: Dictionary = _height_sampler.biome_definition_at(world_position) if _height_sampler is SeamlessTerrainHeightSampler else {}
+    return BiomeProfile.terrain_colour(world_position, Color(final_colour.r, final_colour.g, final_colour.b, grain_weight), normal, definition) # Stores the shared loose-soil grain mask in alpha without affecting terrain opacity.
 
 func _wear_mask(point: Vector2) -> float:
     if _path_terrain != null: return TerrainPathSampler.get_wear_mask(point,_path_terrain)

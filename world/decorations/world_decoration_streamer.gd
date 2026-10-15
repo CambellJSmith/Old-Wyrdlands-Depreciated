@@ -266,7 +266,7 @@ func _apply_lod_updates_incremental(scheduler: GenerationScheduler) -> void: # U
 
 func _build_incremental(cell: Vector2i, scheduler: GenerationScheduler):
     scheduler.active_owner = self
-    scheduler.active_priority = 1 if _get_chunk_distance(cell) <= 1 else 2
+    scheduler.active_priority = 0 if _get_chunk_distance(cell) <= COLLISION_RADIUS else 2
     var origin_point = Vector2(cell)*TerrainConfiguration.CHUNK_SIZE
     var shrine_first = Vector2i(floori(origin_point.x/WayshrineSampler.CELL_SIZE),floori(origin_point.y/WayshrineSampler.CELL_SIZE))
     var end_point = origin_point+Vector2.ONE*TerrainConfiguration.CHUNK_SIZE
@@ -339,7 +339,7 @@ func _refresh_paths_incremental(scheduler: GenerationScheduler) -> void: # Filte
 
 func _initialize_incremental(spawn: Vector2, scheduler: GenerationScheduler):
     scheduler.active_owner = self
-    scheduler.active_priority = 1
+    scheduler.active_priority = 0 # Nearby tree visuals should not wait behind distant landmark and population work.
     var library = WorldDecorationMeshLibrary.new(true)
     await library.initialize_incremental(scheduler)
     if not is_inside_tree() or not await scheduler.checkpoint(self): return

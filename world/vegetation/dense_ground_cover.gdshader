@@ -21,6 +21,7 @@ uniform float gust_scale : hint_range(0.001, 0.05) = 0.009;
 
 varying float patch_visible;
 varying vec3 grass_colour;
+varying vec2 detail_interval;
 
 float hash_2d(vec2 coordinate) {
     uvec2 cell = uvec2(ivec2(coordinate)); // Preserve signed absolute grid identity through deterministic integer hashing.
@@ -75,12 +76,13 @@ void vertex() {
     float height_scale = (1.0 + meadow_growth * 1.8) * mix(0.78, 1.18, hash_2d(world_cell + vec2(43.0, 7.0))); // Vary clump height without modifying CPU instance buffers.
 
     float player_distance = distance(absolute_patch_root, player_world_position);
-    // The same world-cell hash chooses exactly one level in overlapping bands.
-    // Coarse grids are nested subsets; density and topology fall with distance.
-    float transition = hash_2d(world_cell + vec2(137.0, 281.0));
-    float near_edge = mix(18.0, 24.0, transition);
-    float far_edge = mix(36.0, 44.0, transition);
-    int selected_level = player_distance < near_edge ? 0 : (player_distance < far_edge ? 1 : 2);
+    // Complementary pixel coverage blends nested meshes without transparent draws
+    // or abruptly removing entire clumps. Stay inside the retained grid extents.
+    float near_blend = smoothstep(16.0, 24.0, player_distance);
+    float far_blend = smoothstep(32.0, 44.0, player_distance);
+    detail_interval = clipmap_level == 0 ? vec2(0.0, 1.0 - near_blend)
+        : (clipmap_level == 1 ? vec2(1.0 - near_blend, 1.0 - far_blend)
+        : vec2(1.0 - far_blend, 1.0));
     float distance_weight = 1.0 - smoothstep(55.0, 70.0, player_distance);
     // Never extend clamped edge heights into an unprepared area after travel.
     // Keep enough margin for every rotated blade and its grounding samples.
@@ -89,7 +91,7 @@ void vertex() {
     bool map_valid = all(greaterThanEqual(map_point, vec2(0.25))) && all(lessThanEqual(map_point, map_end - vec2(0.25)));
     float effective_coverage = clamp(patch_terrain_sample.g, 0.0, 1.0);
     float density_threshold = mix(0.02, 0.98, density_random);
-    patch_visible = map_valid && selected_level == clipmap_level ? step(density_threshold, effective_coverage) * step(0.001, distance_weight) : 0.0;
+    patch_visible = map_valid && detail_interval.y > detail_interval.x ? step(density_threshold, effective_coverage) * step(0.001, distance_weight) : 0.0;
     grass_colour = mix(dry_colour, lush_colour, clamp(effective_coverage * 0.72 + colour_random * 0.28, 0.0, 1.0));
 
     if (patch_visible < 0.5) {
@@ -120,6 +122,11 @@ void vertex() {
 
 void fragment() {
     if (patch_visible < 0.5) {
+        discard;
+    }
+    // A fixed screen-space pattern avoids time noise and retains the opaque path.
+    float detail_sample = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
+    if (detail_sample < detail_interval.x || detail_sample >= detail_interval.y) {
         discard;
     }
     vec3 tint = grass_colour * mix(0.62, 1.08, UV.y); // Darken rooted stems and softly brighten the upper grass.

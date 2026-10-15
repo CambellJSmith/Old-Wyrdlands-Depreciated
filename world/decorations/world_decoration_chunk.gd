@@ -34,8 +34,10 @@ func set_lod_level(lod_level: int) -> void: # Reuses stable draw batches when th
     var next_lod: int = clampi(lod_level, WorldDecorationMeshLibrary.LOD_NEAR, WorldDecorationMeshLibrary.LOD_FAR) # Restricts the requested level to authored shared meshes.
     if next_lod == _lod_level: # Detects a chunk that remains inside the same distance band.
         return # Avoids reallocating MultiMesh buffers unnecessarily.
+    if WorldVisualTransition.instance != null: WorldVisualTransition.instance.retain_lod_visuals(self)
     _lod_level = next_lod # Store the newly requested distance tier.
     _visual_batches.set_lod(_lod_level) # Swap tree meshes and activate retained authored rock alternatives.
+    if WorldVisualTransition.instance != null: WorldVisualTransition.instance.reveal_lod_visuals(self)
 
 func set_collision_active(enabled: bool) -> void: # Creates or releases decoration collision according to player distance.
     if enabled == _collision_active: # Avoids rebuilding collision when the requested state has not changed.

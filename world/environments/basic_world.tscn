@@ -13,6 +13,7 @@ ground_horizon_color = Color(0.4, 0.46, 0.5, 1)
 sky_material = SubResource("ProceduralSkyMaterial_world")
 
 [sub_resource type="Environment" id="Environment_world"]
+resource_local_to_scene = true
 background_mode = 2
 sky = SubResource("Sky_world")
 ambient_light_source = 3

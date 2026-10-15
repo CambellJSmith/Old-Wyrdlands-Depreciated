@@ -6,6 +6,7 @@ const LOD_MEDIUM: int = 1 # Uses substantially simpler geometry across middle-di
 const LOD_FAR: int = 2 # Uses minimal faceted silhouettes for the largest visible area.
 const LOD_COUNT: int = 3 # Defines the complete supported decoration detail range.
 const BOULDER_VARIANT_COUNT: int = 3 # Provides several distinct silhouettes near the player without unique geometry per object.
+const ASSET_PATH: String = "res://world/decorations/assets/decoration_meshes.res"
 
 var _tree_meshes: Array[ArrayMesh] = [] # Stores all tree families/forms for each distance LOD.
 var _boulder_meshes: Array[ArrayMesh] = [] # Stores every LOD and silhouette variation in a flattened shared array.
@@ -13,8 +14,10 @@ var _tree_collision_parts: Array = []
 var _boulder_collision_shapes: Array[SphereShape3D] = [] # Stores three reusable rounded rock collision sizes.
 var _boulder_material: StandardMaterial3D # Shades every rounded rock variation.
 
-func _init(defer_build: bool = false) -> void: # Builds all shared rendering and physics resources once for the complete streamed world.
+func _init(defer_build: bool = false, use_baked: bool = true) -> void: # Builds all shared rendering and physics resources once for the complete streamed world.
     if defer_build: return
+    if use_baked and ResourceLoader.exists(ASSET_PATH):
+        if _use_assets(load(ASSET_PATH)): return
     var tree_geometry = TreeGeometry.new()
     _boulder_material = _create_material(Color(0.28, 0.29, 0.285, 1.0), 0.98) # Creates a neutral weathered stone material.
     for lod_level: int in range(LOD_COUNT): # Builds each tree and boulder detail tier once.
@@ -131,6 +134,14 @@ func _create_material(albedo: Color, roughness: float) -> StandardMaterial3D: # 
     return material # Returns the configured shared material.
 
 func initialize_incremental(scheduler: GenerationScheduler) -> void: # Builds all shared rendering and physics resources once for the complete streamed world.
+    if ResourceLoader.exists(ASSET_PATH):
+        var requested: Error = ResourceLoader.load_threaded_request(ASSET_PATH)
+        if requested == OK:
+            while ResourceLoader.load_threaded_get_status(ASSET_PATH) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+                if not await scheduler.checkpoint(): return
+                await scheduler.frame_started
+            if ResourceLoader.load_threaded_get_status(ASSET_PATH) == ResourceLoader.THREAD_LOAD_LOADED:
+                if _use_assets(ResourceLoader.load_threaded_get(ASSET_PATH)): return
     var tree_geometry = TreeGeometry.new()
     _boulder_material = _create_material(Color(0.28, 0.29, 0.285, 1.0), 0.98) # Creates a neutral weathered stone material.
     for lod_level: int in range(LOD_COUNT): # Builds each tree and boulder detail tier once.
@@ -142,3 +153,11 @@ func initialize_incremental(scheduler: GenerationScheduler) -> void: # Builds al
             if not await scheduler.checkpoint(): return
             _boulder_meshes.append(_build_boulder_mesh(variant, lod_level)) # Stores the flattened LOD and variation combination.
     _build_collision_shapes() # Creates reusable primitive collision resources shared by all nearby decoration chunks.
+
+func _use_assets(assets: Resource) -> bool:
+    if not assets is DecorationMeshAssets: return false
+    if assets.tree_meshes.size() != TreeGeometry.VARIANT_COUNT * LOD_COUNT or assets.boulder_meshes.size() != BOULDER_VARIANT_COUNT * LOD_COUNT: return false
+    _tree_meshes = assets.tree_meshes
+    _boulder_meshes = assets.boulder_meshes
+    _build_collision_shapes()
+    return true

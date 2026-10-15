@@ -59,8 +59,8 @@ static func river_level(z: float, sea: float) -> float:
     var second: float = 1.0 - smoothstep(320.0, 336.0, z)
     return sea + WATERFALL_DROP * (first + second)
 
-static func height(point: Vector2, original: float) -> float:
-    var definition: Dictionary = region_at(point)
+static func height(point: Vector2, original: float, cached_definition: Dictionary = {}) -> float:
+    var definition: Dictionary = region_at(point) if cached_definition.is_empty() else cached_definition
     var blend: float = weight(point, definition)
     if blend <= 0.0:
         return original
@@ -113,8 +113,8 @@ static func polygon_radius(point: Vector2, sides: int) -> float:
     var angle: float = fposmod(atan2(point.y, point.x) + sector * 0.5, sector) - sector * 0.5
     return point.length() * cos(angle)
 
-static func terrain_colour(point: Vector2, original: Color, normal: Vector3) -> Color:
-    var definition: Dictionary = region_at(point)
+static func terrain_colour(point: Vector2, original: Color, normal: Vector3, cached_definition: Dictionary = {}) -> Color:
+    var definition: Dictionary = region_at(point) if cached_definition.is_empty() else cached_definition
     var blend: float = weight(point, definition)
     var local: Vector2 = point - definition["centre"]
     var target: Color = original
