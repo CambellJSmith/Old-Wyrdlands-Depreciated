@@ -35,7 +35,7 @@ func restore_posture(value: bool) -> void:
     _head.position.y = _eye_height - (_standing.height - HEIGHT) if crouched else _eye_height
 
 func toggle() -> void:
-    _requested = not crouched
+    _requested = not _requested
 
 func available() -> bool:
     return not _player.is_swimming() and not _player.is_climbing() and not _player.is_fly_mode_enabled() and not is_instance_valid(_player.water_transport)
