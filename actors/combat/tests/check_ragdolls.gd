@@ -6,6 +6,7 @@ var _starts: Array[Vector3] = [] # Records pelvis positions before the physics f
 var _arm_poses: Array[Basis] = [] # Records arm orientation relative to the torso at death.
 var _death_poses: Array[Array] = [] # Stores the evaluated bone poses before animation relinquishes control.
 var _skin_positions: Dictionary[int, Vector3] = {} # Captures the final visible pelvis pose after skeleton modifiers run.
+var _torso_lengths: Array[float] = []
 var _anchors: Array[Dictionary] = [] # Records parent-local joint anchors to detect detached limbs.
 
 func _initialize() -> void: # Starts fixtures after the tree is available.
@@ -49,6 +50,8 @@ func run() -> void: # Verifies activation, collapse, articulation, contacts, loo
         var bones: Array[PhysicalBone3D] = corpse._bones # Reads the bounded physical skeleton for runtime assertions.
         assert(bones.size() == 18, "Missing Physical Anatomy For Model %d" % npc.model_index) # Requires the complete selected body on every shipped model.
         assert(corpse._simulator.is_simulating_physics() and corpse.freeze, "Corpse Simulation Did Not Start") # Reproduces the original frozen-container failure when bones are inactive.
+        var chest: PhysicalBone3D = corpse._simulator.get_node("Ragdoll_Spine2") as PhysicalBone3D
+        _torso_lengths.append(bones[0].global_position.distance_to(chest.global_position))
         _starts.append(bones[0].global_position) # Captures the initial hip height.
         var arm: PhysicalBone3D = corpse._simulator.get_node("Ragdoll_LeftForeArm") as PhysicalBone3D # Selects a distal limb for independent-motion checks.
         _arm_poses.append(bones[0].global_basis.inverse() * arm.global_basis) # Records relative articulation instead of whole-body rotation.
@@ -70,9 +73,13 @@ func run() -> void: # Verifies activation, collapse, articulation, contacts, loo
                 parent_index = npc._rig.get_bone_parent(parent_index) # Continues through any skipped skeleton helpers.
             if parent_body != null: # Records connected limbs while leaving the pelvis unconstrained.
                 assert(bone.joint_type != PhysicalBone3D.JOINT_TYPE_NONE, "Disconnected Ragdoll Limb") # Rejects bodies that would fall apart independently.
-                anchors[bone] = [parent_body, parent_body.to_local(bone.global_transform * bone.joint_offset.origin)] # Stores the parent-local point that must remain attached.
+                anchors[bone] = [parent_body, parent_body.to_local(bone.global_transform * bone.joint_offset.origin), parent_body.global_basis.inverse() * bone.global_basis * bone.joint_offset.basis] # Stores the parent-local point that must remain attached.
         _anchors.append(anchors) # Keeps anatomical joint checks independent of later body motion.
     for frame: int in range(240): # Lets gravity, contacts and passive joints produce a complete collapse.
+        if frame == 45:
+            for npc: Villager in _npcs:
+                var hand: PhysicalBone3D = npc._ragdoll._simulator.get_node("Ragdoll_LeftHand") as PhysicalBone3D
+                hand.apply_central_impulse(Vector3(0.6, 0.4, -0.6) * hand.mass) # Stress attachment and rotation limits during the fall.
         await physics_frame # Advances actual engine physics rather than calling implementation methods directly.
     await process_frame # Completes the final visible skeleton update after the last physics step.
     for index: int in range(_npcs.size()): # Verifies the outcome for every real imported rig.
@@ -86,12 +93,22 @@ func run() -> void: # Verifies activation, collapse, articulation, contacts, loo
         var visible_hip: Vector3 = (hips.global_transform * hips.body_offset.affine_inverse()).origin # Resolves the simulated bone pivot from its collider center.
         assert(_skin_positions.has(npc.model_index) and _skin_positions[npc.model_index].distance_to(visible_hip) < 0.05, "Visible Mesh Did Not Follow The Physical Skeleton") # Rejects physics-only motion beneath a frozen rendered NPC.
         assert(rotation_change > 0.15, "Corpse Fell As One Rigid Statue") # Requires loose relative limb rotation.
+        var chest: PhysicalBone3D = corpse._simulator.get_node("Ragdoll_Spine2") as PhysicalBone3D
+        assert(hips.global_position.distance_to(chest.global_position) >= _torso_lengths[index] * 0.65, "Torso Crumpled Into Its Pelvis")
         for bone: PhysicalBone3D in corpse._bones: # Checks finite positions and real floor support.
             assert(bone.global_position.is_finite() and bone.global_position.y > -0.25 and bone.global_position.y < 2.0, "Ragdoll Exploded Or Fell Through The Floor") # Rejects unstable joints and missing contacts.
         for bone: PhysicalBone3D in _anchors[index]: # Verifies that limp limbs remain attached after impact.
             var anchor: Array = _anchors[index][bone] # Reads the original parent-local pivot.
             var parent: PhysicalBone3D = anchor[0] as PhysicalBone3D # Resolves the moving joint parent.
-            assert(parent.to_global(anchor[1]).distance_to(bone.global_transform * bone.joint_offset.origin) < 0.15, "Ragdoll Limb Detached") # Requires the joint to preserve anatomical attachment.
+            assert(parent.to_global(anchor[1]).distance_to(bone.global_transform * bone.joint_offset.origin) < 0.15, "Ragdoll Limb Detached")
+            var parent_frame: Basis = parent.global_basis * (anchor[2] as Basis)
+            var child_frame: Basis = bone.global_basis * bone.joint_offset.basis
+            var angles: Vector3 = (child_frame.inverse() * parent_frame).get_euler(EULER_ORDER_XYZ) # Match the solver's child-to-parent joint frame.
+            for axis: int in range(3):
+                var property: String = "joint_constraints/" + ["x", "y", "z"][axis]
+                var upper: float = deg_to_rad(float(bone.get(property + "/angular_limit_upper")))
+                var lower: float = deg_to_rad(float(bone.get(property + "/angular_limit_lower")))
+                assert(angles[axis] >= lower - 0.2 and angles[axis] <= upper + 0.2, "Joint Exceeded Its Angular Limit: %s %d %.3f not in %.3f..%.3f" % [bone.name, axis, angles[axis], lower, upper]) # Allow small solver compliance after impact.
         npc._process(1.0) # Updates persistent corpse location through the normal actor process path.
         assert(npc.global_position.distance_to(hips.global_position) < 0.01, "Loot Owner Did Not Follow The Corpse") # Keeps loot reach and streaming tied to the fallen body.
         var old_body: Vector3 = hips.global_position # Records the body before rebasing.
