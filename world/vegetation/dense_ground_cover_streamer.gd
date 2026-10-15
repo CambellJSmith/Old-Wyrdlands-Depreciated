@@ -604,3 +604,19 @@ func get_grass_statistics() -> Dictionary: # Report actual submitted grass geome
 		instances += count # Accumulate submitted instances.
 		triangles += count * ((tile.multimesh.mesh as ArrayMesh).surface_get_array_index_len(0) / 3) # Accumulate the selected detail level's actual topology.
 	return {"style": _grass_style, "tiles": tiles, "instances": instances, "triangles": triangles} # Supply concrete geometry diagnostics without claiming GPU performance.
+
+static func tall_grass_growth(point: Vector2) -> float:
+	return smoothstep(0.35, 0.75, sin(point.x * 0.07) * sin(point.y * 0.065))
+
+func has_tall_grass_at(local_point: Vector3) -> bool:
+	if not _initialized or _terrain_image == null or not visible: return false
+	var world: Vector3 = _terrain.local_to_world_position(local_point)
+	var point: Vector2 = Vector2(world.x, world.z)
+	if tall_grass_growth(point) < 0.7: return false
+	var uv: Vector2 = (point - _terrain_map_world_origin) / TERRAIN_VERTEX_SPACING
+	var cell: Vector2i = Vector2i(uv.floor())
+	if cell.x < 0 or cell.y < 0 or cell.x >= _terrain_image.get_width() - 1 or cell.y >= _terrain_image.get_height() - 1: return false
+	# Only grant cover where the committed visible coverage map actually contains dense grass.
+	var coverage: float = minf(minf(_terrain_image.get_pixelv(cell).g, _terrain_image.get_pixelv(cell + Vector2i(1, 0)).g), minf(_terrain_image.get_pixelv(cell + Vector2i(0, 1)).g, _terrain_image.get_pixelv(cell + Vector2i(1, 1)).g))
+	var ground: float = _terrain_image.get_pixelv(cell).r
+	return coverage >= 0.55 and absf(world.y - ground) < 2.0

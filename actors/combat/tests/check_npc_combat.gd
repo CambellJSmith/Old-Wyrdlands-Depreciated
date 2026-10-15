@@ -115,8 +115,9 @@ func run():
     combat.select_target()
     assert(combat.target == null, "Detected a distant sneaking player")
     player.global_position = npc.global_position + Vector3(8, 0, 0)
+    npc.rotation.y = PI * 0.5
     await physics_frame
-    combat.select_target()
+    for index in range(6): combat.select_target()
     assert(combat.target == player, "Sneaking granted close-range invisibility")
     player.global_position = npc.global_position + Vector3(20, 0, 0)
     combat.select_target()
@@ -126,9 +127,14 @@ func run():
     player.sneaking.tick(1.0)
     await physics_frame
     combat.select_target()
+    for index in range(3): combat.select_target()
     assert(combat.target == player, "Standing discovery range changed")
     combat.cancel()
     combat.target = null
+    combat.awareness.remember(player)
+    npc._investigate_movement(0.1)
+    assert(Vector2(npc.velocity.x, npc.velocity.z).length() > 0.0, "Suspicion did not produce investigation movement")
+    combat.awareness.reset()
     npc.global_position = original_position
     player.global_position = npc.global_position + Vector3(1.3, 0, 0)
     await physics_frame

@@ -37,6 +37,19 @@ func run() -> void:
     assert(is_equal_approx(player._vitals.get_stamina(), stamina))
     Input.action_release("StickLeft_East")
     Input.action_release("StickLeft_Click")
+    player.velocity = Vector3(3, -0.1, 0)
+    player.move_and_slide()
+    player.stealth._footstep = 0.0
+    player.stealth._noise_time = 0.0
+    player.stealth.tick(0.1)
+    assert(player.stealth.noise_radius == 2.0, "Crouched footsteps were loud")
+    sneak.restore_posture(false)
+    player.velocity.x = 12.0
+    player.stealth._footstep = 0.0
+    player.stealth._noise_time = 0.0
+    player.stealth.tick(0.1)
+    assert(player.stealth.noise_radius == 16.0, "Running did not emit louder noise")
+    sneak.restore_posture(true)
     var ceiling: StaticBody3D = StaticBody3D.new()
     var shape: CollisionShape3D = CollisionShape3D.new()
     var box: BoxShape3D = BoxShape3D.new()

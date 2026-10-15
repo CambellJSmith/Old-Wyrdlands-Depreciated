@@ -9,6 +9,7 @@ const REACH: float = 1.8
 const PERCEPTION_INTERVAL: float = 0.25 # Bound target searches independently of target availability.
 const ATTACK_INTERVAL: float = 1.4
 const PROTECTION_PRIORITY_SCORE: float = -1.0 # Rank threats to a protected ally ahead of ordinary relationship hostility.
+var awareness: NpcAwareness = NpcAwareness.new()
 var actor: CharacterBody3D
 var affection: AffectionState
 var health: HealthState
@@ -29,7 +30,7 @@ func configure(body: CharacterBody3D, relationship: AffectionState, vitality: He
     affection = relationship
     health = vitality
     affection.changed.connect(_affection_changed)
-    health.died.connect(cancel)
+    health.died.connect(_on_death)
     _selection_timer = PERCEPTION_INTERVAL * float(body.get_instance_id() % 16) / 16.0 # Distribute ordinary searches across physics frames.
 
 func _affection_changed(_previous: float, current: float):
@@ -85,14 +86,16 @@ func eligible(body: Node3D) -> bool:
         provoked = actor.get_social_record().get("npc_aggressors",{}).has(body.get_social_record().get("npc_id",""))
     return score <= HOSTILE_THRESHOLD or (provoked and score < affection.score)
 
-func select_target():
+func select_target(delta: float = PERCEPTION_INTERVAL):
     var best: Node3D = target if eligible(target) and actor.global_position.distance_to(target.global_position) <= DISENGAGE_DISTANCE else null
     var best_score: float = _target_priority_score(best) if best != null else INF # Rank protected-ally threats ahead of ordinary hostility.
     var candidates: Array[Node3D] = NearbyActorIndex.nearby(get_tree(), actor.global_position, NOTICE_DISTANCE) # Share nearby candidates across this physics frame.
     for body in candidates:
         if body == actor or not eligible(body): continue # Reject self and apply social checks only to nearby candidates.
         var score: float = _target_priority_score(body) # Give direct threats to the protected ally first refusal.
-        if actor.global_position.distance_to(body.global_position) > notice_distance(body): continue
+        if body is FirstPersonPlayer and body != target:
+            if not awareness.observe(self, body as FirstPersonPlayer, delta): continue
+        elif actor.global_position.distance_to(body.global_position) > notice_distance(body): continue
         if score < best_score and line_of_sight_to(body):
             best = body
             best_score = score
@@ -116,6 +119,11 @@ func _threatens_protected_actor(body: Node3D) -> bool: # Detect NPC combatants c
     var other_combat: NpcCombat = body.get_node_or_null("Combat") as NpcCombat # Read the existing composed combat state instead of maintaining a second threat list.
     return other_combat != null and is_instance_valid(other_combat.target) and other_combat.target == _protected_actor # Join the fight as soon as another NPC commits to the protected ally.
 
+func _on_death() -> void:
+    cancel()
+    awareness.reset()
+    target = null
+
 func cancel():
     attacking = false
     _windup = 0
@@ -138,15 +146,21 @@ func needs_immediate_update() -> bool: # Let actor cadence preserve direct hosti
     return active or attacking or _selection_timer <= 0.0 # Bypass distant scheduling when combat or a requested search is pending.
 
 func tick(delta: float) -> bool:
-    if health.is_dead() or not actor.is_visible_in_tree(): # Skip perception for unavailable combatants.
+    awareness.tick(delta)
+    if health.is_dead() or not actor.is_visible_in_tree():
+        awareness.reset() # Skip perception for unavailable combatants.
         cancel() # Clear any pending strike.
         return false # Stop without building spatial candidates.
     if _protected_actor != null and not is_instance_valid(_protected_actor): # Release a party leader that left the scene.
         _protected_actor = null # Return naturally to ordinary relationship targeting.
     _selection_timer -= delta
     if _selection_timer <= 0: # Respect perception cadence even when no hostile target exists.
-        select_target()
+        if is_instance_valid(target) and target is FirstPersonPlayer and active and not awareness.track(self, target as FirstPersonPlayer, PERCEPTION_INTERVAL):
+            cancel()
+            target = null
+        select_target(PERCEPTION_INTERVAL)
         _selection_timer = PERCEPTION_INTERVAL # Restart the bounded search delay.
+    if is_instance_valid(awareness.player) and not eligible(awareness.player): awareness.reset()
     if not eligible(target): # Reuse the availability checks completed before perception.
         cancel()
         var magic: MagicCaster = actor.get_node_or_null("MagicCaster") as MagicCaster # Release a queued spell when its target is no longer hostile or alive.

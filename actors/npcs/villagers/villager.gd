@@ -396,7 +396,8 @@ func _profile__physics_process(delta: float) -> void:
         if home_routine != null: home_routine.interrupt() # Wake or stand before ordinary conversation ownership takes over.
         _play("idle") # Keep the speaker visibly at rest.
         return # Preserve the route waypoint until the conversation ends.
-    if home_routine != null and home_routine.tick(delta, fighting or adventuring): return # Let peaceful household movement own actual room floors while combat and party following retain priority.
+    var investigating: bool = not fighting and not adventuring and combat.awareness.search_remaining > 0.0
+    if home_routine != null and home_routine.tick(delta, fighting or adventuring or investigating): return # Let peaceful household movement own actual room floors while combat and party following retain priority.
     if _visit_remaining > 0 and not fighting and not adventuring:
         _visit_remaining = maxf(0,_visit_remaining-delta)
         velocity = Vector3.ZERO
@@ -415,6 +416,8 @@ func _profile__physics_process(delta: float) -> void:
             return
     if fighting:
         _fight_movement(delta)
+    elif investigating:
+        _investigate_movement(delta)
     elif adventuring:
         _adventure_movement(delta) # Follow the player directly while peaceful, yielding immediately to combat above.
     elif _action_remaining > 0:
@@ -613,6 +616,10 @@ func receive_equipment_hit(hit: EquipmentHit):
     _damage_source = null
     if applied > 0.0:
         NpcRelationships.damage_received(self,hit.source,applied)
+        if hit.source is FirstPersonPlayer:
+            combat.awareness.remember(hit.source as FirstPersonPlayer)
+            combat.awareness.suspicion = 1.0
+            combat.awareness.forced_alert = true
 func _on_death():
     if adventure != null and adventure.is_active(): adventure.leave() # Remove dead companions from the persistent and runtime player party immediately.
     if is_instance_valid(ferry_riding): ferry_riding.release(self,ferry_riding.side)
@@ -717,6 +724,24 @@ func set_npc_affection(other: Node, value: float) -> bool: return NpcRelationshi
 func change_npc_affection(other: Node, amount: float) -> bool: return NpcRelationships.change_score(self,other,amount)
 
 func is_in_combat() -> bool: return combat != null and combat.active
+
+func _investigate_movement(delta: float) -> void:
+    var local_point: Vector3 = combat.awareness.search_position()
+    var world_point: Vector3 = _to_world(local_point)
+    var target_point: Vector2 = Vector2(world_point.x, world_point.z)
+    var distance: float = Vector2(world_position.x, world_position.z).distance_to(target_point)
+    velocity.x = 0.0
+    velocity.z = 0.0
+    if distance < 1.0:
+        rotation.y += delta * 0.6
+        _play("idle")
+        return
+    var direction: Vector2 = _combat_chase_direction(target_point, delta)
+    var speed: float = 1.65 * magic.get_effects().movement_multiplier()
+    velocity.x = direction.x * speed
+    velocity.z = direction.y * speed
+    if not direction.is_zero_approx(): rotation.y = lerp_angle(rotation.y, atan2(direction.x, direction.y), minf(1.0, delta * 6.0))
+    _play("walk" if not direction.is_zero_approx() else "idle")
 
 func _fight_movement(delta: float):
     _action_remaining = maxf(0,_action_remaining-delta)
