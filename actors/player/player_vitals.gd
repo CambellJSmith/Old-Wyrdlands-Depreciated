@@ -7,6 +7,7 @@ const DEFAULT_MAXIMUM_STAMINA: float = 100.0 # Defines the initial maximum stami
 const DEFAULT_MAXIMUM_MANA: float = 100.0 # Defines the initial maximum mana displayed by the existing blue status bar.
 const EXPERIENCE_TO_LEVEL: float = 100.0 # Defines the initial XP required before the first level can be spent.
 
+var skill_tree: SkillProgression = SkillProgression.new()
 var _base_maximum_health: float = DEFAULT_MAXIMUM_HEALTH # Preserves permanent health growth independently from timed ingredient bonuses.
 var _base_maximum_stamina: float = DEFAULT_MAXIMUM_STAMINA # Preserves permanent stamina growth independently from timed ingredient bonuses.
 var _base_maximum_mana: float = DEFAULT_MAXIMUM_MANA # Preserves permanent mana growth independently from timed ingredient bonuses.
@@ -43,7 +44,7 @@ func _process(delta: float) -> void:
     if _health_regen_delay > 0.0:
         _health_regen_delay -= delta
     elif not is_dead() and get_health() < get_maximum_health():
-        heal(HEALTH_REGEN_RATE * delta)
+        heal(HEALTH_REGEN_RATE * (1.0 + skill_tree.bonus("health_recovery")) * delta)
 func get_health_state() -> HealthState: return _health_state
 func heal(amount: float) -> float: return _health_state.heal(amount)
 func is_dead() -> bool: return _health_state.is_dead()
@@ -94,9 +95,9 @@ func restore_ingredient_effects(effects: Dictionary) -> void: # Recreates still-
     _refresh_ingredient_maxima() # Restores combined effective maxima without replaying consumption.
 
 func _refresh_ingredient_maxima() -> void: # Computes additive bonuses from distinct active ingredient identities.
-    var health_bonus: float = 0.0 # Accumulates independent health bonuses.
-    var stamina_bonus: float = 0.0 # Accumulates independent stamina bonuses.
-    var mana_bonus: float = 0.0 # Accumulates independent mana bonuses.
+    var health_bonus: float = skill_tree.bonus("health") # Accumulates independent health bonuses.
+    var stamina_bonus: float = skill_tree.bonus("stamina") # Accumulates independent stamina bonuses.
+    var mana_bonus: float = skill_tree.bonus("mana") # Accumulates independent mana bonuses.
     for item_id: StringName in _ingredient_effects: # Visits each distinct active item once.
         var effect: Dictionary = IngredientStatBoosts.get_effect(item_id) # Reads the ingredient's immutable bonuses.
         health_bonus += float(effect["health"]) # Adds its health contribution.
@@ -186,7 +187,7 @@ func consume_stamina(amount: float) -> float: # Spends up to the requested stami
     return previous_stamina - _stamina # Returns the exact amount removed, including a partial final spend at exhaustion.
 
 func restore_stamina(amount: float) -> float: # Restores up to the requested stamina and reports the amount actually recovered.
-    var requested_amount: float = maxf(amount, 0.0) # Rejects negative recovery without turning it into consumption.
+    var requested_amount: float = maxf(amount, 0.0) * (1.0 + skill_tree.bonus("stamina_recovery")) # Rejects negative recovery without turning it into consumption.
     if is_zero_approx(requested_amount) or is_equal_approx(_stamina, _maximum_stamina): # Detects a no-op request or a full stamina pool.
         return 0.0 # Reports that no stamina needed to be restored.
     var previous_stamina: float = _stamina # Retains the prior value so capped recovery can be reported accurately.
@@ -242,3 +243,17 @@ func _set_mana_internal(value: float) -> void: # Applies one mana mutation witho
     var caster: Node = get_parent().get_node_or_null("MagicCaster") if get_parent() != null else null # Resolve optional actor-local mana recovery.
     if caster != null: caster.mana_changed(previous_mana, _mana) # Resume recovery after depletion without restarting its delay during regeneration.
     _revision += 1 # Marks the resource model as changed.
+
+func try_purchase_skill(id: String) -> bool:
+    var ratios: Vector3 = Vector3(get_health_ratio(), get_stamina() / get_maximum_stamina(), get_mana() / get_maximum_mana())
+    if not skill_tree.purchase(id): return false
+    _refresh_ingredient_maxima()
+    set_health(get_maximum_health() * ratios.x)
+    set_stamina(get_maximum_stamina() * ratios.y)
+    set_mana(get_maximum_mana() * ratios.z)
+    _revision += 1
+    return true
+
+func restore_skill_progress(data: Dictionary, legacy_points: int = 0) -> void:
+    skill_tree.restore(data, legacy_points)
+    _refresh_ingredient_maxima()
