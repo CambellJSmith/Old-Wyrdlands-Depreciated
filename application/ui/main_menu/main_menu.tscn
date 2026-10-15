@@ -5,7 +5,7 @@
 [ext_resource type="Texture2D" uid="uid://dj4u4k12p72h4" path="res://application/ui/main_menu/wyrdlands_emblem.svg" id="emblem"]
 [ext_resource type="Script" uid="uid://bbefmliu7ko3l" path="res://application/ui/main_menu/main_menu.gd" id="script"]
 [ext_resource type="Shader" uid="uid://dx4i5rs0pj34r" path="res://application/ui/main_menu/menu_smoke.gdshader" id="smoke"]
-[ext_resource type="Theme" path="res://application/ui/main_menu/menu_theme.tres" id="theme"]
+[ext_resource type="Theme" uid="uid://cg1ghxt0wc7o8" path="res://application/ui/main_menu/menu_theme.tres" id="theme"]
 
 [sub_resource type="ShaderMaterial" id="Smoke"]
 shader = ExtResource("smoke")
@@ -107,6 +107,8 @@ offset_left = -490.0
 offset_top = -265.0
 offset_right = 490.0
 offset_bottom = 265.0
+grow_horizontal = 2
+grow_vertical = 2
 
 [node name="Credits" type="CenterContainer" parent="." unique_id=2115537226]
 visible = false

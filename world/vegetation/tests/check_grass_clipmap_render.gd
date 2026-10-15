@@ -91,6 +91,17 @@ func run() -> void:
         grass._update_clipmap()
         var moved: Image = await capture()
         assert_same_pixels(first, moved, "World roots changed when clipmap slots recycled")
+    # Keep the camera fixed and isolate near geometry: the transition must retain
+    # partial coverage rather than switching the entire field in one step.
+    var near_coverage: Array[int] = []
+    for distance_from_view: float in [0.0, 20.0, 36.0]:
+        grass._set_shared_parameter("player_world_position", Vector2(distance_from_view, 0))
+        for index: int in range(grass._regions.size()):
+            grass._regions[index].visible = grass._region_levels[index] == 0
+        near_coverage.append(occupied(await capture()))
+    assert(near_coverage[0] > near_coverage[1] && near_coverage[1] > 0, "Near grass did not fade through partial coverage")
+    assert(near_coverage[2] == 0, "Near grass persisted beyond its transition")
+    grass._update_clipmap()
     # Floating-origin translation must leave every rendered root unchanged.
     terrain._world_origin_offset = Vector2(4096, -4096)
     player.position -= Vector3(4096, 0, -4096)

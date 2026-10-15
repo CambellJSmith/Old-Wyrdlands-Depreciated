@@ -37,7 +37,7 @@ Periodic autosaves and keyboard quick saves capture an encoded point-in-time sna
 
 Inactive terrain bodies detach their physical shape, while retaining the most recently used exact concave shapes. The streamer limits this cache to sixteen inactive chunks in addition to the active physical neighbourhood. Visual chunk unloading releases cache ownership. Returning to a retained chunk reuses the same shape; returning after eviction rebuilds it. Seamless workers additionally expand indexed ground triangles into CPU collision faces, avoiding render-mesh readback at installation and subsequent rebuilds. These face buffers live with the bounded visual chunk set and do not lower collision resolution.
 
-Streamed ground upload, water upload and final node/near-collision installation now pass through shared engine-operation admission. At most one admitted costly operation runs per rendered frame across terrain, incremental house surface commits and scheduled city batch uploads. The in-flight chunk guard remains set until all stages finish. Every resumed terrain stage checks that its coordinate is still desired and was not synchronously replaced. Loading-screen and explicit teleport collision setup retain their immediate safety contract.
+Streamed ground upload, water upload and final node/near-collision installation now pass through shared engine-operation admission. Up to three independent owners may perform an admitted engine operation in one rendered frame when the shared 3 ms budget has enough estimated time remaining. Each owner still performs at most one such operation per frame, preserving staged terrain uploads and physics installation. Recent measured operation costs determine whether another owner can safely use the remaining slice. The in-flight chunk guard remains set until all stages finish. Every resumed terrain stage checks that its coordinate is still desired and was not synchronously replaced. Loading-screen and explicit teleport collision setup retain their immediate safety contract.
 
 Admission prevents several expensive operations from being combined in the same generation frame, but cannot preempt one engine call or guarantee a hard frame maximum. Profiler generation context includes `operation_max_ms` and `operation_overruns` to reveal that remaining limitation. This can increase generation latency while reducing combined per-frame spikes; compare rendered captures on the same route before claiming an FPS improvement.
 
@@ -49,3 +49,14 @@ Additional regressions, invoked through `tests/run_regression.gd -- <script>`:
 - `application/streaming/tests/check_worker_collision.gd`: independently generated ground/water parity with completed road masks, and exact collision output from the original engine mesh path.
 
 CPU collision positions use the same vertex snapping rule as [Godot's TriangleMesh implementation](https://github.com/godotengine/godot/blob/master/core/math/triangle_mesh.cpp), applied once per unique vertex. The parity check detects future engine changes to that rule. This avoids building the mesh-readback TriangleMesh and its separate CPU BVH on the main thread.
+
+## Loading throughput
+
+Seamless height samplers retain the current immutable biome definition privately and reuse it for terrain shaping, mountain uplift, and ground colours. Shared cache locking now occurs at province transitions instead of repeatedly for each vertex. The default stateless biome APIs remain available. A five-chunk CPU benchmark measured median generation at 587 ms versus 678 ms before the change; terrain, water and collision buffers compared byte for byte. This is a local CPU measurement, not an FPS result.
+
+The game also owns a four-model LRU cache for NPC scenes and animation libraries. It warms the common fish-man, pilgrim and weaver resources through ResourceLoader's threaded API during initial world setup. Repeated actors reuse those resources; other models retain synchronous loading on demand. Threaded work is joined on teardown. In a 12-second headless world capture, the worst NPC instantiation fell from approximately 1.50 seconds to 29 ms, and completed terrain chunks increased from 28 to 31. Initial synchronous terrain timing varied and did not show a reliable improvement in that capture. Rendered target-hardware validation is still needed.
+
+Additional checks:
+
+- `application/streaming/tests/check_operation_throughput.gd`: independent operations share available frame budget while preserving per-owner staging, the global operation cap, and exhausted-budget deferral.
+- `application/streaming/tests/check_npc_resource_cache.gd`: real threaded model warmup, resource identity reuse, bounded LRU eviction, and teardown.

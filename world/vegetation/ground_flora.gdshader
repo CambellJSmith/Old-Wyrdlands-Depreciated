@@ -5,6 +5,8 @@ uniform float wind_strength: hint_range(0.0, 0.4) = 0.11;
 uniform float wind_speed: hint_range(0.0, 4.0) = 0.9;
 uniform float wind_scale: hint_range(0.001, 0.2) = 0.045;
 uniform float gust_scale: hint_range(0.001, 0.05) = 0.008;
+uniform float visibility_end = 150.0;
+uniform float visibility_margin = 24.0;
 
 varying vec4 flora_colour;
 
@@ -20,6 +22,9 @@ void vertex() {
 }
 
 void fragment() {
+    float distance_weight = 1.0 - smoothstep(visibility_end - visibility_margin, visibility_end, length(VERTEX));
+    float fade_sample = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
+    if (fade_sample >= distance_weight) { discard; }
     ALBEDO = flora_colour.rgb;
     ROUGHNESS = 0.96;
     METALLIC = 0.0;

@@ -36,7 +36,30 @@ func sample_cell(cell: Vector2i) -> Dictionary: # Resolves a complete determinis
     _remember(cell, result) # Stores accepted or empty results in the bounded cache.
     return result # Supplies the same definition to all world consumers.
 
-func sample_cell_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> Dictionary: # Budgets the same candidate sequence through the shared scheduler.
+class PendingPlan extends RefCounted:
+    signal finished(result: Dictionary)
+
+var _pending_plans: Dictionary[Vector2i, PendingPlan] = {}
+
+func sample_cell_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> Dictionary:
+    if _cache.has(cell): return _cache[cell]
+    var owner: Node = scheduler.active_owner
+    var priority: int = scheduler.active_priority
+    if _pending_plans.has(cell):
+        var shared: Dictionary = await _pending_plans[cell].finished
+        scheduler.active_owner = owner if is_instance_valid(owner) else null
+        scheduler.active_priority = priority
+        return shared
+    var pending := PendingPlan.new()
+    _pending_plans[cell] = pending
+    var result: Dictionary = await _sample_cell_incremental(cell, scheduler)
+    _pending_plans.erase(cell)
+    pending.finished.emit(result)
+    scheduler.active_owner = owner if is_instance_valid(owner) else null
+    scheduler.active_priority = priority
+    return result
+
+func _sample_cell_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> Dictionary: # Budgets the same candidate sequence through the shared scheduler.
     if _cache.has(cell): return _cache[cell] # Reuses existing complete plans.
     var rng: RandomNumberGenerator = _random(cell) # Matches synchronous random consumption exactly.
     var result: Dictionary = {} # Retains a rejected region explicitly.

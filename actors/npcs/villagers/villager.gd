@@ -224,7 +224,8 @@ func _profile__ready() -> void:
     collider.shape = shape
     collider.position.y = .825
     add_child(collider)
-    _visual = load(MODEL_PATHS[model_index]).instantiate()
+    var model_scene: PackedScene = NpcResourceCache.instance.model_scene(model_index) if NpcResourceCache.instance != null else load(MODEL_PATHS[model_index])
+    _visual = model_scene.instantiate()
     _visual.name = "Visual"
     add_child(_visual)
     _animation = _visual.find_child("AnimationPlayer",true,false)
@@ -233,7 +234,8 @@ func _profile__ready() -> void:
         _animation.name = "AnimationPlayer"
         _visual.add_child(_animation)
     _rig = _visual.find_children("*","Skeleton3D",true,false)[0]
-    _animation.add_animation_library("Quaternius",load(LIBRARY_PATHS[model_index]))
+    var animation_library: AnimationLibrary = NpcResourceCache.instance.animation_library(model_index) if NpcResourceCache.instance != null else load(LIBRARY_PATHS[model_index])
+    _animation.add_animation_library("Quaternius", animation_library)
     _animation.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
     _animation.playback_default_blend_time = .18
     var mapper = preload("res://actors/npcs/villagers/authoring/rig_map.gd")

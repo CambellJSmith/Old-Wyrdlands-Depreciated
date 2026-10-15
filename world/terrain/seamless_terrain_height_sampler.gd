@@ -2,19 +2,29 @@ extends TerrainHeightSampler # Reuses the complete deterministic geological terr
 class_name SeamlessTerrainHeightSampler # Retains smooth coastal terrain while water rendering and gameplay use horizontal surfaces.
 
 var _water_body_plan: WaterBodyPlan = WaterBodyPlan.new() # Caches the immutable province privately for final terrain shaping.
+var _biome_cell := Vector2i(2147483647, 2147483647)
+var _biome_definition: Dictionary = {}
+
+func biome_definition_at(point: Vector2) -> Dictionary:
+    var cell := Vector2i((point / BiomeProfile.REGION_SIZE).floor())
+    if cell != _biome_cell:
+        _biome_cell = cell
+        _biome_definition = BiomeProfile.region(cell)
+    return _biome_definition
 
 func _get_local_water_level(regional_height: float) -> float: # Replaces hard water-tier selection with the shared continuous geological water profile.
     return TerrainWaterProfile.get_continuous_level(regional_height) # Preserves existing terrain and saved locations when changing the water surface.
 
 func sample_height(world_x: float, world_z: float) -> float:
     var point := Vector2(world_x, world_z)
-    var height := BiomeProfile.height(point, super.sample_height(world_x, world_z))
-    return _water_body_plan.shape(point, height + rocky_mountain_uplift(point)) # Resolve the basin shore after biome and mountain terrain shaping.
+    var definition := biome_definition_at(point)
+    var height := BiomeProfile.height(point, super.sample_height(world_x, world_z), definition)
+    return _water_body_plan.shape(point, height + rocky_mountain_uplift(point, definition)) # Resolve the basin shore after biome and mountain terrain shaping.
 
-static func rocky_mountain_uplift(point: Vector2) -> float:
+static func rocky_mountain_uplift(point: Vector2, cached_definition: Dictionary = {}) -> float:
     # Compact ranges fill the temperate margins between broad biome centres.
     # Absolute coordinates keep workers, physics and adjacent chunks identical.
-    var biome := BiomeProfile.region_at(point)
+    var biome := BiomeProfile.region_at(point) if cached_definition.is_empty() else cached_definition
     var local: Vector2 = (point - biome.centre).rotated(biome.phase)
     var uplift := 0.0
     for index in range(3):

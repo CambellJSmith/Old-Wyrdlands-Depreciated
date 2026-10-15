@@ -15,6 +15,24 @@ var _ground: CampSampler # Reuses rendered-triangle grounding and camp reservati
 var _wayshrines: WayshrineSampler # Reuses existing shrine and settlement exclusions.
 var _graveyards: GraveyardSampler # Keeps temples clear of existing cemetery POIs without changing cemetery placement.
 var _cache: Dictionary[Vector2i, Dictionary] = {} # Remembers accepted and rejected temple provinces.
+var _potential_sites: Dictionary[Vector2i, PackedVector2Array] = {}
+
+func _possible_sites(cell: Vector2i) -> PackedVector2Array:
+    if _potential_sites.has(cell): return _potential_sites[cell]
+    var rng := _random(cell)
+    var sites := PackedVector2Array()
+    if rng.randf() < CHANCE:
+        for attempt: int in range(ATTEMPTS): sites.append(_candidate(cell, rng))
+    CacheEviction.make_room(_potential_sites, 128)
+    _potential_sites[cell] = sites
+    return sites
+
+func _may_reserve(area: Rect2, cell: Vector2i) -> bool:
+    # Every possible accepted site belongs to this deterministic candidate set.
+    # If none can touch the requested scenery, province planning is unnecessary.
+    for point: Vector2 in _possible_sites(cell):
+        if area.has_point(point): return true
+    return false
 
 static func for_terrain(terrain: InfiniteTerrain) -> CambellTempleSampler: # Returns one deterministic temple cache for the active world.
     for key: int in _shared.keys(): # Visits registered terrain samplers.
@@ -42,7 +60,30 @@ func sample_cell(cell: Vector2i) -> Dictionary: # Resolves one complete temple p
     _remember(cell, result) # Caches accepted and rejected completed provinces.
     return result # Supplies the same plan to streaming and clearing systems.
 
-func sample_cell_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> Dictionary: # Resolves the same candidate sequence cooperatively.
+class PendingPlan extends RefCounted:
+    signal finished(result: Dictionary)
+
+var _pending_plans: Dictionary[Vector2i, PendingPlan] = {}
+
+func sample_cell_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> Dictionary:
+    if _cache.has(cell): return _cache[cell]
+    var owner: Node = scheduler.active_owner
+    var priority: int = scheduler.active_priority
+    if _pending_plans.has(cell):
+        var shared: Dictionary = await _pending_plans[cell].finished
+        scheduler.active_owner = owner if is_instance_valid(owner) else null
+        scheduler.active_priority = priority
+        return shared
+    var pending := PendingPlan.new()
+    _pending_plans[cell] = pending
+    var result: Dictionary = await _sample_cell_incremental(cell, scheduler)
+    _pending_plans.erase(cell)
+    pending.finished.emit(result)
+    scheduler.active_owner = owner if is_instance_valid(owner) else null
+    scheduler.active_priority = priority
+    return result
+
+func _sample_cell_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> Dictionary: # Resolves the same candidate sequence cooperatively.
     if _cache.has(cell): return _cache[cell] # Reuses already completed plans.
     var rng: RandomNumberGenerator = _random(cell) # Matches synchronous random consumption exactly.
     var result: Dictionary = {} # Retains an explicitly rejected province.
@@ -57,15 +98,24 @@ func sample_cell_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> 
     return result # Returns the completed deterministic result.
 
 func prepare_area(area: Rect2, scheduler: GenerationScheduler) -> void: # Prepares temple reservations before asynchronous decoration sampling.
-    var expanded: Rect2 = area.grow(CLEARING_RADIUS) # Includes temple clearings close to the requested scenery area.
+    var expanded: Rect2 = area.grow(CLEARING_RADIUS + 32.0) # Includes scenery padding as well as the monument clearing.
     var first: Vector2i = Vector2i((expanded.position / CELL_SIZE).floor()) # Resolves the first relevant temple province.
     var last: Vector2i = Vector2i((expanded.end / CELL_SIZE).floor()) # Resolves the last relevant temple province.
     for z: int in range(first.y, last.y + 1): # Visits every intersecting province row.
         for x: int in range(first.x, last.x + 1): # Visits every intersecting province column.
-            await sample_cell_incremental(Vector2i(x, z), scheduler) # Budgets temple planning before scenery exclusion queries.
+            var cell := Vector2i(x, z)
+            if _may_reserve(expanded, cell):
+                await sample_cell_incremental(cell, scheduler) # Only resolve provinces that could actually obstruct this scenery.
 
 func is_clearing(point: Vector2, padding: float = 0.0) -> bool: # Reports whether scenery would intrude on an accepted temple reservation.
     var cell: Vector2i = Vector2i((point / CELL_SIZE).floor()) # Resolves the point's temple province.
+    if not _cache.has(cell):
+        var potential: bool = false
+        for site: Vector2 in _possible_sites(cell):
+            if point.distance_squared_to(site) < pow(CLEARING_RADIUS + padding, 2.0):
+                potential = true
+                break
+        if not potential: return false
     var definition: Dictionary = sample_cell(cell) # Reuses its completed deterministic plan.
     return not definition.is_empty() and point.distance_squared_to(definition["position"]) < pow(CLEARING_RADIUS + padding, 2.0) # Keeps the monument and approach unobstructed.
 
