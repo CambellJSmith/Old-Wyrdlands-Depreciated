@@ -90,7 +90,7 @@ func _assign_shadow() -> void:
         var route: Array[Vector2] = [Vector2(-12, -77), Vector2(12, -77), Vector2(12, -74), Vector2(-12, -74)]
         shadow = city._npc(12, "royal_shadow", state().city_seed + 901100, route, 0)
     shadow.get_social_record()[NpcAdventureCompanion.ROYAL_ASSIGNMENT_KEY] = true
-    shadow.set_affection(NpcAdventureCompanion.ROYAL_AFFECTION_THRESHOLD)
+    NpcAdventureCompanion.update_royal_recruitment(shadow, shadow.get_social_record())
 
 func _begin_defense() -> bool:
     if not state().defend(): return false

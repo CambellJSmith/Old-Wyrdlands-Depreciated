@@ -146,7 +146,7 @@ func run() -> void:
             if child is Villager and child.role == "royal_shadow": shadow = child as Villager
         assert(shadow.role == "royal_shadow" and not shadow.health.is_dead())
     assert(permission_events == [true], "The king must notify every loaded temple when granting permission")
-    assert(shadow.get_affection() == 90)
+    assert(shadow.get_affection() == NpcAdventureCompanion.AFFECTION_THRESHOLD + 1.0)
     assert(shadow.can_adventure_with_player(_player) and not shadow.is_adventuring_with_player())
     assert(menu._response.text == RoyalSiegeDirector.PERMISSION)
     assert(_story.progress.royal.stage == RoyalPermissionState.Stage.PERMITTED)
@@ -168,7 +168,7 @@ func run() -> void:
     assert(_save.save_slot("quick"))
     var shadow_record: Dictionary = _save.read_slot("quick").loot[shadow.get_social_record().npc_id]
     assert(shadow_record[NpcAdventureCompanion.ROYAL_ASSIGNMENT_KEY] and shadow_record[NpcAdventureCompanion.RECORD_KEY])
-    assert(shadow_record.affection.get_score() == 90)
+    assert(shadow_record.affection.get_score() == NpcAdventureCompanion.AFFECTION_THRESHOLD + 1.0)
     await _cities.leave()
     assert(is_instance_valid(shadow) and shadow.is_adventuring_with_player())
     _game.free()
