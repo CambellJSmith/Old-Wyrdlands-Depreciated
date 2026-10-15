@@ -38,7 +38,7 @@ func run() -> void: # Verify bounded idle work and immediate hostility reactions
     actor.add_child(combat) # Attach combat to the observer.
     combat.configure(actor, affection, actor.vitality) # Bind actor state and signals.
     combat._selection_timer = 0.0 # Begin a deterministic cadence observation window.
-    for step: int in range(100): # Simulate idle ticks without real-time waiting.
+    for step in range(100): # Simulate idle ticks without real-time waiting.
         assert(not combat.tick(0.01), "Peaceful actor entered combat") # Preserve peaceful behaviour.
     assert(combat.searches >= 4 and combat.searches <= 5, "Targetless perception ignored its interval") # Reject per-tick search regressions.
     NearbyActorIndex.invalidate() # Refresh the fixture's current spatial membership.
@@ -50,7 +50,7 @@ func run() -> void: # Verify bounded idle work and immediate hostility reactions
     assert(not combat.tick(0.01) and not combat.attacking, "Pacification retained an attack") # Cancel pending damage immediately.
     var previous_searches: int = combat.searches # Record work before death.
     actor.vitality.set_health(0.0) # Make the observer unavailable for combat.
-    for step: int in range(100): combat.tick(0.01) # Exercise repeated corpse updates.
+    for step in range(100): combat.tick(0.01) # Exercise repeated corpse updates.
     assert(combat.searches == previous_searches, "Dead actor performed perception work") # Skip useless corpse searches.
     scene.queue_free() # Release test actors.
     await process_frame # Complete queued teardown.
