@@ -96,7 +96,7 @@ func _confirm_wait() -> void: # Advances authoritative world time by the selecte
         set_open(false) # Returns control instead of trapping the player in an unusable overlay.
         return # Leaves world time unchanged.
     var wait_hours: float = float(roundi(_hours_slider.value)) # Resolves the selected whole-hour duration once for the authoritative update.
-    _cycle.set_time_of_day_hours(_cycle.get_time_of_day_hours() + wait_hours) # Advances the one authoritative world clock for both ordinary waiting and bedroll rest.
+    _cycle.advance_hours(wait_hours) # Advances the one authoritative world clock for both ordinary waiting and bedroll rest.
     set_open(false) # Returns gameplay input after the skip is complete.
 
 func _on_hours_changed(_value: float) -> void: # Refreshes text whenever the native slider selection changes.

@@ -61,6 +61,8 @@ static func valid_state(s: Variant) -> bool: # Validate a private decoded snapsh
     if not s.position is Vector3 or not s.inventory is Array or not s.equipment is String or not s.vitals is Array or (vitals_size != 6 and vitals_size != 7 and vitals_size != 8) or not s.loot is Dictionary or not s.shrines is Dictionary: return false # Accept legacy vitals arrays plus the current XP-threshold format.
     for n in [s.yaw,s.pitch,s.time,s.time_speed]+s.vitals: # Validate every persisted entry before accepting the snapshot.
         if not (n is int or n is float) or not is_finite(n): return false # Reject incompatible or malformed saved state.
+    var world_hours: Variant = s.get("world_hours", 0.0)
+    if not (world_hours is int or world_hours is float) or not is_finite(float(world_hours)) or float(world_hours) < 0.0: return false
     if s.time < 0 or s.time >= 24 or s.time_speed < 0 or s.time_speed > DayNightCycle.MAXIMUM_SPEED_MULTIPLIER: return false # Reject incompatible or malformed saved state.
     for i in [0,2,4]: # Validate every persisted entry before accepting the snapshot.
         if s.vitals[i+1] <= 0 or s.vitals[i] < 0 or s.vitals[i] > s.vitals[i+1]: return false # Reject incompatible or malformed saved state.
