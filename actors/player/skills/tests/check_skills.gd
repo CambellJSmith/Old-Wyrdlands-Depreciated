@@ -96,6 +96,7 @@ func run() -> void:
     assert(canvas.pan == Vector2.ZERO)
     canvas.pan = Vector2(10000, 10000)
     canvas.refresh()
+    canvas._buttons["heartfire"].release_focus()
     canvas._buttons["heartfire"].grab_focus()
     assert(Rect2(Vector2.ZERO, canvas.size).has_point(canvas.point(SkillCatalogue.definition("heartfire").position)))
     menu._skill_screen.finish()
