@@ -687,9 +687,9 @@ func set_affection(value: float): affection.set_score(value)
 func change_affection(amount: float): affection.change_score(amount)
 
 func can_adventure_with_player(player: FirstPersonPlayer) -> bool: # Expose recruitment eligibility without leaking component persistence to dialogue.
-    return adventure != null and adventure.can_join(player) # Require the dedicated component and its strict affection gate.
+    return String(home_definition.get("business", "")).is_empty() and adventure != null and adventure.can_join(player) # Require the dedicated component and its strict affection gate.
 func start_adventuring_with_player(player: FirstPersonPlayer) -> bool: # Transition an eligible NPC from authored route travel into player-party following.
-    if adventure == null or not adventure.join(player): # Let the component validate and persist the membership change atomically.
+    if not can_adventure_with_player(player) or not adventure.join(player): # Let the component validate and persist the membership change atomically.
         return false # Leave patrol state untouched after a rejected request.
     follow_leader = null # Detach generated NPC formations so the player becomes the sole movement leader.
     _wait = 0.0 # Cancel patrol waiting immediately after recruitment.
@@ -864,6 +864,8 @@ func set_encounter_destination(point: Vector2) -> void: # Steer a dedicated radi
 func set_household_home(definition: Dictionary) -> void: # Associate an existing ready resident with its real generated home.
     home_definition = definition.duplicate(true) # Retain independent ownership facts without keeping exterior nodes alive.
     if home_definition.is_empty() or health == null: return # Leave visitors, patrols and uninitialized actors unchanged.
+    if not String(home_definition.get("business", "")).is_empty() and adventure != null and adventure.is_active():
+        adventure.leave(false) # Restore an older recruited shopkeeper to their permanent business.
     if home_routine != null: return # Preserve an already configured household routine.
     home_routine = NpcHouseholdRoutine.new() # Compose one lightweight actor-local behavior.
     home_routine.configure(self, home_definition, _loot_record) # Restore the same persistent resident into its original household.

@@ -11,6 +11,7 @@ static func assign_town(residents: Array[Dictionary], town: Dictionary) -> Array
     var tower: int = -1 # Retain the wizard's validated tower plot.
     for index: int in range(town.houses.size()): # Inspect the existing generated household list.
         if int(town.houses[index].recipe.resolve().layout) == HouseRecipe.Layout.WIZARD_TOWER: tower = index # Reserve the magical plot for its appropriate inhabitant.
+        elif not town.houses[index].recipe.business.is_empty(): ordinary.push_front(index)
         else: ordinary.append(index) # Keep ordinary residents out of the wizard's private bedroom.
     var count: int = 0 # Assign domestic residents deterministically in population order.
     for resident: Dictionary in residents: # Preserve resident seeds, inventory identities and authored routes.

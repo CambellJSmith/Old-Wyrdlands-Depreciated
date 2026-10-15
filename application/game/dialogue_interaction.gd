@@ -15,6 +15,8 @@ const LEAVE_PARTY_TOPIC_LABEL: String = "Leave My Party" # Present an explicit w
 @onready var _prompt: Label = $Prompt # Resolve the authored interaction prompt.
 var _encounter_accepted: bool = false # Preserve a completed friendly exchange until the player dismisses its confirmation.
 var _encounter_definition: Dictionary = {} # Retain the current unsolicited event decision until resolution.
+var _shopping: bool = false
+var _shop_quote: Dictionary = {}
 var _wizard_lesson_definition: Dictionary = {} # Retain a wizard-only paid teaching decision independently from radiant event state.
 var _adventure_definition: Dictionary = {} # Retain a player-party invitation independently from radiant and teaching decisions.
 var _bounty_definition: Dictionary = {} # Retain hunt acceptance and original-source reward decisions independently from other transactions.
@@ -67,7 +69,10 @@ func _input(event: InputEvent) -> void: # Handle conversation-only controls befo
     if _context.is_empty() or (event is InputEventKey and event.echo): # Ignore input outside an active conversation or from repetition.
         return # Leave ordinary gameplay input routing unchanged.
     if event.is_action_pressed("ui_cancel") or event.is_action_pressed("Button_B") or event.is_action_pressed("Interact") or event.is_action_pressed("Inventory"): # Support the mapped conversation exit controls.
-        if (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and not _bounty_definition.is_empty(): # Let bounty refusal return to the surrounding ordinary conversation.
+        if (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and _shopping:
+            if not _shop_quote.is_empty(): _show_shop()
+            else: _leave_shop()
+        elif (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and not _bounty_definition.is_empty(): # Let bounty refusal return to the surrounding ordinary conversation.
             _leave_bounty() # Preserve quoted terms without accepting work or claiming a reward.
         elif (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and not _adventure_definition.is_empty(): # Let a declined recruitment decision return to ordinary conversation.
             _leave_adventure_invitation() # Keep the speaker reserved and restore root topics without changing party state.
@@ -122,6 +127,8 @@ func close_dialogue() -> void: # Restore gameplay after every conversation exit 
     var event_accepted: bool = _encounter_accepted # Preserve completed friendly consent when its confirmation closes.
     _encounter_accepted = false # Reset completion state before callbacks can open another conversation.
     _encounter_definition.clear() # Prevent duplicate radiant consent resolution or reentrant callbacks.
+    _shopping = false
+    _shop_quote.clear()
     _wizard_lesson_definition.clear() # Release any pending teaching display without altering the wizard's persistent quote.
     _adventure_definition.clear() # Release any pending recruitment display without changing party membership.
     _bounty_definition.clear() # Release displayed terms without changing accepted bounty ownership.
@@ -158,6 +165,16 @@ func _speak(topic: String) -> void: # Respond to a selected authored player phra
     if not _speaker_valid(): # Revalidate after an actor dies or unloads between frames.
         close_dialogue() # Release ownership instead of displaying a stale response.
         return # Stop the invalid conversation.
+    if _shopping:
+        if not _shop_quote.is_empty(): return
+        if topic == ShopService.BACK: _leave_shop()
+        elif topic.begins_with(ShopService.ITEM_PREFIX) and ShopService.choices(_speaker).has(topic):
+            _shop_quote = ShopService.quote(_speaker, StringName(topic.trim_prefix(ShopService.ITEM_PREFIX)))
+            if not _shop_quote.is_empty(): _menu.present_encounter(_shop_quote)
+        return
+    if topic == ShopService.TOPIC:
+        if _path.is_empty() and _choices_for().has(topic): _show_shop()
+        return
     if not _encounter_definition.is_empty() or not _wizard_lesson_definition.is_empty() or not _adventure_definition.is_empty() or not _bounty_definition.is_empty(): # Keep explicit decisions isolated from stale casual controls.
         return # Preserve the pending transaction until it is resolved or declined.
     var current: String = _path.back() if not _path.is_empty() else "" # Resolve the actual current authored branch.
@@ -197,6 +214,9 @@ func _speak(topic: String) -> void: # Respond to a selected authored player phra
     _menu.present_choices(_choices_for(topic), true, str(DialoguePaths.LABELS.get(topic, DialoguePhrases.TOPICS.get(topic, "Conversation")))) # Present related follow-up questions through native reusable buttons.
 
 func _back_subject() -> void: # Restore a previously selected casual subject without rerolling its reply.
+    if _shopping:
+        _leave_shop()
+        return
     if _path.is_empty() or not _encounter_definition.is_empty() or not _wizard_lesson_definition.is_empty() or not _adventure_definition.is_empty() or not _bounty_definition.is_empty(): # Keep branch navigation outside transactional decisions.
         return # Keep explicit consent and closed conversations unchanged.
     if not _speaker_valid(): # Respect death, combat, distance and streaming during navigation.
@@ -226,6 +246,10 @@ func _choices_for(topic: String = "") -> Dictionary: # Compose ordinary authored
             choices[ADVENTURE_TOPIC_ID] = ADVENTURE_TOPIC_LABEL # Append the party invitation after ordinary authored subjects.
         if WizardLessonService.can_offer(_speaker, _player_caster()): # Preserve independent wizard teaching eligibility beside party actions.
             choices[WizardLessonService.TOPIC_ID] = WizardLessonService.TOPIC_LABEL # Append the transaction action after ordinary human conversation choices.
+        if ShopService.can_offer(_speaker):
+            var shop_choices: Dictionary = {ShopService.TOPIC:"Browse Wares"}
+            shop_choices.merge(choices)
+            choices = shop_choices
         var story: LocketStory = _locket_story()
         var story_label: String = story.topic_for(_speaker, _player.get_node("PlayerInventory") as PlayerInventory) if story != null else ""
         if not story_label.is_empty():
@@ -393,7 +417,34 @@ func _resolve_wizard_lesson(accepted: bool) -> void: # Settle wizard teaching se
     _wizard_lesson_definition.clear() # Make stale acceptance impossible after irreversible learning succeeds.
     _menu.present_encounter_result(success_text) # Confirm permanent learning before the player dismisses the conversation.
 
+func _show_shop(message: String = "Choose Something From My Wares.") -> void:
+    _shopping = true
+    _shop_quote.clear()
+    _menu.show_response(message)
+    _menu.present_choices(ShopService.choices(_speaker), true, SettlementBusinesses.title(ShopService.kind(_speaker)))
+
+func _leave_shop() -> void:
+    _shopping = false
+    _shop_quote.clear()
+    _menu.show_response(_opening_line)
+    _menu.present_choices(_choices_for(), false)
+
+func _resolve_shop(accepted: bool) -> void:
+    if _shop_quote.is_empty(): return
+    if not _speaker_valid():
+        close_dialogue()
+        return
+    if not accepted:
+        _show_shop()
+        return
+    var outcome: Dictionary = ShopService.buy(_speaker, _player.get_node("PlayerInventory") as PlayerInventory, _shop_quote)
+    if outcome.success: _show_shop(String(outcome.message))
+    else: _menu.show_response(String(outcome.message))
+
 func _resolve_encounter(accepted: bool) -> void: # Apply explicit consent exactly once before releasing or continuing the conversation.
+    if _shopping:
+        _resolve_shop(accepted)
+        return
     if not _bounty_definition.is_empty(): # Keep local hunts and rewards independent from radiant inventory exchanges.
         _resolve_bounty(accepted) # Route the shared native controls to this original speaker's contract.
         return # Emit no unrelated radiant event completion for a bounty action.
