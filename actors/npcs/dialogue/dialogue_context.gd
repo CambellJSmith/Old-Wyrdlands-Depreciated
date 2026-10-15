@@ -6,6 +6,8 @@ const HUMAN_BASE_DIALOGUE_CLASSES: Array[String] = ["human", "orc", "ghost", "wi
 static func build(npc: Villager, terrain: InfiniteTerrain, cycle: DayNightCycle) -> Dictionary: # Resolve shared context for every dialogue-capable NPC in populated spaces.
     var dialogue_class: String = dialogue_class_for_model(npc.model_index) # Preserve visible authored class separately from relationship grouping and base dialogue species.
     var context: Dictionary = {"species": base_dialogue_species_for_class(dialogue_class), "relationship_species": npc.get_relationship_species(), "dialogue_class": dialogue_class, "dialogue_species": dialogue_class, "role": npc.role, "occupation": npc.role.trim_prefix("radiant_").replace("_", " "), "affection": npc.get_affection(), "time_of_day": "day"} # Keep the shared layer human while retaining social identity and class flavour independently.
+    var occupation: String = String(npc.home_definition.get("occupation", ""))
+    if not occupation.is_empty(): context["occupation"] = occupation
     if cycle != null: # Use the actual world clock when present.
         var hour: float = cycle.get_time_of_day_hours() # Resolve the current world hour.
         context["clock_time"] = cycle.get_formatted_time() # Preserve the game's time display format.

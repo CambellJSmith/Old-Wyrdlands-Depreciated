@@ -84,6 +84,14 @@ func run():
     while travel.busy: await process_frame
     var city := travel.active
     assert(city.house_count == 52 and city.resident_count == 52)
+    assert(city.business_count == SettlementBusinesses.KINDS.size())
+    var business_kinds: Dictionary = {}
+    var bakery: Node3D
+    for building: Node in city.get_children():
+        if building.has_meta("business_kind"):
+            business_kinds[building.get_meta("business_kind")] = true
+            if building.get_meta("business_kind") == "bakery": bakery = building as Node3D
+    assert(business_kinds.size() == 10 and bakery != null)
     assert(city.king_count == 1 and city.knight_count == 6 and city.shadow_count == 1 and city.wizard_count == 1)
     var scenery_batches := 0
     for child in city.get_children():
@@ -140,6 +148,21 @@ func run():
     wizard.affection.score = 82 # Mark the wizard's saved relationship for reconstruction.
     save.ready_to_save = true
     save.folder = "/tmp/upper-sky-city-save-%d"%Time.get_ticks_usec()
+    var previous_position: Vector3 = player.global_position
+    player.global_position = interiors._exterior_door(bakery)
+    assert(interiors._nearest_building() == bakery)
+    await interiors._enter_room(bakery)
+    assert(interiors._active_room.name == SettlementBusinesses.title("bakery"))
+    assert(save.snapshot().city.room.house == String(bakery.name))
+    var baker_found: bool = false
+    for resident: Dictionary in interiors._household_residents._residents:
+        var actor: Villager = resident.actor as Villager
+        if actor.home_definition.get("business", "") == "bakery":
+            baker_found = true
+            assert(DialogueContext.build(actor, terrain, null).occupation == "baker")
+    assert(baker_found)
+    await interiors._leave_room()
+    player.global_position = previous_position
     assert(save.save_slot("quick"))
     var disk := save.read_slot("quick")
     assert(disk.city.cell == snapshot.city.cell and disk.city.position == snapshot.city.position)

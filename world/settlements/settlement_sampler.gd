@@ -143,6 +143,7 @@ func _profile_make_town(centre: Vector2, yaw: float, seed_value: int, ground_che
     if houses.size() < MIN_TOWN_HOUSES:
         return {}
     WizardTowerPlacement.add_to_town(houses, seed_value) # Give each accepted town one tower on a conservative already validated plot.
+    SettlementBusinesses.assign_town(houses, seed_value)
     return {"position":centre,"height":ground_height(centre),"yaw":yaw,"seed":seed_value,"houses":houses,"radius":86.0}
 
 static func house_bounds(recipe: HouseRecipe) -> Rect2:
@@ -409,6 +410,7 @@ func make_town_incremental(centre: Vector2, yaw: float, seed_value: int, ground_
     if houses.size() < MIN_TOWN_HOUSES:
         return {}
     WizardTowerPlacement.add_to_town(houses, seed_value) # Give each accepted town one tower on a conservative already validated plot.
+    SettlementBusinesses.assign_town(houses, seed_value)
     return {"position":centre,"height":ground_height(centre),"yaw":yaw,"seed":seed_value,"houses":houses,"radius":86.0}
 
 func sample_town_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> Dictionary:

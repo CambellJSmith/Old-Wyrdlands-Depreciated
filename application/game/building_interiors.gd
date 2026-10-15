@@ -81,7 +81,7 @@ func _enter_room(exterior: Node3D) -> void:
     if population != null: population.prepare_household(exterior, String(parameters.interior_key)) # Admit appropriate existing residents before suspending their source subtree.
     _exterior_state.suspend(get_parent(), _player) # Keep outdoor streaming and actors at the retained entrance rather than the interior origin.
     var loading: LoadingScreen = get_node_or_null("../LoadingScreen") # Resolve the existing loading overlay independently from exterior suspension.
-    if loading != null: await loading.begin("Entering building…") # Present travel after its exterior state is protected.
+    if loading != null: await loading.begin("Entering %s…" % String(exterior.get_meta("building_title", "building"))) # Present travel after its exterior state is protected.
     _active_room = _build_room(parameters)
     add_child(_active_room)
     _household_residents = HouseholdInteriorResidents.new() # Observe this home's existing occupants without spawning clones.
