@@ -101,15 +101,7 @@ func build(source: Dictionary) -> void:
         guard.set_household_home(CastleResidence.home(keep, "royal_guard" if i < 2 else "city_guard", i))
         knight_count += 1
         await get_tree().process_frame
-    # A fountain, stalls and benches give the square a purpose without blocking its streets.
-    CityGeometry.box(self,Vector3(5,1.2,5),Vector3(12,.6,12),CityGeometry.STONE)
-    CityGeometry.box(self,Vector3(4,.1,4),Vector3(12,1.25,12),Color(.16,.42,.5),false)
-    obstacles.append(Rect2(9,9,6,6))
-    for x in [-12,12]:
-        CityGeometry.box(self,Vector3(5,1,2),Vector3(x,.5,-12),CityGeometry.WOOD)
-        CityGeometry.box(self,Vector3(6,.15,3),Vector3(x,2.5,-12),Color(.55,.17,.12),false)
-        for side in [-1,1]: CityGeometry.box(self,Vector3(.12,2.5,.12),Vector3(x+side*2.5,1.25,-12),CityGeometry.WOOD,false)
-        obstacles.append(Rect2(x-3,-14,6,4))
+    CityMarket.build(self, obstacles)
     var chest := LootChest.new()
     chest.loot_key = "city:%d:castle"%source.seed
     chest.seed_value = source.seed
