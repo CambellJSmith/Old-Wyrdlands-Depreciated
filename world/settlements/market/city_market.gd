@@ -156,6 +156,6 @@ static func _sign(root: Node3D, title: String, value: String, point: Vector3, ya
     sign.position = point
     sign.rotation.y = yaw
     sign.font_size = font_size
-    sign.pixel_size = 0.003
+    sign.pixel_size = 0.0045
     sign.modulate = Color("f2e1bc")
     root.add_child(sign)
