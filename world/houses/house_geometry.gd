@@ -53,6 +53,7 @@ func build(recipe: HouseRecipe, collisions: bool = true) -> Node3D:
     if _parameters["chimney"]:
         _chimney(w, d, floors)
     _flush()
+    BusinessFront.build(_root, _parameters)
     return _root
 
 func _palette(index: int):
@@ -750,4 +751,11 @@ func build_incremental(recipe: HouseRecipe, collisions: bool, scheduler: Generat
     if not await scheduler.checkpoint():
         _root.free()
         return null
+    if not String(_parameters.get("business", "")).is_empty():
+        if not await scheduler.operation_checkpoint():
+            _root.free()
+            return null
+        var business_started: int = Time.get_ticks_usec()
+        BusinessFront.build(_root, _parameters)
+        scheduler.record_operation(business_started)
     return _root

@@ -10,6 +10,7 @@ var resident_count := 0
 var knight_count := 0
 var king_count := 0
 var shadow_count := 0
+var business_count: int = 0
 var wizard_count: int = 0 # Track the persistent wizard available in the central square.
 
 func build(source: Dictionary) -> void:
@@ -47,6 +48,7 @@ func build(source: Dictionary) -> void:
             recipe.wall_style = rng.randi_range(1,4)
             recipe.roof_style = HouseRecipe.RoofStyle.THATCH if rng.randf() < .25 else HouseRecipe.RoofStyle.SLATE
             if WizardTowerPlacement.is_city_plot(Vector2(x, z)): WizardTowerPlacement.configure(recipe) # Replace a residential plot with one wizard tower while preserving block bounds and existing resident identities.
+            if (absi(x) <= 36 or absi(z) <= 36) and SettlementBusinesses.assign_city(recipe, business_count): business_count += 1
             var house := HouseGeometry.new().build(recipe)
             house.name = "CityHouse_%d" % house_count
             house.position = Vector3(x,0,z)

@@ -7,6 +7,11 @@ enum Layout { RANDOM, COTTAGE, LONGHALL, L_SHAPED, CROSS, JETTIED, TOWER, WIZARD
 enum WallStyle { RANDOM, STONE, BRICK, WOOD, TIMBER_FRAME }
 enum RoofStyle { RANDOM, SLATE, THATCH }
 
+@export var business: String = "":
+    set(value):
+        business = value
+        emit_changed()
+
 @export var seed_value: int = 1:
     set(value):
         seed_value = value
@@ -79,7 +84,7 @@ func resolve() -> Dictionary:
     w = clampf(width, 4.0, 14.0) if width > 0 else w
     d = clampf(depth, 4.0, 18.0) if depth > 0 else d
     levels = clampi(floors, 1, 3) if floors > 0 else levels
-    return {
+    var result: Dictionary = {
         "seed": seed_value, "layout": shape, "wall": walls, "roof": roof,
         "width": w, "depth": d, "floors": levels,
         "floor_height": 4.4 if shape == Layout.WIZARD_TOWER else rng.randf_range(2.55, 2.95), # Give wizard towers tall storeys while retaining existing ordinary recipe rules.
@@ -89,3 +94,6 @@ func resolve() -> Dictionary:
         "chimney": include_chimney and shape != Layout.WIZARD_TOWER, "porch": include_porch and shape != Layout.WIZARD_TOWER and rng.randf() < .7, # Keep the wizard spire and compact entrance unobstructed.
         "palette": rng.randi_range(0, 3),
     }
+
+    if not business.is_empty(): result["business"] = business
+    return result

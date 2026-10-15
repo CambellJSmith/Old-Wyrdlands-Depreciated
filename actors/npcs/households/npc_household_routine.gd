@@ -73,7 +73,7 @@ func tick(delta: float, interrupted: bool) -> bool: # Advance household intentio
     if _decision_elapsed >= 0.5: # Reconcile ordinary time, accelerated waiting and explicit time changes.
         _decision_elapsed = 0.0 # Restart the low-frequency decision interval.
         var clock: DayNightCycle = _actor.get_tree().get_first_node_in_group(DayNightCycle.GROUP_NAME) as DayNightCycle # Resolve the authoritative saved game clock.
-        var desired: String = NpcHouseholdSchedule.activity(clock.get_time_of_day_hours() if clock != null else 8.0, int(_actor.get_meta("spawn_seed", _actor._rng.seed)), bool(home.wizard), String(home.get("duty", "")), int(home.slot)) # Resolve a stable personal daily intention.
+        var desired: String = NpcHouseholdSchedule.activity(clock.get_time_of_day_hours() if clock != null else 8.0, int(_actor.get_meta("spawn_seed", _actor._rng.seed)), bool(home.wizard), String(home.get("duty", "")), int(home.slot), not String(home.get("business", "")).is_empty()) # Resolve a stable personal daily intention.
         if desired != _intention: # Start travel only when the daily intention actually changes.
             _intention = desired # Retain the current schedule choice.
             _retry_remaining = 0.0 # Admit a fresh route for the changed intention.
@@ -173,7 +173,7 @@ func _materialize() -> void: # Place logical indoor occupancy into its one actua
     _retry_remaining = 0.0 # Plan immediately against the newly observed real room instead of retaining an exterior retry delay.
     apply_visibility() # Show the same resident in its observed household.
     var clock: DayNightCycle = _actor.get_tree().get_first_node_in_group(DayNightCycle.GROUP_NAME) as DayNightCycle # Resolve the authoritative clock immediately for sleeping residents.
-    _intention = NpcHouseholdSchedule.activity(clock.get_time_of_day_hours() if clock != null else 8.0, int(_actor.get_meta("spawn_seed", _actor._rng.seed)), bool(home.wizard), String(home.get("duty", "")), int(home.slot)) # Reconcile saved activity with elapsed world time.
+    _intention = NpcHouseholdSchedule.activity(clock.get_time_of_day_hours() if clock != null else 8.0, int(_actor.get_meta("spawn_seed", _actor._rng.seed)), bool(home.wizard), String(home.get("duty", "")), int(home.slot), not String(home.get("business", "")).is_empty()) # Reconcile saved activity with elapsed world time.
     if _intention == "sleep" and String(saved.get("activity", "")) == "sleep" and not _record.health.is_dead(): # Restore an already-sleeping resident directly to their reserved mattress.
         _activity = _observer.reserve(_actor, "sleep", int(home.slot)) # Reclaim the resident's own stable bed.
         if not _activity.is_empty(): _settle() # Preserve the sleeping pose rather than making the resident re-enter from the door.

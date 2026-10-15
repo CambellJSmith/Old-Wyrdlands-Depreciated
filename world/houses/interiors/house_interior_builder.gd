@@ -4,7 +4,7 @@ class_name HouseInteriorBuilder # Keep interior generation independent from trav
 static func build(parameters: Dictionary, origin: Vector3 = Vector3.ZERO) -> Node3D: # Construct a deterministic connected and furnished house interior.
     var plan: Dictionary = HouseInteriorPlan.create(parameters) # Resolve actual room modules, floors, stairs and entrance circulation.
     var room: Node3D = Node3D.new() # Own the complete disposable interior scene.
-    room.name = "House Interior" # Identify the generated building interior clearly.
+    room.name = SettlementBusinesses.title(String(parameters.business)) if parameters.has("business") else "House Interior" # Identify the generated building interior clearly.
     room.position = origin # Place room-local geometry in the owner's actual travel space.
     room.set_meta("spawn_position", plan.spawn) # Expose the clear entrance position to the travel controller.
     room.set_meta("exit_position", plan.exit) # Restrict leaving to the actual exit door.
