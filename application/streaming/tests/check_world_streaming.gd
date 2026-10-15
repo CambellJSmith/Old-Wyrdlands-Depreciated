@@ -35,17 +35,22 @@ func run():
     # trees, rocks and ground cover must continue independently of its result.
     var barrier := BarrierJob.new()
     assert(scheduler.submit(scheduler,barrier.generate,func(_data): pass,true))
+    var started_us: int = Time.get_ticks_usec()
     var spawned := await wait_until(func(): return player.is_physics_processing() and terrain._chunks.size()>=9,10)
-    var spawn_world: Vector3 = terrain.local_to_world_position(player.global_position) # Verifies the actual collision-backed starting shoreline.
+    var spawn_world: Vector3 = terrain.local_to_world_position(player.global_position) # Verifies the actual collision-backed starting graveyard.
     var spawn_point: Vector2 = Vector2(spawn_world.x, spawn_world.z) # Samples authoritative absolute water coordinates.
     assert(not terrain.has_water_at(spawn_point), "Starting player must stand on dry planned terrain") # Prevents an overflooded or swimming startup.
-    assert(spawn_point.distance_to(WaterBodyPlan.STARTING_LAKE_CENTRE) < WaterBodyPlan.STARTING_LAKE_RADIUS + WaterBodyPlan.SHORE_WIDTH, "Starting shore must use its explicit basin") # Keeps the initial biome and its streaming workload deterministic.
+    assert(spawn_point.distance_to(GraveyardLayout.START_SPAWN) < 1.0, "New games must start beside the opened grave")
     player.set_fly_mode_enabled(true)
     var populated := await wait_until(func():
         var objects := counts(decorations)
         return terrain._chunks.size()>40 and objects.x>0 and objects.y>0 and game.get_node("GroundFlora")._chunks.size()>0 and game.get_node("DenseGroundCover")._applied_mask_revision>=0
     ,30)
     print("INITIAL terrain ",terrain._chunks.size()," decorations ",decorations._chunks.size()," trees/rocks ",counts(decorations))
+    var grass: DenseGroundCoverStreamer = game.get_node("DenseGroundCover")
+    print("POPULATED_WORLD_MS ", (Time.get_ticks_usec() - started_us) / 1000.0, " REGIONS ", grass._regions.size(), " INSTANCES ", grass.get_grass_statistics().instances)
+    var grass_ids: Array[int] = []
+    for region: MultiMeshInstance3D in grass._regions: grass_ids.append(region.multimesh.get_instance_id())
     var old_terrain := terrain._chunks.keys()
     var old_decor := decorations._chunks.keys()
     var world := terrain.local_to_world_position(player.global_position)
@@ -64,8 +69,13 @@ func run():
     ,35)
     print("MOVED terrain ",terrain._chunks.size()," decorations ",decorations._chunks.size()," trees/rocks ",counts(decorations))
     barrier.gate.post()
-    var grass: DenseGroundCoverStreamer = game.get_node("DenseGroundCover")
-    grass._profile__update_density_lods()
+    var grass_arrived: bool = await wait_until(func():
+        return grass._map_world_centre == Vector2(roundf(world.x / grass.RECENTER_STEP), roundf(world.z / grass.RECENTER_STEP)) * grass.RECENTER_STEP
+    , 30)
+    assert(grass_arrived, "Grass map did not catch up after travel")
+    assert(grass._regions.size() == 12)
+    for index: int in range(12): assert(grass._regions[index].multimesh.get_instance_id() == grass_ids[index])
+    grass._profile__update_clipmap()
     var ground_material: ShaderMaterial = terrain._mesh_builder._terrain_material
     assert(ground_material.get_shader_parameter("grass_detail_enabled"))
     assert(ground_material.get_shader_parameter("grass_map") == grass._terrain_texture)

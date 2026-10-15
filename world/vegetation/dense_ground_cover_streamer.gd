@@ -3,17 +3,17 @@ class_name DenseGroundCoverStreamer
 
 const GRASS_SHADER: Shader = preload("res://world/vegetation/dense_ground_cover.gdshader")
 
-const CARPET_SIZE: float = 320.0
-const HALF_CARPET_SIZE: float = 160.0
+const MAP_SIZE: float = 192.0
+const HALF_MAP_SIZE: float = MAP_SIZE * 0.5
 const PATCH_SPACING: float = 2.0
-const GRID_SIZE: int = 160
-const TILE_AXIS_COUNT: int = 10
-const TILE_GRID_SIZE: int = 16
-const TILE_SIZE: float = 32.0
+# Four independently culled quadrants per level. Coarse cells are subsets of
+# the same absolute 2 m lattice, so surviving clumps never slide at an LOD seam.
+const LEVEL_STRIDES: Array[int] = [1, 2, 4]
+const REGION_GRID_SIZES: Array[int] = [14, 13, 10]
 const TERRAIN_VERTEX_SPACING: float = 8.0
 const TERRAIN_MAP_BORDER_CELLS: int = 1
 const TERRAIN_MAP_BORDER: float = TERRAIN_VERTEX_SPACING * float(TERRAIN_MAP_BORDER_CELLS)
-const TERRAIN_MAP_RESOLUTION: int = 43
+const TERRAIN_MAP_RESOLUTION: int = 27
 const RECENTER_STEP: float = 32.0
 const REFRESH_INTERVAL: float = 0.12
 const PATCH_BLADE_COUNT: int = 12
@@ -35,15 +35,19 @@ var _coverage_noise: FastNoiseLite
 var _material: ShaderMaterial
 var _terrain_image: Image
 var _terrain_texture: ImageTexture
-var _tiles: Array[MultiMeshInstance3D] = []
+var _regions: Array[MultiMeshInstance3D] = []
 var _lod_meshes: Array[ArrayMesh] = []
-var _tile_lods: Array[int] = []
-var _carpet_world_centre: Vector2 = Vector2(INF, INF)
-var _carpet_world_origin: Vector2 = Vector2.ZERO
+var _region_levels: Array[int] = []
+var _region_materials: Array[ShaderMaterial] = []
+var _region_origins: Array[Vector2] = []
+var _minimum_height: float = -600.0
+var _maximum_height: float = 5800.0
+var _map_world_centre: Vector2 = Vector2(INF, INF)
+var _map_world_origin: Vector2 = Vector2.ZERO
 var _terrain_map_world_origin: Vector2 = Vector2.ZERO
 var _last_local_world_origin: Vector2 = Vector2(INF, INF)
 var _refresh_elapsed: float = 0.0
-var _tile_building = false
+var _clipmap_building = false
 var _map_building = false
 var _requested_centre = Vector2(INF,INF)
 var _initialized: bool = false
@@ -80,16 +84,15 @@ func _profile__process(delta: float) -> void:
 		return
 	if _terrain == null or _player == null:
 		return
+	# Rebase and follow the player every frame, independently of map generation.
+	_update_clipmap()
 	_refresh_elapsed += delta
-	if _refresh_elapsed < REFRESH_INTERVAL:
-		return
-	_refresh_elapsed = 0.0
-	_reposition_after_origin_change()
-	_recenter_if_needed()
-	_update_density_lods()
+	if _refresh_elapsed >= REFRESH_INTERVAL:
+		_refresh_elapsed = 0.0
+		_recenter_if_needed()
 
 func _try_initialize() -> void:
-	if _tile_building: return
+	if _clipmap_building: return
 	if _terrain == null or _player == null:
 		return
 	if _terrain.get_loaded_chunk_count() <= 0 or not _player.is_physics_processing():
@@ -101,15 +104,14 @@ func _try_initialize() -> void:
 	_material = ShaderMaterial.new()
 	_material.shader = GRASS_SHADER
 	_material.set_shader_parameter("terrain_map", _terrain_texture)
-	_material.set_shader_parameter("carpet_size", CARPET_SIZE)
 	_material.set_shader_parameter("patch_spacing", PATCH_SPACING)
 	_material.set_shader_parameter("terrain_vertex_spacing", TERRAIN_VERTEX_SPACING)
 	_material.set_shader_parameter("root_embed_depth", ROOT_EMBED_DEPTH)
 	if GenerationScheduler.instance != null:
-		_tile_building = true
-		_initialize_tiles_incremental(GenerationScheduler.instance)
+		_clipmap_building = true
+		_initialize_clipmap_incremental(GenerationScheduler.instance)
 		return
-	_create_tiles()
+	_create_clipmap()
 	_recenter_if_needed(true)
 	_initialized = true
 
@@ -126,18 +128,16 @@ func _recenter_if_needed(force_refresh: bool = false) -> void:
 			_map_building = true
 			_build_map_incremental(GenerationScheduler.instance)
 		return
-	_apply_carpet_origin(snapped_centre)
+	_apply_map_origin(snapped_centre)
 	_refresh_terrain_map()
 	_applied_mask_revision = _mask_revision
-	_reposition_tiles()
-	_update_density_lods()
+	_update_clipmap()
 
-func _apply_carpet_origin(centre: Vector2):
-	_carpet_world_centre = centre
-	_carpet_world_origin = centre-Vector2(HALF_CARPET_SIZE,HALF_CARPET_SIZE)
-	_terrain_map_world_origin = _carpet_world_origin-Vector2(TERRAIN_MAP_BORDER,TERRAIN_MAP_BORDER)
-	_material.set_shader_parameter("carpet_world_origin",_carpet_world_origin)
-	_material.set_shader_parameter("terrain_map_world_origin",_terrain_map_world_origin)
+func _apply_map_origin(centre: Vector2):
+	_map_world_centre = centre
+	_map_world_origin = centre-Vector2(HALF_MAP_SIZE,HALF_MAP_SIZE)
+	_terrain_map_world_origin = _map_world_origin-Vector2(TERRAIN_MAP_BORDER,TERRAIN_MAP_BORDER)
+	_set_shared_parameter("terrain_map_world_origin", _terrain_map_world_origin)
 
 func _build_map_incremental(scheduler: GenerationScheduler):
 	scheduler.active_owner = self
@@ -145,30 +145,31 @@ func _build_map_incremental(scheduler: GenerationScheduler):
 	while is_inside_tree():
 		var centre = _requested_centre
 		var revision := _mask_revision
-		var origin = centre-Vector2(HALF_CARPET_SIZE+TERRAIN_MAP_BORDER,HALF_CARPET_SIZE+TERRAIN_MAP_BORDER)
+		var origin = centre-Vector2(HALF_MAP_SIZE+TERRAIN_MAP_BORDER,HALF_MAP_SIZE+TERRAIN_MAP_BORDER)
 		var result = await _generate_map_incremental(origin,scheduler)
 		if result.is_empty():
 			if centre != _requested_centre or revision != _mask_revision: continue # Restart cancelled work using the latest request.
 			break # Stop when the owner or scheduler closes.
 		if centre != _requested_centre or revision != _mask_revision: continue
-		if not await scheduler.checkpoint(self): break
+		if not await scheduler.operation_checkpoint(self): break
 		if centre != _requested_centre or revision != _mask_revision: continue # Recheck freshness after the final scheduler yield.
-		_apply_carpet_origin(centre)
+		_apply_map_origin(centre)
 		_commit_map_samples(origin, result.heights, result.water) # Publish sample caches only with a complete current map.
 		_terrain_image = result.image
+		var upload_started: int = Time.get_ticks_usec()
 		_terrain_texture.update(_terrain_image)
+		scheduler.record_operation(upload_started)
 		_applied_mask_revision = revision
-		_update_tile_bounds(result.minimum,result.maximum)
-		_reposition_tiles()
-		_update_density_lods()
+		_update_region_bounds(result.minimum,result.maximum)
+		_update_clipmap()
 		break
 	_map_building = false
 
 func _on_paths_ready(cell: Vector2i):
 	if not _requested_centre.is_finite(): return
-	var carpet := Rect2(_requested_centre-Vector2.ONE*(HALF_CARPET_SIZE+TERRAIN_MAP_BORDER),Vector2.ONE*(CARPET_SIZE+TERRAIN_MAP_BORDER*2))
+	var map_area := Rect2(_requested_centre-Vector2.ONE*(HALF_MAP_SIZE+TERRAIN_MAP_BORDER),Vector2.ONE*(MAP_SIZE+TERRAIN_MAP_BORDER*2))
 	var area := Rect2(Vector2(cell)*WorldPathNetwork.CHUNK_SIZE,Vector2.ONE*WorldPathNetwork.CHUNK_SIZE)
-	if carpet.intersects(area.grow(32)):
+	if map_area.intersects(area.grow(32)):
 		if not _dirty_mask_areas.has(area.grow(32)): _dirty_mask_areas.append(area.grow(32)) # Coalesce repeated road notifications for the same neighborhood.
 		_mask_revision += 1 # Cancel any generation using an older road snapshot.
 
@@ -177,103 +178,98 @@ func _reposition_after_origin_change() -> void:
 	var signature: Vector2 = Vector2(local_world_origin.x, local_world_origin.z)
 	if signature.is_equal_approx(_last_local_world_origin):
 		return
-	_reposition_tiles()
+	_position_regions()
 
-func _reposition_tiles() -> void:
-	_material.set_shader_parameter("grass_world_origin", _terrain._world_origin_offset) # Keep shader roots absolute when tile transforms are rebased.
-	if _tiles.is_empty():
-		return
-	var local_origin: Vector3 = _terrain.world_to_local_position(Vector3(_carpet_world_origin.x, 0.0, _carpet_world_origin.y))
-	for tile_z: int in range(TILE_AXIS_COUNT):
-		for tile_x: int in range(TILE_AXIS_COUNT):
-			var tile_index: int = tile_z * TILE_AXIS_COUNT + tile_x
-			_tiles[tile_index].position = local_origin + Vector3(float(tile_x) * TILE_SIZE, 0.0, float(tile_z) * TILE_SIZE)
+func _position_regions() -> void:
+	if _terrain == null or _player == null: return
+	var world: Vector3 = _terrain.local_to_world_position(_player.global_position)
+	var point: Vector2 = Vector2(world.x, world.z)
+	var rebase: Vector2 = -_terrain._world_origin_offset
+	var rebased: bool = rebase != _last_local_world_origin
+	for index: int in range(_regions.size()):
+		var level: int = _region_levels[index]
+		var stride: int = LEVEL_STRIDES[level]
+		var width: int = REGION_GRID_SIZES[level]
+		var quadrant: Vector2 = Vector2(index % 2, (index % 4) / 2)
+		var centre_cell: Vector2 = (point / (PATCH_SPACING * stride)).floor() * stride
+		var cell_origin: Vector2 = centre_cell + (quadrant - Vector2.ONE) * width * stride
+		if cell_origin == _region_origins[index] and not rebased: continue
+		if cell_origin != _region_origins[index]:
+			_region_origins[index] = cell_origin
+			_region_materials[index].set_shader_parameter("region_cell_origin", cell_origin)
+		var local_origin: Vector3 = _terrain.world_to_local_position(Vector3(cell_origin.x * PATCH_SPACING, 0.0, cell_origin.y * PATCH_SPACING))
+		_regions[index].global_position = local_origin
 	var local_world_origin: Vector3 = _terrain.world_to_local_position(Vector3.ZERO)
 	_last_local_world_origin = Vector2(local_world_origin.x, local_world_origin.z)
 
-func _create_tiles() -> void:
-	_prepare_clump_meshes() # Prepare shared style geometry once before installing tiles.
-	var patch_mesh: ArrayMesh = _lod_meshes[0]
-	_tile_lods.clear()
-	# A shared shuffled order distributes each visible prefix across the tile.
-	var order: Array[int] = []
-	for i in range(TILE_GRID_SIZE*TILE_GRID_SIZE): order.append(i)
-	var rng = RandomNumberGenerator.new()
-	rng.seed = 9137
-	for i in range(order.size()-1,0,-1):
-		var j = rng.randi_range(0,i)
-		var swap = order[i]
-		order[i] = order[j]
-		order[j] = swap
-	_tiles.clear()
-	for tile_z: int in range(TILE_AXIS_COUNT):
-		for tile_x: int in range(TILE_AXIS_COUNT):
-			var multimesh: MultiMesh = MultiMesh.new()
-			multimesh.transform_format = MultiMesh.TRANSFORM_3D
-			multimesh.use_custom_data = true
-			multimesh.mesh = patch_mesh
-			multimesh.instance_count = TILE_GRID_SIZE * TILE_GRID_SIZE
-			var instance_index: int = 0
-			for local_z: int in range(TILE_GRID_SIZE):
-				for local_x: int in range(TILE_GRID_SIZE):
-					var shuffled = order[instance_index]
-					var sample_x = shuffled%TILE_GRID_SIZE
-					var sample_z: int = floori(float(shuffled)/TILE_GRID_SIZE)
-					var global_x: int = tile_x * TILE_GRID_SIZE + sample_x
-					var global_z: int = tile_z * TILE_GRID_SIZE + sample_z
-					var origin: Vector3 = Vector3((float(sample_x) + 0.5) * PATCH_SPACING, 0.0, (float(sample_z) + 0.5) * PATCH_SPACING)
-					multimesh.set_instance_transform(instance_index, Transform3D(Basis.IDENTITY, origin))
-					var sample_u: float = (float(global_x) + 0.5) / float(GRID_SIZE)
-					var sample_v: float = (float(global_z) + 0.5) / float(GRID_SIZE)
-					multimesh.set_instance_custom_data(instance_index, Color(sample_u, sample_v, 0.0, 0.0))
-					instance_index += 1
-			multimesh.custom_aabb = AABB(Vector3(-3.0, -600.0, -3.0), Vector3(TILE_SIZE + 6.0, 6400.0, TILE_SIZE + 6.0))
-			var tile: MultiMeshInstance3D = MultiMeshInstance3D.new()
-			tile.name = "GrassTile_%d_%d" % [tile_x, tile_z]
-			tile.multimesh = multimesh
-			tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			tile.extra_cull_margin = 3.0
-			add_child(tile)
-			_tiles.append(tile)
-			_tile_lods.append(-1)
+static func _identity_buffer(count: int) -> PackedFloat32Array:
+	# Godot 4.x row-major 3x4 transforms, uploaded once per permanent region.
+	var buffer: PackedFloat32Array = PackedFloat32Array()
+	buffer.resize(count * 12)
+	for index: int in range(count):
+		buffer[index * 12] = 1.0
+		buffer[index * 12 + 5] = 1.0
+		buffer[index * 12 + 10] = 1.0
+	return buffer
 
-func _update_density_lods() -> void:
-	# Timing scopes are inactive until a console recording begins.
+func _add_region(level: int, quadrant: int, buffer: PackedFloat32Array) -> void:
+	var width: int = REGION_GRID_SIZES[level]
+	var multimesh: MultiMesh = MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = _lod_meshes[level]
+	multimesh.instance_count = width * width
+	multimesh.buffer = buffer
+	var region: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	region.name = "GrassClipmap_%d_%d" % [level, quadrant]
+	region.multimesh = multimesh
+	region.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Ordinary material uniforms also work with Compatibility rendering.
+	var material: ShaderMaterial = _material.duplicate() as ShaderMaterial
+	material.set_shader_parameter("region_grid_width", width)
+	material.set_shader_parameter("region_stride", LEVEL_STRIDES[level])
+	material.set_shader_parameter("clipmap_level", level)
+	region.material_override = material
+	region.visible = false
+	add_child(region)
+	_regions.append(region)
+	_region_levels.append(level)
+	_region_materials.append(material)
+	_region_origins.append(Vector2(INF, INF))
+
+func _create_clipmap() -> void:
+	_prepare_clump_meshes()
+	for level: int in range(LEVEL_STRIDES.size()):
+		var buffer: PackedFloat32Array = _identity_buffer(REGION_GRID_SIZES[level] * REGION_GRID_SIZES[level])
+		for quadrant: int in range(4):
+			_add_region(level, quadrant, buffer)
+	_update_region_bounds(_minimum_height, _maximum_height)
+
+func _set_shared_parameter(parameter: StringName, value: Variant) -> void:
+	_material.set_shader_parameter(parameter, value)
+	for material: ShaderMaterial in _region_materials:
+		material.set_shader_parameter(parameter, value)
+
+func _update_clipmap() -> void:
 	if not RuntimeProfiler.recording:
-		_profile__update_density_lods()
+		_profile__update_clipmap()
 		return
-	var _profile_token = RuntimeProfiler.begin("grass.lod")
-	_profile__update_density_lods()
-	RuntimeProfiler.end(_profile_token)
+	var token: int = RuntimeProfiler.begin("grass.clipmap")
+	_profile__update_clipmap()
+	RuntimeProfiler.end(token)
 
-func _profile__update_density_lods() -> void:
-	var player_world = _terrain.local_to_world_position(_player.global_position)
-	var point = Vector2(player_world.x,player_world.z)
-	_material.set_shader_parameter("player_world_position",point)
+func _profile__update_clipmap() -> void:
+	_position_regions()
+	var world: Vector3 = _terrain.local_to_world_position(_player.global_position)
+	var point: Vector2 = Vector2(world.x, world.z)
+	_set_shared_parameter("player_world_position", point)
 	var ground_material: ShaderMaterial = _terrain._mesh_builder._terrain_material
-	ground_material.set_shader_parameter("grass_player_position",point)
-	ground_material.set_shader_parameter("grass_world_origin",_terrain._world_origin_offset)
-	ground_material.set_shader_parameter("grass_map_origin",_terrain_map_world_origin)
-	ground_material.set_shader_parameter("grass_map",_terrain_texture)
-	ground_material.set_shader_parameter("grass_detail_enabled",_applied_mask_revision>=0)
-	for z in range(TILE_AXIS_COUNT):
-		for x in range(TILE_AXIS_COUNT):
-			var index = z*TILE_AXIS_COUNT+x
-			var bounds = Rect2(_carpet_world_origin+Vector2(x,z)*TILE_SIZE,Vector2.ONE*TILE_SIZE)
-			var closest = point.clamp(bounds.position,bounds.end)
-			var distance = point.distance_to(closest)
-			var lod = 0 if distance < 25 else (1 if distance < 45 else (2 if distance < 70 else 3))
-			# Hysteresis prevents oscillation when standing at a density boundary.
-			var previous = _tile_lods[index]
-			if previous >= 0 and previous != lod:
-				var boundary: float = [25.0,45.0,70.0][mini(previous,lod)]
-				if absf(distance-boundary) < 5: lod = previous
-			if previous == lod: continue
-			var tile = _tiles[index]
-			tile.visible = lod < 3
-			tile.multimesh.visible_instance_count = [256,128,64,0][lod]
-			if lod < 3: tile.multimesh.mesh = _lod_meshes[lod]
-			_tile_lods[index] = lod
+	ground_material.set_shader_parameter("grass_player_position", point)
+	ground_material.set_shader_parameter("grass_world_origin", _terrain._world_origin_offset)
+	ground_material.set_shader_parameter("grass_map_origin", _terrain_map_world_origin)
+	ground_material.set_shader_parameter("grass_map", _terrain_texture)
+	ground_material.set_shader_parameter("grass_detail_enabled", _applied_mask_revision >= 0)
+	for region: MultiMeshInstance3D in _regions:
+		region.visible = _applied_mask_revision >= 0
 
 func _refresh_terrain_map() -> void:
 	# Timing scopes are inactive until a console recording begins.
@@ -351,23 +347,17 @@ func _profile__refresh_terrain_map() -> void:
 	_commit_map_samples(_terrain_map_world_origin, heights, water_levels) # Retain the completed synchronous terrain grid.
 	_terrain_image = image # Publish the complete staged coverage map.
 	_terrain_texture.update(_terrain_image)
-	_update_tile_bounds(minimum_height, maximum_height)
+	_update_region_bounds(minimum_height, maximum_height)
 
-func _update_tile_bounds(_minimum_height: float, _maximum_height: float) -> void:
-	for index in range(_tiles.size()):
-		var tile = _tiles[index]
-		var x: int = index%TILE_AXIS_COUNT
-		var z: int = floori(float(index)/TILE_AXIS_COUNT)
-		var low: float = INF
-		var high: float = -INF
-		# Each tile gets its own height bounds so hills cannot keep an entire
-		# carpet visible. Include the map's border for blades reaching outside.
-		for row in range(z*4,mini(z*4+7,TERRAIN_MAP_RESOLUTION)):
-			for column in range(x*4,mini(x*4+7,TERRAIN_MAP_RESOLUTION)):
-				var height = _terrain_image.get_pixel(column,row).r
-				low = minf(low,height)
-				high = maxf(high,height)
-		tile.multimesh.custom_aabb = AABB(Vector3(-3,low-3,-3),Vector3(TILE_SIZE+6,maxf(high-low+8,16),TILE_SIZE+6))
+func _update_region_bounds(minimum_height: float, maximum_height: float) -> void:
+	_minimum_height = minimum_height
+	_maximum_height = maximum_height
+	for index: int in range(_regions.size()):
+		var level: int = _region_levels[index]
+		var extent: float = REGION_GRID_SIZES[level] * LEVEL_STRIDES[level] * PATCH_SPACING
+		# Includes jitter, blade spread, maximum tall-grass growth and wind.
+		# Heights cover the committed map, the only area the shader can draw.
+		_regions[index].multimesh.custom_aabb = AABB(Vector3(-3.0, minimum_height - 3.0, -3.0), Vector3(extent + 6.0, maxf(maximum_height - minimum_height + 8.0, 16.0), extent + 6.0))
 
 func _sample_water_level_cached(position: Vector2, cache: Dictionary[Vector2i, float]) -> float:
 	var water_cell_size: float = TerrainConfiguration.CHUNK_SIZE / float(TerrainConfiguration.WATER_RESOLUTION - 1)
@@ -482,65 +472,22 @@ func _generate_map_incremental(origin: Vector2, scheduler: GenerationScheduler) 
 
 	return {"image":image,"minimum":minimum_height,"maximum":maximum_height,"heights":heights,"water":water_levels}
 
-func _create_tiles_incremental(scheduler: GenerationScheduler) -> void:
-	_prepare_clump_meshes() # Prepare shared style geometry once before installing tiles.
-	var patch_mesh: ArrayMesh = _lod_meshes[0]
-	_tile_lods.clear()
-	# A shared shuffled order distributes each visible prefix across the tile.
-	var order: Array[int] = []
-	for i in range(TILE_GRID_SIZE*TILE_GRID_SIZE): order.append(i)
-	var rng = RandomNumberGenerator.new()
-	rng.seed = 9137
-	for i in range(order.size()-1,0,-1):
-		if not await scheduler.checkpoint(): return
-		var j = rng.randi_range(0,i)
-		var swap = order[i]
-		order[i] = order[j]
-		order[j] = swap
-	_tiles.clear()
-	for tile_z: int in range(TILE_AXIS_COUNT):
-		if not await scheduler.checkpoint(): return
-		for tile_x: int in range(TILE_AXIS_COUNT):
-			if not await scheduler.checkpoint(): return
-			var multimesh: MultiMesh = MultiMesh.new()
-			multimesh.transform_format = MultiMesh.TRANSFORM_3D
-			multimesh.use_custom_data = true
-			multimesh.mesh = patch_mesh
-			multimesh.instance_count = TILE_GRID_SIZE * TILE_GRID_SIZE
-			var instance_index: int = 0
-			for local_z: int in range(TILE_GRID_SIZE):
-				if not await scheduler.checkpoint(): return
-				for local_x: int in range(TILE_GRID_SIZE):
-					if not await scheduler.checkpoint(): return
-					var shuffled = order[instance_index]
-					var sample_x = shuffled%TILE_GRID_SIZE
-					var sample_z: int = floori(float(shuffled)/TILE_GRID_SIZE)
-					var global_x: int = tile_x * TILE_GRID_SIZE + sample_x
-					var global_z: int = tile_z * TILE_GRID_SIZE + sample_z
-					var origin: Vector3 = Vector3((float(sample_x) + 0.5) * PATCH_SPACING, 0.0, (float(sample_z) + 0.5) * PATCH_SPACING)
-					multimesh.set_instance_transform(instance_index, Transform3D(Basis.IDENTITY, origin))
-					var sample_u: float = (float(global_x) + 0.5) / float(GRID_SIZE)
-					var sample_v: float = (float(global_z) + 0.5) / float(GRID_SIZE)
-					multimesh.set_instance_custom_data(instance_index, Color(sample_u, sample_v, 0.0, 0.0))
-					instance_index += 1
-			multimesh.custom_aabb = AABB(Vector3(-3.0, -600.0, -3.0), Vector3(TILE_SIZE + 6.0, 6400.0, TILE_SIZE + 6.0))
-			var tile: MultiMeshInstance3D = MultiMeshInstance3D.new()
-			tile.name = "GrassTile_%d_%d" % [tile_x, tile_z]
-			tile.multimesh = multimesh
-			tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			tile.extra_cull_margin = 3.0
-			add_child(tile)
-			_tiles.append(tile)
-			_tile_lods.append(-1)
-
-func _initialize_tiles_incremental(scheduler: GenerationScheduler):
+func _initialize_clipmap_incremental(scheduler: GenerationScheduler) -> void:
 	scheduler.active_owner = self
 	scheduler.active_priority = 1
-	await _create_tiles_incremental(scheduler)
-	if not is_inside_tree() or not await scheduler.checkpoint(self): return
-	_recenter_if_needed(true)
+	_prepare_clump_meshes()
+	for level: int in range(LEVEL_STRIDES.size()):
+		var buffer: PackedFloat32Array = _identity_buffer(REGION_GRID_SIZES[level] * REGION_GRID_SIZES[level])
+		for quadrant: int in range(4):
+			if not await scheduler.operation_checkpoint(self): return
+			if not is_inside_tree(): return
+			var started: int = Time.get_ticks_usec()
+			_add_region(level, quadrant, buffer)
+			scheduler.record_operation(started)
+	_update_region_bounds(_minimum_height, _maximum_height)
 	_initialized = true
-	_tile_building = false
+	_clipmap_building = false
+	_recenter_if_needed(true)
 
 func _cached_sample_index(position: Vector2) -> int: # Finds a committed sample at the same absolute world position.
 	if _cached_heights.is_empty(): return -1 # Reject reuse before the first completed map.
@@ -571,16 +518,20 @@ var _tuft_meshes: Array[ArrayMesh] = [] # Retain shared cutout geometry without 
 var _tuft_shader: Shader # Retain the separately compiled cutout shader variant.
 var _tuft_texture: ImageTexture # Retain the shared silhouette texture across comparison switches.
 
-func _prepare_clump_meshes() -> void: # Build shared near, middle and far geometry once per grass system.
-	if _blade_meshes.is_empty(): # Avoid mesh uploads when switching styles later.
-		_blade_meshes = [GrassClumpGeometry.blades(_material, 12), GrassClumpGeometry.blades(_material, 6), GrassClumpGeometry.blades(_material, 3)] # Keep detailed curved blades as nested subsets.
-		_tuft_meshes = [GrassClumpGeometry.tufts(_material, 3), GrassClumpGeometry.tufts(_material, 2), GrassClumpGeometry.tufts(_material, 1)] # Reduce actual card geometry with distance.
-		_tuft_shader = Shader.new() # Compile cutout rendering independently of the opaque path.
-		_tuft_shader.code = "#define TEXTURED_TUFTS\n" + GRASS_SHADER.code # Keep alpha output out of the opaque variant entirely.
-		_tuft_texture = GrassTuftAtlas.create_texture() # Prepare one shared silhouette outside streaming updates.
-	_lod_meshes = _tuft_meshes if _grass_style == "tufts" else _blade_meshes # Select existing geometry without rebuilding instance buffers.
-	_material.shader = _tuft_shader if _grass_style == "tufts" else GRASS_SHADER # Select the corresponding rendering pipeline.
-	_material.set_shader_parameter("grass_atlas", _tuft_texture) # Keep the silhouette available to the cutout variant.
+func _prepare_clump_meshes() -> void:
+	if _blade_meshes.is_empty():
+		_blade_meshes = [GrassClumpGeometry.blades(_material, 12), GrassClumpGeometry.blades(_material, 6), GrassClumpGeometry.blades(_material, 3)]
+	# The optional comparison atlas is not part of normal startup.
+	if _grass_style == "tufts" and _tuft_meshes.is_empty():
+		_tuft_meshes = [GrassClumpGeometry.tufts(_material, 3), GrassClumpGeometry.tufts(_material, 2), GrassClumpGeometry.tufts(_material, 1)]
+		_tuft_shader = Shader.new()
+		_tuft_shader.code = "#define TEXTURED_TUFTS\n" + GRASS_SHADER.code
+		_tuft_texture = GrassTuftAtlas.create_texture()
+	_lod_meshes = _tuft_meshes if _grass_style == "tufts" else _blade_meshes
+	_material.shader = _tuft_shader if _grass_style == "tufts" else GRASS_SHADER
+	for material: ShaderMaterial in _region_materials:
+		material.shader = _material.shader
+	_set_shared_parameter("grass_atlas", _tuft_texture)
 
 func set_grass_style(style: String) -> bool: # Switch comparison styles while preserving terrain, masks and instance placement.
 	if style not in ["blades", "tufts"]: # Accept only implemented grass alternatives.
@@ -588,22 +539,23 @@ func set_grass_style(style: String) -> bool: # Switch comparison styles while pr
 	_grass_style = style # Retain the chosen mode before or after initialization.
 	if _material != null and not _blade_meshes.is_empty(): # Switch only when shared geometry is ready.
 		_prepare_clump_meshes() # Reuse cached material variants and geometry.
-		_tile_lods.fill(-1) # Reapply each visible tile's actual mesh on the next bounded update.
-		_update_density_lods() # Apply the selected style immediately to active tiles.
+		for index: int in range(_regions.size()):
+			_regions[index].multimesh.mesh = _lod_meshes[_region_levels[index]]
+		_update_clipmap() # Update the selected style immediately.
 	return true # Confirm the requested comparison mode.
 
-func get_grass_statistics() -> Dictionary: # Report actual submitted grass geometry for live comparisons.
-	var instances: int = 0 # Count active instances rather than allocated slots.
-	var triangles: int = 0 # Count submitted mesh triangles before shader coverage rejection.
-	var tiles: int = 0 # Count visible tile batches.
-	for tile: MultiMeshInstance3D in _tiles: # Inspect only the bounded tiled grass collection.
-		if not tile.visible: # Skip distance-culled batches.
-			continue # Exclude undrawn geometry from the report.
-		tiles += 1 # Count this potentially visible batch.
-		var count: int = tile.multimesh.instance_count if tile.multimesh.visible_instance_count < 0 else tile.multimesh.visible_instance_count # Resolve active density before or after its first explicit LOD update.
-		instances += count # Accumulate submitted instances.
-		triangles += count * ((tile.multimesh.mesh as ArrayMesh).surface_get_array_index_len(0) / 3) # Accumulate the selected detail level's actual topology.
-	return {"style": _grass_style, "tiles": tiles, "instances": instances, "triangles": triangles} # Supply concrete geometry diagnostics without claiming GPU performance.
+func get_grass_statistics() -> Dictionary:
+	# Submitted counts precede both frustum culling and shader rejection.
+	var instances: int = 0
+	var triangles: int = 0
+	var regions: int = 0
+	for region: MultiMeshInstance3D in _regions:
+		if not region.visible: continue
+		regions += 1
+		var count: int = region.multimesh.instance_count
+		instances += count
+		triangles += count * ((region.multimesh.mesh as ArrayMesh).surface_get_array_index_len(0) / 3)
+	return {"style": _grass_style, "regions": regions, "levels": LEVEL_STRIDES.size(), "instances": instances, "triangles": triangles}
 
 static func tall_grass_growth(point: Vector2) -> float:
 	return smoothstep(0.35, 0.75, sin(point.x * 0.07) * sin(point.y * 0.065))
