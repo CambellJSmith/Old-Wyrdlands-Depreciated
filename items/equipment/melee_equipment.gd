@@ -23,6 +23,7 @@ func on_unequipped() -> void: # Cancel pending contact before removing or replac
 func _perform_primary_use() -> bool: # Starts a staged melee swing when the required equipment dependencies are available.
     if _definition == null or _player == null or _camera == null: # Rejects use when equipment initialization is incomplete.
         return false # Prevents animation and hit work without valid dependencies.
+    if _player.stealth != null: _player.stealth.begin_attack()
     _play_use_motion() # Runs the appropriate weapon or tool swing and schedules contact at the strike phase.
     return true # Reports that the primary action was accepted.
 
@@ -47,6 +48,8 @@ func _apply_melee_hit() -> void: # Resolves the melee ray exactly when the anima
     var hit_position: Vector3 = result.get("position", ray_end) # Reads the exact world-space contact position with a safe ray-end fallback.
     var hit_normal: Vector3 = result.get("normal", Vector3.UP) # Reads the world-space contact normal with a stable fallback.
     var hit: EquipmentHit = EquipmentHit.create(_player, _definition, hit_position, hit_normal) # Packages equipment, source, and contact data for the target.
+    if receiver is Node3D and _player.stealth != null:
+        hit.damage *= _player.stealth.melee_multiplier(receiver as Node3D)
     receiver.call("receive_equipment_hit", hit) # Delivers the strongly structured hit to the resolved receiver.
 
 func _find_hit_receiver(collider: Object) -> Object: # Searches the collider ancestry for the nearest equipment-hit receiver.

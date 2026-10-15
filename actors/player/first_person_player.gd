@@ -37,10 +37,11 @@ const MAXIMUM_PITCH: float = deg_to_rad(89.0)
 @onready var _head: Node3D = $Head
 @onready var _camera: Camera3D = $Head/Camera3D
 
+@onready var stealth: PlayerStealth = get_node_or_null("Stealth") as PlayerStealth
 @onready var sneaking: PlayerSneaking = get_node_or_null("Sneaking") as PlayerSneaking
 
 func get_detection_multiplier() -> float:
-    return sneaking.detection_multiplier() if sneaking != null else 1.0
+    return (sneaking.detection_multiplier() if sneaking != null else 1.0) * (stealth.concealment if stealth != null and sneaking != null and sneaking.is_sneaking() else 1.0)
 
 var _terrain: InfiniteTerrain
 var water_transport: FerryCrossing
@@ -141,6 +142,7 @@ func _physics_process(delta: float) -> void:
     RuntimeProfiler.end(_profile_token)
 
 func _profile__physics_process(delta: float) -> void:
+    if stealth != null: stealth.tick(delta)
     _stamina_exertion_this_frame = false
     if _gameplay_input_enabled:
         _apply_controller_look(delta)
@@ -256,6 +258,7 @@ func _apply_vertical_movement(delta: float) -> void:
             velocity.y = 0.0
         if _gameplay_input_enabled and (sneaking == null or not sneaking.crouched) and Input.is_action_just_pressed("Button_A") and _consume_stamina_amount(JUMP_STAMINA_COST):
             velocity.y = JUMP_VELOCITY
+            if stealth != null: stealth.emit_noise(10.0)
         return
     velocity.y -= _gravity * delta
 

@@ -103,7 +103,8 @@ func _unhandled_input(event: InputEvent) -> void:
     if event.is_action_pressed(PRIMARY_ACTION):
         if not _equipped_spell.is_empty(): # Route the shared attack button to the exclusively equipped ability.
             var caster: MagicCaster = get_node_or_null("../MagicCaster") as MagicCaster # Resolve authoritative preparation and resource rules.
-            if caster != null: caster.request_cast(_equipped_spell) # Preserve mana, cooldown and interruption checks.
+            if caster != null:
+                if caster.request_cast(_equipped_spell) and _player.stealth != null: _player.stealth.begin_attack() # Preserve mana, cooldown and interruption checks.
             get_viewport().set_input_as_handled() # Consume equipped spell attacks even when casting is currently unavailable.
         elif _equipped_item != null:
             _equipped_item.primary_use()
