@@ -29,10 +29,12 @@ All eighteen must die before a surviving knight approaches the player and asks
 them to report the city safe. If no knight survives, a relief knight brings the
 report. Returning to the same king grants royal permission and thanks. He also
 assigns his living courtyard shadow ninja to accompany the player, setting their
-affection to exactly 90. If the original shadow has died, a replacement royal
+affection to at least 176 (one point above the shared recruitment threshold). If the original shadow has died, a replacement royal
 shadow takes the assignment. The player recruits them through the usual party
-invitation; assignment does not automatically join the party. Only this assigned
-shadow can accept at affection 90, while ordinary recruitment remains above 175.
+invitation; assignment does not automatically join the party. Assigned
+shadows use the same strict affection-above-175 rule as every other recruit.
+Existing saved assignments receive the correction once; later affection losses
+are preserved.
 The assignment, affection and subsequent party membership use the NPC's existing
 save record, and later conversations do not reset affection.
 
