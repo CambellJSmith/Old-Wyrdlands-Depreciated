@@ -13,16 +13,17 @@ class SceneryBatch extends RefCounted: # Accumulate indexed geometry without tem
         material.roughness = roughness # Preserve surface roughness.
         material.vertex_color_use_as_albedo = true # Read the baked building colours.
 
-    func append(arrays: Array, transform: Transform3D, color: Color) -> void: # Copy a surface directly into the accumulated arrays.
+    func append(arrays: Array, transform: Transform3D, color: Color, use_vertex_colours: bool = false) -> void: # Copy a surface directly into the accumulated arrays.
         var source_vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX] # Read source positions.
         var source_normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] # Read source normals.
+        var source_colours: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if use_vertex_colours and arrays[Mesh.ARRAY_COLOR] != null else PackedColorArray()
         var source_indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array() # Support indexed and unindexed triangles.
         var offset: int = vertices.size() # Locate this surface in the combined vertex buffer.
         var normal_basis: Basis = transform.basis.inverse().transposed() # Correct normals under nonuniform scale.
         for index: int in source_vertices.size(): # Preserve unique source vertices instead of expanding triangle corners.
             vertices.append(transform * source_vertices[index]) # Bake the hierarchy transform.
             normals.append((normal_basis * source_normals[index]).normalized()) # Retain correctly oriented hard normals.
-            colors.append(color) # Bake the flat material colour.
+            colors.append(color * source_colours[index] if source_colours.size() == source_vertices.size() else color) # Bake the flat material colour.
         if source_indices.is_empty(): # Supply indices for unindexed triangle geometry.
             for index: int in source_vertices.size(): # Reference each existing triangle corner.
                 indices.append(offset + index) # Rebase the source vertex.
@@ -99,7 +100,7 @@ static func _append(entry: Dictionary, groups: Dictionary) -> void: # Batch opaq
         if not groups.has(key): # Create a buffer accumulator only when needed.
             groups[key] = SceneryBatch.new(material.roughness) # Share one output material for the group.
         var batch: SceneryBatch = groups[key] # Resolve the reference-owned mutable buffers.
-        batch.append(surfaces[surface], transform, material.albedo_color) # Bake geometry without an intermediate ArrayMesh or SurfaceTool.
+        batch.append(surfaces[surface], transform, material.albedo_color, material.vertex_color_use_as_albedo) # Bake geometry without an intermediate ArrayMesh or SurfaceTool.
     node.mesh = null # Release source rendering while keeping metadata and collision children.
 
 static func _commit(root: Node3D, batch: SceneryBatch) -> void: # Attach one neighbourhood mesh.
