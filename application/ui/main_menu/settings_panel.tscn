@@ -27,6 +27,27 @@ max_value = 3
 step = 0.1
 custom_minimum_size = Vector2(500, 18)
 
+
+[node name="ControllerSensitivityLabel" type="Label" parent="Layout"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+
+[node name="ControllerSensitivity" type="HSlider" parent="Layout"]
+layout_mode = 2
+min_value = 0.2
+max_value = 3
+step = 0.1
+
+[node name="ControllerDeadzoneLabel" type="Label" parent="Layout"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+
+[node name="ControllerDeadzone" type="HSlider" parent="Layout"]
+layout_mode = 2
+min_value = 0.05
+max_value = 0.4
+step = 0.01
+
 [node name="Invert" type="CheckButton" parent="Layout"]
 theme_override_font_sizes/font_size = 16
 layout_mode = 2
@@ -102,3 +123,11 @@ custom_minimum_size = Vector2(200, 36)
 text = "Back"
 alignment = 0
 
+
+[node name="ControllerGuide" type="Button" parent="Layout"]
+layout_mode = 2
+text = "Controller Bindings"
+
+[node name="Bindings" type="AcceptDialog" parent="."]
+title = "Controller Bindings"
+dialog_text = "Left stick: Move · Right stick: Look · L3: Hold Sprint\nA: Jump / Confirm · B: Back / Swim Down · X: Interact · Y: Inventory\nRT: Attack · LT: Defend · D-pad Left/Right: Cycle Equipment\nD-pad Up: Spells · Down: Wait · R3: Skills · View: Map · Start: Pause\nInventory: LB/RB Categories · Map: LB/RB Zoom, R3 Center\nSkill Web: Right stick Pan · LB/RB Zoom · A Select · B Continue"
