@@ -3,7 +3,7 @@ class_name NpcAdventureCompanion # Expose reusable adventuring state to dialogue
 
 const AFFECTION_THRESHOLD: float = 175.0 # Require exceptional player affection before an NPC can join.
 const ROYAL_ASSIGNMENT_KEY: String = "royal_shadow_assignment"
-const ROYAL_AFFECTION_THRESHOLD: float = 90.0
+const ROYAL_RECRUITMENT_UPDATED: String = "royal_recruitment_updated"
 const PARTY_GROUP: StringName = &"player_party" # Mark active allies for shared combat and gameplay queries.
 const RECORD_KEY: String = "adventuring_with_player" # Persist party membership inside the NPC's existing save-backed social record.
 const LOOT_RADIUS: float = 5.0 # Restrict automatic corpse looting to the companion's immediate surroundings.
@@ -21,6 +21,7 @@ var _loot_elapsed: float = 0.0 # Accumulate time between bounded corpse scans.
 func configure(actor: Villager, record: Dictionary) -> void: # Bind this behaviour to one persistent villager record.
     _actor = actor # Retain the actor that owns movement, combat and inventory.
     _record = record # Keep membership in the same record already serialized by SaveSystem.
+    update_royal_recruitment(_actor, _record)
     _remember_home_parent() # Capture the population or interior owner before any active companion is reparented.
     if is_active() and _actor.health != null and _actor.health.is_dead(): # Reject stale saved membership for an NPC that is already a corpse on load.
         leave(false) # Clear persistence and protection without relocating an already dead actor.
@@ -30,13 +31,17 @@ func configure(actor: Villager, record: Dictionary) -> void: # Bind this behavio
         _set_party_membership(true) # Restore runtime discovery immediately; the first physics tick will transfer ownership safely.
         _sync_protection() # Reapply combat protection when the player already exists.
 
+static func update_royal_recruitment(actor: Villager, record: Dictionary) -> void:
+    if not bool(record.get(ROYAL_ASSIGNMENT_KEY, false)) or bool(record.get(ROYAL_RECRUITMENT_UPDATED, false)): return
+    if actor.model_index != 12 or actor.role not in ["city_shadow", "royal_shadow"] or actor.health == null or actor.health.is_dead(): return
+    actor.set_affection(maxf(actor.get_affection(), AFFECTION_THRESHOLD + 1.0))
+    record[ROYAL_RECRUITMENT_UPDATED] = true # Correct existing assignments once without undoing later relationship changes.
+
 func can_join(player: FirstPersonPlayer) -> bool: # Report whether this NPC can accept an adventure invitation now.
     if is_active() or not is_instance_valid(_actor) or not is_instance_valid(player): # Reject duplicate or invalid membership requests.
         return false # Preserve current state without side effects.
     if _actor.health == null or _actor.health.is_dead(): # Exclude dead actors from recruitment.
         return false # Keep corpse state independent from party state.
-    if bool(_record.get(ROYAL_ASSIGNMENT_KEY, false)) and _actor.model_index == 12 and _actor.role in ["city_shadow", "royal_shadow"]:
-        return _actor.get_affection() >= ROYAL_AFFECTION_THRESHOLD
     return _actor.get_affection() > AFFECTION_THRESHOLD # Enforce the strict player-affection requirement requested by design.
 
 func join(player: FirstPersonPlayer) -> bool: # Add an eligible NPC to the player's adventuring party.
