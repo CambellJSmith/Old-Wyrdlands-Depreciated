@@ -92,6 +92,12 @@ func run():
             business_kinds[building.get_meta("business_kind")] = true
             if building.get_meta("business_kind") == "bakery": bakery = building as Node3D
     assert(business_kinds.size() == 10 and bakery != null)
+    var merchant_kinds: Dictionary = {}
+    for child: Node in city.get_children():
+        if child is Villager and not String(child.home_definition.get("business", "")).is_empty():
+            merchant_kinds[child.home_definition.business] = true
+            assert(child.home_routine != null and child.home_routine.is_inside())
+    assert(merchant_kinds.size() == 10, "Every city business must have its own indoor merchant")
     assert(city.king_count == 1 and city.knight_count == 6 and city.shadow_count == 1 and city.wizard_count == 1)
     var scenery_batches := 0
     for child in city.get_children():

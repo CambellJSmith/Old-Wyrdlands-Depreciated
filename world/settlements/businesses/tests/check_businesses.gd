@@ -50,7 +50,7 @@ func run() -> void:
             var home: Dictionary = NpcHouseholdIdentity.from_exterior(exterior)
             assert(home.business == kind and home.occupation == SettlementBusinesses.occupation(kind))
             assert(NpcHouseholdSchedule.activity(10, 302, false, "", 0, true) == "work")
-            assert(NpcHouseholdSchedule.activity(23, 302, false, "", 0, true) == "sleep")
+            assert(NpcHouseholdSchedule.activity(23, 302, false, "", 0, true) == "work")
             exterior.free()
             room.free()
     var terrain: FlatTerrain = FlatTerrain.new()
@@ -62,6 +62,13 @@ func run() -> void:
         if not source.recipe.business.is_empty(): commercial += 1
         if source.recipe.layout == HouseRecipe.Layout.WIZARD_TOWER: assert(source.recipe.business.is_empty())
     assert(commercial >= 2 and commercial < town.houses.size())
+    var residents: Array[Dictionary] = []
+    for index: int in range(6): residents.append({"role":"resident", "model":index % 3})
+    NpcHouseholdIdentity.assign_town(residents, town)
+    var owners: Dictionary = {}
+    for resident: Dictionary in residents:
+        if not String(resident.home.business).is_empty(): owners[resident.home.business] = true
+    assert(owners.size() == commercial, "Every town business must have a resident merchant")
     var repeated: Dictionary = SettlementSampler.new(terrain).make_town(Vector2(800, 800), 0.0, 300)
     for index: int in range(town.houses.size()): assert(town.houses[index].recipe.resolve() == repeated.houses[index].recipe.resolve())
     var incremental: Dictionary = await SettlementSampler.new(terrain).make_town_incremental(Vector2(800, 800), 0.0, 300, false, scheduler)

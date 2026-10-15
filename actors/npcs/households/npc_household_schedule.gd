@@ -3,7 +3,7 @@ class_name NpcHouseholdSchedule # Keep daily routines deterministic and independ
 
 static func activity(hour: float, seed_value: int, wizard: bool, duty: String = "", slot: int = 0, business: bool = false) -> String: # Choose a resident's current daily intention.
     if not duty.is_empty(): return RoyalHouseholdSchedule.activity(hour, duty, slot)
-    if business and hour >= 8.0 and hour < 17.0: return "work"
+    if business: return "work"
     var offset: float = float(posmod(seed_value, 5)) * 0.1 # Stagger residents' sleep and breakfast times without another random stream.
     hour = fposmod(hour - offset, 24.0) # Resolve personal timing across midnight and explicit clock changes.
     if hour >= 22.0 or hour < 6.0: return "sleep" # Retire to the resident's own bed during the night.

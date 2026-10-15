@@ -21,21 +21,33 @@ use native procedural geometry. Opaque props share the existing batched interior
 geometry path, and scheduled storefront construction uses the generation budget.
 
 Existing residents own the businesses. Their household metadata carries their
-profession into ordinary dialogue, and their normal routine works at accessible
-shop furniture between 08:00 and 17:00 before resuming evening/night activities.
-The building names appear on shopfront signs and during entry. These changes add
-buildings, furnishings and professions; they do not introduce a new purchasing
-interface or change the economy.
+profession into ordinary dialogue. Merchants remain inside their assigned shop
+and work at accessible counters throughout the day; recruitment is disabled for
+these owners. Town household assignment prioritizes commercial plots so every
+business has an owner despite the smaller village population.
+The building names appear on shopfront signs and during entry. The native
+dialogue menu offers Browse Wares, item prices, remaining quantities
+and explicit coin purchase confirmation. `ShopCatalogue` defines three appropriate
+canonical goods per trade. `ShopService` stocks the owner's actual inventory once,
+checks funds and carrying capacity before atomic player exchange, then transfers
+coins to the merchant and removes the sold item. Sold-out items disappear from
+the list. Inventory and the initialization marker persist in the existing NPC
+save record, so reopening, streaming and loading cannot replenish sold stock.
+Merchants do not currently restock automatically.
 
 Run the focused checks after importing with Godot 4.7:
 
 ```sh
 godot --headless --path . --script world/settlements/businesses/tests/check_businesses.gd
 godot --headless --path . --script world/settlements/tests/check_city.gd
+godot --headless --path . --script world/settlements/businesses/tests/check_shop_merchants.gd
 ```
 
 The first covers all ten professions in compact, multi-storey and L-shaped
 buildings, reachable counters/beds, ordinary/scheduled parity and deterministic
 town planning. The city integration checks all ten businesses, actual bakery
 entry and resident occupation, normal interior save ownership and existing city
-travel/restoration. Visual playtesting remains separate.
+travel/restoration. The merchant check covers exact payments and goods, failed
+funds/carrying-capacity checks, sold-out stock, actual disk persistence, native
+menu controls, indoor presence at all hours and older party membership migration.
+Visual playtesting remains separate.

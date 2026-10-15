@@ -34,6 +34,9 @@ func configure(actor: Villager, definition: Dictionary, record: Dictionary) -> v
         _intention = String(saved.get("activity", "")) # Preserve the saved activity through reparenting before the observed room reconciles its clock.
         var exterior: Vector3 = saved.get("exterior_position", _outside_position) # Restore ordinary resident patrol position as well as inside occupancy.
         if exterior.is_finite(): actor.world_position = _outside_position if _inside else exterior # Keep detached room coordinates out of outdoor streaming.
+    if not String(home.get("business", "")).is_empty():
+        _inside = true
+        actor.world_position = _outside_position
     actor._synchronize_world_position() # Align restored exterior facts with the current floating origin.
     apply_visibility() # Keep occupants invisible outside their closed exterior house.
 
