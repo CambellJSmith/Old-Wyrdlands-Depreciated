@@ -92,12 +92,17 @@ func select_target():
     for body in candidates:
         if body == actor or not eligible(body): continue # Reject self and apply social checks only to nearby candidates.
         var score: float = _target_priority_score(body) # Give direct threats to the protected ally first refusal.
+        if actor.global_position.distance_to(body.global_position) > notice_distance(body): continue
         if score < best_score and line_of_sight_to(body):
             best = body
             best_score = score
     if best != target:
         cancel()
         target = best
+
+func notice_distance(body: Node3D) -> float:
+    var multiplier: float = float(body.get_detection_multiplier()) if body.has_method("get_detection_multiplier") else 1.0
+    return NOTICE_DISTANCE * clampf(multiplier, 0.1, 1.0)
 
 func _target_priority_score(body: Node3D) -> float: # Convert relationship or protection state into one comparable target priority.
     if _threatens_protected_actor(body): # Prefer enemies actively targeting the protected ally.
@@ -124,7 +129,7 @@ func has_line_of_sight() -> bool:
     return line_of_sight_to(target)
 
 func line_of_sight_to(body: Node3D) -> bool:
-    var query = PhysicsRayQueryParameters3D.create(actor.global_position+Vector3.UP, body.global_position+Vector3.UP, 1|4)
+    var query = PhysicsRayQueryParameters3D.create(actor.global_position+Vector3.UP, body.global_position + Vector3.UP * (0.65 if body is FirstPersonPlayer and body.sneaking != null and body.sneaking.crouched else 1.0), 1|4)
     query.exclude = [actor.get_rid()]
     var hit = actor.get_world_3d().direct_space_state.intersect_ray(query)
     return hit.is_empty() or hit.collider == body

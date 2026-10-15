@@ -13,6 +13,8 @@ func run():
     var sampler = VillagerPopulationSampler.new(terrain)
     var town = sampler._settlements.find_nearby(Vector2.ZERO,"town")
     var definition = sampler.town(town)[0]
+    definition = definition.duplicate(true)
+    definition.erase("home") # Exercise outdoor combat independently from household scheduling.
     var npc = Villager.new()
     npc.configure(terrain,definition)
     world.add_child(npc)
@@ -101,6 +103,35 @@ func run():
     for step in range(30): npc._physics_process(1.0/60)
     assert(health.get_health() < 100,"Integrated attack did not damage player")
     assert(npc._animation.current_animation in ["Quaternius/Punch_Jab","Quaternius/Kick"])
+    combat.cancel()
+    combat.target = null
+    var original_position: Vector3 = npc.global_position
+    npc.global_position += Vector3.UP * 50.0 # Keep the perception fixture clear of generated terrain.
+    # New targets have a smaller acquisition radius while the player sneaks.
+    npc.set_affection(0)
+    player.global_position = npc.global_position + Vector3(20, 0, 0)
+    player.sneaking.toggle()
+    player.sneaking.tick(1.0)
+    combat.select_target()
+    assert(combat.target == null, "Detected a distant sneaking player")
+    player.global_position = npc.global_position + Vector3(8, 0, 0)
+    await physics_frame
+    combat.select_target()
+    assert(combat.target == player, "Sneaking granted close-range invisibility")
+    player.global_position = npc.global_position + Vector3(20, 0, 0)
+    combat.select_target()
+    assert(combat.target == player, "Crouching erased an acquired target")
+    combat.target = null
+    player.sneaking.toggle()
+    player.sneaking.tick(1.0)
+    await physics_frame
+    combat.select_target()
+    assert(combat.target == player, "Standing discovery range changed")
+    combat.cancel()
+    combat.target = null
+    npc.global_position = original_position
+    player.global_position = npc.global_position + Vector3(1.3, 0, 0)
+    await physics_frame
     health.restore_full_health()
     npc.health.set_health(0)
     assert(not combat.active and not combat.attacking)

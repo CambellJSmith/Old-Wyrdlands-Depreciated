@@ -57,6 +57,7 @@ static func valid_state(s: Variant) -> bool: # Validate a private decoded snapsh
     if not s is Dictionary: return false # Reject incompatible or malformed saved state.
     for key in ["position","yaw","pitch","inventory","equipment","vitals","time","time_speed","loot","shrines","starting_pair","active_pair"]: # Validate every persisted entry before accepting the snapshot.
         if not s.has(key): return false # Reject incompatible or malformed saved state.
+    if s.has("crouched") and not s.crouched is bool: return false
     var vitals_size: int = s.vitals.size() if s.vitals is Array else -1 # Captures the persisted vitals shape once for compatibility checks.
     if not s.position is Vector3 or not s.inventory is Array or not s.equipment is String or not s.vitals is Array or (vitals_size != 6 and vitals_size != 7 and vitals_size != 8) or not s.loot is Dictionary or not s.shrines is Dictionary: return false # Accept legacy vitals arrays plus the current XP-threshold format.
     for n in [s.yaw,s.pitch,s.time,s.time_speed]+s.vitals: # Validate every persisted entry before accepting the snapshot.

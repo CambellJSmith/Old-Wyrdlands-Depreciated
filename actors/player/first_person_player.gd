@@ -37,6 +37,11 @@ const MAXIMUM_PITCH: float = deg_to_rad(89.0)
 @onready var _head: Node3D = $Head
 @onready var _camera: Camera3D = $Head/Camera3D
 
+@onready var sneaking: PlayerSneaking = get_node_or_null("Sneaking") as PlayerSneaking
+
+func get_detection_multiplier() -> float:
+    return sneaking.detection_multiplier() if sneaking != null else 1.0
+
 var _terrain: InfiniteTerrain
 var water_transport: FerryCrossing
 var _gravity: float = 0.0
@@ -111,11 +116,15 @@ func set_fly_mode_enabled(enabled: bool) -> void:
     motion_mode = _initial_motion_mode
 
 func _unhandled_input(event: InputEvent) -> void:
-    if not _gameplay_input_enabled:
+    if not _gameplay_input_enabled or event.is_echo():
         return
     if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
         var mouse_motion: InputEventMouseMotion = event as InputEventMouseMotion
         _rotate_view(mouse_motion.relative * MOUSE_LOOK_SENSITIVITY)
+        get_viewport().set_input_as_handled()
+        return
+    if event.is_action_pressed("Crouch") and sneaking != null and sneaking.available():
+        sneaking.toggle()
         get_viewport().set_input_as_handled()
         return
     if event.is_action_pressed("Button_Start"):
@@ -143,6 +152,7 @@ func _profile__physics_process(delta: float) -> void:
             _update_stamina_regeneration(delta)
             return
     _update_water_state()
+    if sneaking != null: sneaking.tick(delta)
     _update_climbing_state()
 
     if _fly_mode_enabled:
@@ -189,7 +199,7 @@ func _update_climbing_state() -> void:
     if not _gameplay_input_enabled or _fly_mode_enabled or _swimming_enabled:
         _climbing_enabled = false
         return
-    if not Input.is_action_pressed("Button_A") or not is_on_wall():
+    if (sneaking != null and sneaking.crouched) or not Input.is_action_pressed("Button_A") or not is_on_wall():
         _climbing_enabled = false
         return
     var wall_normal: Vector3 = get_wall_normal().normalized()
@@ -244,7 +254,7 @@ func _apply_vertical_movement(delta: float) -> void:
     if is_on_floor():
         if velocity.y < 0.0:
             velocity.y = 0.0
-        if _gameplay_input_enabled and Input.is_action_just_pressed("Button_A") and _consume_stamina_amount(JUMP_STAMINA_COST):
+        if _gameplay_input_enabled and (sneaking == null or not sneaking.crouched) and Input.is_action_just_pressed("Button_A") and _consume_stamina_amount(JUMP_STAMINA_COST):
             velocity.y = JUMP_VELOCITY
         return
     velocity.y -= _gravity * delta
@@ -258,7 +268,7 @@ func _apply_horizontal_movement(delta: float) -> void:
     world_direction.y = 0.0
     world_direction = world_direction.normalized() * movement_input.length()
     var movement_speed: float = WALK_SPEED
-    var sprint_requested: bool = _gameplay_input_enabled and not movement_input.is_zero_approx() and Input.is_action_pressed("StickLeft_Click")
+    var sprint_requested: bool = _gameplay_input_enabled and not movement_input.is_zero_approx() and Input.is_action_pressed("StickLeft_Click") and (sneaking == null or not sneaking.crouched)
     if sprint_requested and _consume_stamina(SPRINT_STAMINA_DRAIN_PER_SECOND, delta):
         movement_speed = SPRINT_SPEED
     var magic: MagicCaster = get_node_or_null("MagicCaster") as MagicCaster # Resolve actor-local movement effects without changing base movement constants.
@@ -267,6 +277,7 @@ func _apply_horizontal_movement(delta: float) -> void:
         if magic.get_effects().has_effect(&"root"): # Remove horizontal momentum immediately when rooted.
             velocity.x = 0.0 # Stop residual sideways motion while preserving vertical physics.
             velocity.z = 0.0 # Stop residual forward motion while preserving vertical physics.
+    if sneaking != null and sneaking.crouched: movement_speed = minf(movement_speed, PlayerSneaking.SPEED)
     var target_velocity: Vector3 = world_direction * movement_speed
     var acceleration: float = GROUND_ACCELERATION if is_on_floor() else AIR_ACCELERATION
     velocity.x = move_toward(velocity.x, target_velocity.x, acceleration * delta)
