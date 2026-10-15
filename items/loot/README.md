@@ -28,8 +28,9 @@ an empty chest restarts its individual timer. Contents never change while the lo
 menu is open, and closing starts a fresh uninterrupted day. Reset replaces the
 contents, including any deposited items, rather than adding another loot roll.
 
-`ContainerReset` settles expired contents when a container is reconstructed or its
-inventory is queried, so unloaded containers need no timers or world-wide scans.
+`ContainerReset` settles expired contents when inventory is queried, so unloaded
+containers need no timers or world-wide scans. Construction registers new timers
+without refilling saved contents before startup has fully restored the clock.
 The shared `LootStorage` object is retained and its revision changes after refill.
 The reset seed uses the same canonical generation as a fresh chest.
 

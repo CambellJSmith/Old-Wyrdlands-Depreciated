@@ -9,7 +9,7 @@ var _lid: MeshInstance3D
 func _ready():
     collision_layer = 1
     _record = LootSession.get_record(loot_key,seed_value)
-    ContainerReset.refresh(_record, seed_value, _world_hours())
+    if not _record.has(ContainerReset.VISIT_KEY): ContainerReset.visit(_record, _world_hours())
     _box(Vector3(0,.28,0),Vector3(1.15,.56,.70),Color("65492f"))
     _lid = _box(Vector3(0,.60,0),Vector3(1.22,.13,.76),Color("7e5c39"))
     for x in [-.42,.42]: _box(Vector3(x,.36,-.36),Vector3(.075,.58,.035),Color("404346"))
