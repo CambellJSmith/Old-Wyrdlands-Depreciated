@@ -105,6 +105,10 @@ func run() -> void: # Verify the complete accepted hunt and return loop using na
     _map = Map.new() # Retain the actual marker and exploration record.
     _map.name = "ExplorationMap" # Match existing source-owned destination composition.
     _game.add_child(_map) # Initialize independent map ownership.
+    var cycle: DayNightCycle = load("res://world/environments/basic_world.tscn").instantiate() as DayNightCycle
+    _game.add_child(cycle)
+    cycle.set_process(false)
+    cycle.set_time_of_day_hours(20.0)
     _director = BountyDirector.new() # Exercise the production persistent contract director.
     _director.name = "Bounties" # Match dialogue and save integration paths.
     _game.add_child(_director) # Bind actual terrain, map, player and save services.
@@ -241,6 +245,68 @@ func run() -> void: # Verify the complete accepted hunt and return loop using na
     var damaged_key: String = damaged.keys()[0] # Resolve one stable original contract identity.
     damaged[damaged_key]["reward"] = -1 # Simulate a malformed persisted currency promise.
     assert(not BountySave.valid_snapshot(damaged)) # Reject unsafe reward data before restoring or paying a contract.
+    for model: int in [8, 10]:
+        var night_record: Dictionary = offered.duplicate(true)
+        night_record.model = model
+        night_record.state = "active"
+        night_record.spawned = false
+        night_record.armed = true
+        night_record.attempt = 0
+        night_record.position = Vector3(700.0, 0.04, 700.0)
+        night_record.monster_position = night_record.position
+        cycle.set_time_of_day_hours(12.0)
+        var appearances: int = 0
+        for seed_value: int in range(1000):
+            night_record.seed = seed_value
+            if _director._human_today(night_record): appearances += 1
+        assert(appearances >= 65 and appearances <= 135)
+        night_record.seed = 0
+        while _director._human_today(night_record): night_record.seed += 1
+        _director.journal.restore({key: night_record})
+        await move_player(night_record.position + Vector3(0, 0, 9))
+        update()
+        assert(not _director._monsters.has(key)) # No daytime monster or human on a failed roll.
+        while not _director._human_today(night_record): night_record.seed += 1
+        _director.journal.restore(roundtrip({key: night_record}))
+        update()
+        var human: BountyMonster = _director._monsters[key] as BountyMonster
+        human.set_physics_process(false)
+        assert(human.human_form and human.model_index == 0 and human.can_talk())
+        assert(human.combat.target == null and not human.can_adventure_with_player(_player))
+        assert(human.get_dialogue_opening().contains(night_record.giver.name) and human.get_dialogue_opening().contains("falsely accusing"))
+        await move_player(human.world_position + Vector3(0, 0, 2))
+        assert(_dialogue.open_dialogue(human))
+        assert(_dialogue._opening_line == human.get_dialogue_opening())
+        _dialogue.close_dialogue()
+        var human_identity: String = human.get_social_record().npc_id
+        human.health.state.set_health(73.0)
+        var human_position: Vector3 = human.world_position
+        var human_inventory: LootStorage = human.get_inventory()
+        assert(_dialogue.open_dialogue(human)) # Witness nightfall during the actual conversation.
+        cycle.set_time_of_day_hours(18.0)
+        update()
+        await physics_frame
+        var night_actor: BountyMonster = _director._monsters[key] as BountyMonster
+        assert(night_actor == human and not human.is_queued_for_deletion())
+        assert(night_actor.world_position == human_position and night_actor.get_inventory() == human_inventory)
+        assert(not _dialogue.is_dialogue_open() and _player._gameplay_input_enabled)
+        assert(night_actor.combat is BountyCombat and not night_actor.can_talk())
+        night_actor.set_physics_process(false)
+        assert(not night_actor.human_form and night_actor.model_index == model)
+        assert(night_actor.get_social_record().npc_id == human_identity and night_actor.health.state.get_health() == 73.0)
+        assert(night_actor.combat.target == _player)
+        assert(_director.journal.get_record(key).state == "active")
+        if model == 10:
+            MagicImpact.damage(night_actor, _player, 1000.0, night_actor.global_position)
+            assert(_director.journal.get_record(key).state == "slain") # The witnessed transformation continues the normal credited bounty path.
+            assert(not _director._monsters.has(key))
+            continue
+        cycle.set_time_of_day_hours(6.0)
+        _player._gameplay_input_enabled = false # Dawn retires the monster even during a menu.
+        update()
+        assert(not _director._monsters.has(key) and night_actor.is_queued_for_deletion())
+        _player._gameplay_input_enabled = true
+        await physics_frame
     _game.free() # Retire actual native actors, imported visuals, collision and UI together.
     print("PASS any talkable NPC bounty: native consent, map hint, real hostile visit, wounded JSON/revisit restoration, kill credit, original-source atomic rewards, roadside recovery, streaming deduplication, work limits and save validation") # Report the complete native hunt and return loop.
     quit() # Finish the production component regression.

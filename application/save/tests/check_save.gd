@@ -36,6 +36,8 @@ func run():
     record.health.set_health(0)
     record.position = Vector3(100,20,30)
     LootSession.get_affection(record,"human").set_score(6.5)
+    record["question_affection_day"] = 3
+    record["question_affection_count"] = 25
     record.inventory.stacks.clear()
     record.inventory.try_add_item(&"coins","Coins",.01,17)
     WayshrineRegistry.activate({"id":Vector2i(1,2),"position":Vector3(1,2,3),"landing":Vector3(4,5,6),"yaw":.4,"style":1,"title":"Test Shrine"})
@@ -71,6 +73,8 @@ func run():
     assert(game.get_node("World/Terrain").local_to_world_position(player.global_position).distance_to(position) < 1)
     assert(LootSession.records["test-npc"].health.is_dead())
     assert(LootSession.records["test-npc"].affection.get_score() == 6.5)
+    assert(LootSession.records["test-npc"].question_affection_day == 3)
+    assert(LootSession.records["test-npc"].question_affection_count == 25)
     assert(LootSession.records["test-npc"].inventory.stacks[0].get_quantity() == 17)
     assert(WayshrineRegistry.is_activated(Vector2i(1,2)))
     var camp_axe: WeaponPickup = WeaponPickup.new() # Exercise a real persistent loose weapon before saving the active cave.
@@ -84,6 +88,7 @@ func run():
     for i in range(3): await physics_frame
     var pair = dungeon._starting_pair
     assert(pair != null)
+    player.set_physics_process(true) # Direct fixture entry starts from ordinary active gameplay, after startup travel.
     assert(dungeon._enter_dungeon(pair.pair_id,DungeonPairDefinition.Endpoint.A))
     var cave_chest: LootChest = null # Locate an integrated cave reward before saving the active interior.
     for child: Node in dungeon._active_dungeon.get_children(): # Inspect the cave's owned content.
@@ -109,6 +114,7 @@ func run():
     assert(LootSession.records[cave_chest_key].inventory.get_stack_at(0).get_quantity() == cave_coins - 1) # Preserve changed cave reward contents through a full save and load.
     assert(dungeon._active_pair.pair_id == pair.pair_id)
     assert(dungeon._active_pair.dungeon_seed == pair.dungeon_seed)
+    assert(dungeon._active_dungeon.layout_version == DungeonLayoutGenerator.LAYOUT_VERSION)
     assert(player.global_position.distance_to(cave_position) < 1)
     assert(dungeon._find_matching_exterior_door(pair.pair_id,DungeonPairDefinition.Endpoint.B) != null)
     assert(dungeon._exit_dungeon(pair.pair_id,DungeonPairDefinition.Endpoint.B))

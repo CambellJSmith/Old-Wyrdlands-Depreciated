@@ -58,6 +58,8 @@ static func valid_state(s: Variant) -> bool: # Validate a private decoded snapsh
     for key in ["position","yaw","pitch","inventory","equipment","vitals","time","time_speed","loot","shrines","starting_pair","active_pair"]: # Validate every persisted entry before accepting the snapshot.
         if not s.has(key): return false # Reject incompatible or malformed saved state.
     if s.has("crouched") and not s.crouched is bool: return false
+    var cave_version: Variant = s.get("cave_layout_version", 1)
+    if not (cave_version is int or cave_version is float) or (float(cave_version) != 1.0 and float(cave_version) != 2.0): return false
     var vitals_size: int = s.vitals.size() if s.vitals is Array else -1 # Captures the persisted vitals shape once for compatibility checks.
     if not s.position is Vector3 or not s.inventory is Array or not s.equipment is String or not s.vitals is Array or (vitals_size != 6 and vitals_size != 7 and vitals_size != 8) or not s.loot is Dictionary or not s.shrines is Dictionary: return false # Accept legacy vitals arrays plus the current XP-threshold format.
     for n in [s.yaw,s.pitch,s.time,s.time_speed]+s.vitals: # Validate every persisted entry before accepting the snapshot.
@@ -118,6 +120,11 @@ static func valid_state(s: Variant) -> bool: # Validate a private decoded snapsh
         if not MagicSave.valid(record.get("magic", {})): return false # Validate persisted NPC mana, learned spells and active statuses.
         if record.has(NpcAdventureCompanion.ROYAL_ASSIGNMENT_KEY) and not record[NpcAdventureCompanion.ROYAL_ASSIGNMENT_KEY] is bool: return false
         if record.has("affection") and not record.affection is AffectionState: return false # Reject incompatible or malformed saved state.
+        for field: String in ["question_affection_day", "question_affection_count"]:
+            if not record.has(field): continue # Older saves have no conversation rewards yet.
+            var value = record[field]
+            if not (value is int or value is float) or not is_finite(float(value)) or value < 0 or value != floor(value): return false
+            if field == "question_affection_count" and value > DialogueInteraction.DAILY_QUESTION_AFFECTION: return false
         if record.has("npc_id") and not record.npc_id is String: return false # Reject incompatible or malformed saved state.
         if record.has("npc_aggressors"): # Validate the optional persisted gameplay field.
             if not record.npc_aggressors is Dictionary: return false # Reject incompatible or malformed saved state.

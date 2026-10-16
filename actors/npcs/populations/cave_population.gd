@@ -9,11 +9,12 @@ static func populate(dungeon: ProceduralDungeonWorld) -> Dictionary: # Return re
     for attempt in range(160):
         if count >= 6: break
         var cell = layout.get_floor_cell_at(rng.randi_range(0,layout.get_floor_cell_count()-1))
+        if layout.is_flooded_cell(cell): continue
         if Vector2(cell-layout.door_a_cell).length() < 5 or Vector2(cell-layout.door_b_cell).length() < 5 or used.has(cell): continue
         var neighbour = cell+Vector2i(1,0)
         for direction in [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]:
-            if layout.is_walkable(cell+direction): neighbour = cell+direction; break
-        if not layout.is_walkable(neighbour): continue
+            if layout.is_walkable(cell+direction) and not layout.is_flooded_cell(cell+direction): neighbour = cell+direction; break
+        if not layout.is_walkable(neighbour) or layout.is_flooded_cell(neighbour): continue
         var a = DungeonGeometryBuilder.get_cell_center(layout,cell)
         var b = DungeonGeometryBuilder.get_cell_center(layout,neighbour)
         var route: Array[Vector2] = [Vector2(a.x,a.z),Vector2(b.x,b.z)]

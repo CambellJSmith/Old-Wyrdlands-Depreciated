@@ -13,6 +13,7 @@ static func plan(layout: DungeonLayout, seed_value: int, occupied: Dictionary) -
     var candidates: Array[Vector2i] = [] # Collect safe cells once instead of retrying arbitrary coordinates.
     for index: int in range(layout.get_floor_cell_count()): # Visit each unique connected floor cell once.
         var cell: Vector2i = layout.get_floor_cell_at(index) # Read the existing layout without copying its floor collection.
+        if layout.is_flooded_cell(cell): continue # Keep ordinary searchable chests on dry shelves.
         if occupied.has(cell) or Vector2(cell - layout.door_a_cell).length() < ENTRANCE_CLEARANCE or Vector2(cell - layout.door_b_cell).length() < ENTRANCE_CLEARANCE: # Reserve NPC routes and arrival areas.
             continue # Skip unsafe rewards before allocating any scene resources.
         var exits: int = 0 # Count open sides to distinguish chambers from narrow passages.

@@ -108,6 +108,31 @@ func run() -> void: # Verify factual phrases and actual dialogue interaction.
     assert(interaction.open_dialogue(npc)) # Open through the production conversation controller.
     assert(not player._gameplay_input_enabled) # Require exclusive menu input and a visible pointer.
     assert(map.record.get_markers().is_empty()) # Ensure greeting and cached city knowledge do not automatically supply a hint.
+    interaction._cycle = cycle
+    var initial_affection: float = npc.get_affection()
+    interaction._speak("food_a") # Unreachable questions must not earn affection.
+    assert(npc.get_affection() == initial_affection)
+    for question in range(30):
+        interaction._speak("city")
+        interaction._back_subject()
+    assert(npc.get_affection() == initial_affection + 25.0)
+    interaction.close_dialogue()
+    assert(interaction.open_dialogue(npc))
+    interaction._speak("city")
+    interaction._back_subject()
+    assert(npc.get_affection() == initial_affection + 25.0) # Reopening cannot bypass the cap.
+    var saved_record: Dictionary = SaveCodec.decode(JSON.parse_string(JSON.stringify(SaveCodec.encode(npc.get_social_record()))))
+    assert(int(saved_record.question_affection_count) == 25 and int(saved_record.question_affection_day) == 0)
+    npc.get_social_record().merge(saved_record, true)
+    npc.affection = npc.get_social_record().affection
+    interaction._speak("city")
+    interaction._back_subject()
+    assert(npc.get_affection() == initial_affection + 25.0) # Restored counters retain the cap.
+    cycle.advance_hours(2.0) # The controlled clock is at 22:00; cross midnight.
+    interaction._speak("city")
+    interaction._back_subject()
+    assert(npc.get_affection() == initial_affection + 26.0)
+    assert(int(npc.get_social_record().question_affection_count) == 1)
     interaction._speak("city") # Exercise the actual direction-request conversation path.
     var hints: Dictionary = map.record.get_markers() # Read independent destination facts supplied by dialogue.
     assert(hints.size() == 1 and hints.values()[0].title == context.city_name) # Require the canonical city name on the actual supplied marker.

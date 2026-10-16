@@ -64,6 +64,8 @@ func prepare(npc: Villager) -> Dictionary: # Prepare exact terms only after the 
     else: # Offer the concrete local monster report before the player accepts work.
         result["opening"] = "A %s Has Been Attacking People Nearby. I Can Mark Its Location On Your Map. Kill It, Then Return To Me For %d Coins." % [monster, record.reward] # Explain the complete requested hunt and return loop.
         result["accept"] = "Accept The Bounty" # Require explicit consent before adding an encounter marker.
+    if _night_target(record) and record.state != "slain":
+        result["opening"] += " Look for it at night, between 18:00 and 06:00."
     return result # Keep rendered menu data separate from authoritative terms.
 
 func accept(npc: Villager, inventory: PlayerInventory) -> Dictionary: # Resolve consent against the actual original speaker and saved contract state.
@@ -90,8 +92,10 @@ func _available() -> bool: # Admit encounters only during actual exterior gamepl
 
 func _process(delta: float) -> void: # Scan accepted contracts only at a bounded cadence.
     _elapsed += delta # Retain elapsed decision time independently from monster physics.
-    if _elapsed < 0.5 or not _available(): return # Avoid per-frame terrain queries and mutation during suspended exterior gameplay.
+    if _elapsed < 0.5: return
     _elapsed = 0.0 # Restart the bounded update cadence.
+    _retire_wrong_forms() # Dawn must remove hostile night targets even while a menu owns input.
+    if not _available(): return # Avoid terrain queries and spawning during suspended exterior gameplay.
     var point: Vector3 = _terrain.local_to_world_position(_player.global_position) # Resolve actual absolute player coordinates after any origin shift.
     var known: Dictionary[String, Villager] = {} # Build one bounded existing-actor index for the entire decision pass.
     for node: Node in get_tree().get_nodes_in_group("npc"): # Inspect the existing live population without generating or cloning source NPCs.
@@ -111,6 +115,7 @@ func _process(delta: float) -> void: # Scan accepted contracts only at a bounded
         if is_instance_valid(monster): # Keep native actor movement and health authoritative while nearby.
             journal.set_spawned(key, monster.world_position) # Preserve wounds separately in its existing persistent loot record.
             if point.distance_to(monster.world_position) > RETIRE_DISTANCE: # Retire remote encounters without healing or rerolling their original identity.
+                if (monster as BountyMonster).human_form: monster.get_social_record()["bounty_human_affection"] = monster.get_affection()
                 monster.queue_free() # Release native model and collision only after the player departs.
                 _monsters.erase(key) # Leave the saved contract ready for later rematerialization.
         elif distance <= VISIT_RADIUS and journal.get_record(key).armed: _spawn_monster(key, journal.get_record(key)) # Spawn only on an accepted actual visit and only after physical grounding succeeds.
@@ -121,26 +126,68 @@ func _process(delta: float) -> void: # Scan accepted contracts only at a bounded
 func _target_seed(record: Dictionary) -> int: # Resolve a stable target identity for this accepted attempt.
     return posmod(hash("bounty-target:%d:%d" % [record.seed, record.attempt]), 2147483647) # Distinguish replacements from retained previous corpses.
 
+func _night_target(record: Dictionary) -> bool:
+    return int(record.model) in [8, 10]
+
+func _is_night() -> bool:
+    var cycle: DayNightCycle = get_tree().get_first_node_in_group(DayNightCycle.GROUP_NAME) as DayNightCycle
+    return cycle != null and DayNightCycle.is_night_hour(cycle.get_time_of_day_hours())
+
+func _human_today(record: Dictionary) -> bool:
+    var cycle: DayNightCycle = get_tree().get_first_node_in_group(DayNightCycle.GROUP_NAME) as DayNightCycle
+    var elapsed: float = cycle.get_elapsed_world_hours() if cycle != null else 0.0
+    var hour: float = cycle.get_time_of_day_hours() if cycle != null else 8.0
+    var day: int = floori((elapsed + fposmod(hour - elapsed, 24.0)) / 24.0)
+    var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+    rng.seed = hash("bounty-human:%d:%d:%d" % [record.seed, record.attempt, day])
+    return rng.randi_range(1, 10) == 1 # One stable roll per target per day; visits and reloads cannot reroll it.
+
+func _retire_wrong_forms() -> void:
+    var night: bool = _is_night()
+    for key: String in _monsters.keys():
+        var actor: BountyMonster = _monsters[key] as BountyMonster if is_instance_valid(_monsters[key]) else null
+        if actor == null: continue
+        if not _night_target(journal.get_record(key)) or actor.human_form != night: continue
+        journal.set_spawned(key, actor.world_position)
+        if actor.human_form and night and _terrain.can_process() and _terrain.local_to_world_position(_player.global_position).distance_to(actor.world_position) <= RETIRE_DISTANCE:
+            actor.become_monster(int(journal.get_record(key).model), _player)
+            continue # Keep the witnessed actor alive and continue the same credited monster hunt.
+        if actor.human_form: actor.get_social_record()["bounty_human_affection"] = actor.get_affection()
+        actor.combat.cancel()
+        actor.hide()
+        actor.set_physics_process(false)
+        actor.queue_free()
+        _monsters.erase(key)
+
 func _spawn_monster(key: String, record: Dictionary) -> bool: # Materialize one real hostile monster at the reached reported location.
+    var human: bool = _night_target(record) and not _is_night()
+    if human and not _human_today(record): return false
     var point: Vector3 = _placement.spawn_point(record.monster_position if record.spawned else record.position, _player) # Require real streamed ground and body clearance.
     if not point.is_finite(): return false # Retry later without accepting unsafe or unloaded placement.
     var seed_value: int = _target_seed(record) # Preserve the same saved health, inventory and magic across reloads.
-    var monster: Villager = BountyMonster.new() # Compose ordinary monster art and behavior with focused encounter targeting.
+    var monster: BountyMonster = BountyMonster.new() # Compose ordinary monster art and behavior with focused encounter targeting.
+    monster.human_form = human
+    monster.accuser = record.giver.name
     monster.name = "%s Bounty Target" % BountyJournal.MONSTERS[record.model] # Present the reported monster with a readable scene identity.
     monster.set_meta("spawn_seed", seed_value) # Preserve ordinary NPC initialization and saved record identity.
     var route: Array[Vector2] = [Vector2(point.x, point.z), Vector2(point.x + 0.75, point.z)] # Supply a bounded local fallback route while combat owns actual pursuit.
     monster.configure(_terrain, {"model": record.model, "role": "bounty_monster", "seed": seed_value, "route": route, "start": 0}) # Bind the original persistent health and inventory contract.
     monster.world_position = point # Start only on validated absolute physical ground.
     _actors.add_child(monster) # Inherit exterior suspension, ordinary physics and floating-origin rebasing.
-    monster.set_affection(AffectionState.HATE) # Make the accepted target immediately hostile to the player.
-    monster.combat.target = _player # Begin the requested player encounter rather than a peaceful patrol.
+    if human:
+        monster._replace_form(0) # Retain the target's health, loot and stable identity in a talkable human body.
+        monster.name = "Accused Traveller"
+        monster.set_affection(float(monster.get_social_record().get("bounty_human_affection", 100.0)))
+    else:
+        monster.set_affection(AffectionState.HATE) # Make the accepted target immediately hostile to the player.
+        monster.combat.target = _player # Begin the requested player encounter rather than a peaceful patrol.
     monster.health.died.connect(_monster_died.bind(key, monster)) # Observe actual authoritative death and synchronous source attribution.
     _monsters[key] = monster # Retain exactly one live instance for this accepted contract.
     journal.set_spawned(key, point) # Preserve actual encountered position before a save or another decision pass.
     return true # Report an accepted physical encounter.
 
 func _monster_died(key: String, monster: Villager) -> void: # Mark actual player kills without paying rewards at the battle site.
-    journal.mark_slain(key, monster.get_damage_source() == _player) # Keep bystander and environmental deaths outside player reward credit.
+    journal.mark_slain(key, not (monster as BountyMonster).human_form and monster.get_damage_source() == _player) # Killing a peaceful human is not a completed monster hunt.
     _monsters.erase(key) # Release living encounter ownership immediately after authoritative death.
     _corpses.append(weakref(monster)) # Retain the real defeated body for ordinary looting nearby.
     _sync_markers() # Replace the hunt icon with the original-issuer return hint after credited death.
@@ -190,6 +237,7 @@ func _sync_markers(active_only: bool = true) -> void: # Add only quest hints wit
 
 func snapshot() -> Dictionary: # Capture exact live target positions before the existing save worker freezes primitive state.
     for key: String in _monsters: # Visit only actually spawned accepted monsters.
+        if is_instance_valid(_monsters[key]) and (_monsters[key] as BountyMonster).human_form: _monsters[key].get_social_record()["bounty_human_affection"] = _monsters[key].get_affection()
         if is_instance_valid(_monsters[key]): journal.set_spawned(key, _monsters[key].world_position) # Keep saved wounded targets at their actual absolute location.
     return journal.snapshot() # Preserve contracts separately from existing NPC health and loot records.
 

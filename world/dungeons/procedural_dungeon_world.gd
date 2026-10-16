@@ -9,6 +9,7 @@ const LIGHT_RANGE: float = 11.5 # Gives each generated source enough reach to cr
 const LIGHT_ENERGY: float = 1.55 # Defines a readable but restrained intensity for the generated warm dungeon lighting.
 
 var _layout: DungeonLayout # Stores the deterministic logical floor plan used by all generated physical systems.
+var layout_version: int = DungeonLayoutGenerator.LAYOUT_VERSION
 var _dungeon_seed: int = 0 # Stores the stable root seed used to reconstruct this exact interior on every visit.
 var _pair_id: int = -1 # Stores the exterior pair identity currently represented by this active world space.
 var _region_coordinate: Vector2i = Vector2i.ZERO # Stores the infinite overworld region that owns the active pair for readable interior labels.
@@ -16,13 +17,15 @@ var _environment: Environment # Stores the runtime camera environment used while
 var _door_a: DungeonDoor # Stores the generated interior exit linked back to exterior endpoint A.
 var _door_b: DungeonDoor # Stores the generated interior exit linked back to exterior endpoint B.
 
-func build(pair_id: int, dungeon_seed: int, region_coordinate: Vector2i) -> void: # Generates the complete deterministic dungeon world from immutable pair identity, seed, and owning region.
+func build(pair_id: int, dungeon_seed: int, region_coordinate: Vector2i, version: int = DungeonLayoutGenerator.LAYOUT_VERSION) -> void: # Generates one deterministic versioned cave.
+    layout_version = version
     _pair_id = pair_id # Retains the pair identity for transition routing and generated diagnostics.
     _dungeon_seed = dungeon_seed # Retains the seed shared by topology, visual variation, and lighting placement.
     _region_coordinate = region_coordinate # Retains the source overworld region so interior endpoints use compact stable labels instead of large numeric IDs.
     var layout_generator: DungeonLayoutGenerator = DungeonLayoutGenerator.new() # Creates the isolated logical topology service without scene-tree ownership.
-    _layout = layout_generator.generate(_dungeon_seed) # Reconstructs the complete guaranteed-connected A-to-B floor plan from the stable seed.
+    _layout = layout_generator.generate(_dungeon_seed, layout_version)
     _build_geometry() # Converts validated logical cells into combined procedural visual and collision meshes.
+    _build_cave_water()
     _build_interior_doors() # Creates the two generated exits that map one-to-one onto the exterior paired doors.
     _build_procedural_lighting() # Adds seeded runtime light fixtures across connected floor cells.
     var occupied: Dictionary = CavePopulation.populate(self) # Reserve original NPC patrol cells before placing cave rewards.
@@ -37,6 +40,12 @@ func get_content_identity() -> String: # Identify cave rewards independently of 
 
 func get_floor_height(_point: Vector2) -> float: # Provide the floor grounding contract for composed cave contents.
     return 0.0 # Match the flat floor of the base dungeon renderer.
+
+func get_water_sample_at(_position: Vector3) -> Dictionary:
+    return {"present": false, "surface_height": 0.0}
+
+func _build_cave_water() -> void:
+    pass
 
 func get_environment() -> Environment: # Returns the generated environment resource that should override the overworld while this dungeon is active.
     return _environment # Exposes the runtime resource without introducing a second WorldEnvironment node.

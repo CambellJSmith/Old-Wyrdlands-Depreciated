@@ -2,10 +2,10 @@ extends RefCounted # Converts the authoritative dungeon floor and ceiling height
 class_name DungeonHeightFieldMeshBuilder # Keeps horizontal surfaces and wall geometry derived from the same shared vertex samples so seams cannot drift between systems.
 
 const CELL_SIZE: float = DungeonGeometryBuilder.CELL_SIZE # Reuses the established logical dungeon cell size so topology, doors, and height-map geometry remain spatially compatible.
-const FLOOR_BASE_COLOUR: Color = Color(0.275, 0.265, 0.245, 1.0) # Defines the textureless stone family used across the generated floor height map.
-const WALL_BASE_COLOUR: Color = Color(0.355, 0.34, 0.305, 1.0) # Defines a slightly lighter vertical stone family so stitched perimeter walls remain readable.
-const CEILING_BASE_COLOUR: Color = Color(0.235, 0.225, 0.215, 1.0) # Defines the overhead stone family generated from the independent ceiling height map.
-const COLOUR_VARIATION: float = 0.075 # Adds restrained deterministic value variation without introducing image textures or per-brick geometry.
+const FLOOR_BASE_COLOUR: Color = Color(0.38, 0.345, 0.275, 1.0) # Defines the textureless stone family used across the generated floor height map.
+const WALL_BASE_COLOUR: Color = Color(0.44, 0.435, 0.375, 1.0) # Defines a slightly lighter vertical stone family so stitched perimeter walls remain readable.
+const CEILING_BASE_COLOUR: Color = Color(0.34, 0.35, 0.31, 1.0) # Defines the overhead stone family generated from the independent ceiling height map.
+const COLOUR_VARIATION: float = 0.035 # Adds restrained deterministic value variation without introducing image textures or per-brick geometry.
 
 func build_visual_mesh(layout: DungeonLayout, height_field: DungeonHeightField, dungeon_seed: int) -> ArrayMesh: # Builds walkable floor cells, matching ceiling cells, and stitched boundary walls as one runtime triangle mesh.
     if layout == null or height_field == null: # Rejects incomplete geometry dependencies before allocating a procedural mesh writer.
@@ -17,6 +17,7 @@ func build_visual_mesh(layout: DungeonLayout, height_field: DungeonHeightField, 
         var cell: Vector2i = layout.get_floor_cell_at(floor_index) # Retrieves the current topology cell without allocating a copied walkable collection.
         _add_floor_cell(surface_tool, layout, height_field, cell, dungeon_seed) # Emits this cell's floor quad from the four shared floor-map samples.
         _add_ceiling_cell(surface_tool, layout, height_field, cell, dungeon_seed) # Emits the matching overhead quad from the four shared ceiling-map samples.
+        append_ceiling_rocks(surface_tool, layout, height_field, cell, dungeon_seed)
         _add_boundary_walls(surface_tool, layout, height_field, cell, dungeon_seed, true) # Stitches exposed floor edges directly to their paired ceiling edges with vertical wall quads.
     surface_tool.generate_normals() # Calculates flat normals after every deterministic triangle position has been authored.
     var mesh: ArrayMesh = surface_tool.commit() # Commits the complete connected height-field architecture into one renderable resource.
@@ -44,7 +45,8 @@ func _add_floor_cell(surface_tool: SurfaceTool, layout: DungeonLayout, height_fi
     var south_west: Vector3 = _get_floor_vertex(layout, height_field, cell.x, cell.y + 1) # Resolves the shared south-west corner reused by the adjacent cell when present.
     var south_east: Vector3 = _get_floor_vertex(layout, height_field, cell.x + 1, cell.y + 1) # Resolves the shared south-east floor-map corner.
     var north_east: Vector3 = _get_floor_vertex(layout, height_field, cell.x + 1, cell.y) # Resolves the shared north-east floor-map corner.
-    var colour: Color = _vary_colour(FLOOR_BASE_COLOUR, _hash_unit(dungeon_seed, cell, 17)) # Derives one stable floor tint from immutable dungeon and cell identity.
+    var patch := 0.5 + 0.25 * sin(float(cell.x) * 0.63 + float(dungeon_seed % 71)) + 0.25 * cos(float(cell.y) * 0.47)
+    var colour: Color = _vary_colour(FLOOR_BASE_COLOUR, patch)
     _add_coloured_quad(surface_tool, north_west, south_west, south_east, north_east, colour) # Emits upward-facing triangles across the current shared floor-map square.
 
 func _add_ceiling_cell(surface_tool: SurfaceTool, layout: DungeonLayout, height_field: DungeonHeightField, cell: Vector2i, dungeon_seed: int) -> void: # Emits one walkable ceiling quad from the independent shared ceiling height map.
@@ -91,9 +93,51 @@ func _add_boundary_walls(surface_tool: SurfaceTool, layout: DungeonLayout, heigh
 func _emit_wall_quad(surface_tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, dungeon_seed: int, cell: Vector2i, salt: int, include_colour: bool) -> void: # Emits one complete perimeter wall either with visual tint metadata or as plain collision triangles.
     if include_colour: # Detects the visible mesh pass that needs deterministic vertex colour attributes.
         var colour: Color = _vary_colour(WALL_BASE_COLOUR, _hash_unit(dungeon_seed, cell, salt)) # Generates a stable wall-local stone variation from dungeon identity and edge channel.
-        _add_coloured_quad(surface_tool, a, b, c, d, colour) # Emits the complete wall with the material-driving vertex colour.
+        var outward := -(b - a).cross(d - a).normalized() # Move into blocked rock, away from the cell centre.
+        var levels: Array[float] = [0.0, 0.23, 0.58, 0.82, 1.0]
+        for band: int in range(levels.size() - 1):
+            var low := levels[band]
+            var high := levels[band + 1]
+            var tint: Color = colour * [0.94, 1.025, 0.97, 1.035][band]
+            tint.a = 1.0
+            if band == 0: tint = tint.lerp(Color(0.29, 0.34, 0.22), 0.12)
+            for panel: int in range(2):
+                var u := float(panel) * 0.5
+                var v := u + 0.5
+                _add_coloured_quad(surface_tool, _wall_point(a,b,c,d,u,low,outward), _wall_point(a,b,c,d,v,low,outward), _wall_point(a,b,c,d,v,high,outward), _wall_point(a,b,c,d,u,high,outward), tint)
         return # Stops after visible wall generation because collision attributes are intentionally separate.
     _add_plain_quad(surface_tool, a, b, c, d) # Emits the same physical wall geometry without unnecessary render metadata for collision.
+
+func _wall_point(a: Vector3, b: Vector3, c: Vector3, d: Vector3, u: float, height: float, outward: Vector3) -> Vector3:
+    # Recess facets into blocked rock, retaining exact shared corners and edges.
+    var inset := sin(u * PI) * sin(height * PI) * 0.28
+    return a.lerp(b, u).lerp(d.lerp(c, u), height) + outward * inset
+
+func append_ceiling_rocks(tool: SurfaceTool, layout: DungeonLayout, field: DungeonHeightField, cell: Vector2i, seed_value: int, include_colour: bool = true) -> void:
+    if _hash_unit(seed_value, cell, 213) > 0.18: return
+    if cell.distance_to(layout.door_a_cell) < 3.0 or cell.distance_to(layout.door_b_cell) < 3.0: return
+    var centre := DungeonGeometryBuilder.get_cell_center(layout, cell)
+    var ceiling := field.sample_ceiling(centre.x, centre.z, CELL_SIZE)
+    var floor_height := field.sample_floor(centre.x, centre.z, CELL_SIZE)
+    var length := minf(0.55 + _hash_unit(seed_value, cell, 217) * 0.6, ceiling - floor_height - 2.6)
+    if length <= 0.0: return
+    var radius := 0.2 + _hash_unit(seed_value, cell, 219) * 0.23
+    var tip := Vector3(centre.x + radius * 0.3, ceiling - length, centre.z)
+    for side: int in range(5):
+        var angle := float(side) * TAU / 5.0
+        var next := float(side + 1) * TAU / 5.0
+        var a := Vector3(centre.x + cos(angle) * radius, ceiling + 0.2, centre.z + sin(angle) * radius)
+        var b := Vector3(centre.x + cos(next) * radius, ceiling + 0.2, centre.z + sin(next) * radius)
+        var colour := WALL_BASE_COLOUR * (0.85 + float(side % 3) * 0.08)
+        colour.a = 1.0
+        if include_colour:
+            _add_coloured_vertex(tool, a, colour)
+            _add_coloured_vertex(tool, b, colour)
+            _add_coloured_vertex(tool, tip, colour)
+        else:
+            tool.add_vertex(a)
+            tool.add_vertex(b)
+            tool.add_vertex(tip)
 
 func _get_floor_vertex(layout: DungeonLayout, height_field: DungeonHeightField, vertex_x: int, vertex_z: int) -> Vector3: # Converts one floor-map grid vertex into centred dungeon-local physical coordinates.
     var origin_x: float = -float(layout.width) * CELL_SIZE * 0.5 # Resolves the local x coordinate of the westernmost shared height-map column.

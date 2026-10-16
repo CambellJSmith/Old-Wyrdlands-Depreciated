@@ -4,7 +4,7 @@ class_name DungeonHeightField # Exposes shared floor/ceiling samples so renderin
 const FLOOR_BASE_HEIGHT: float = 0.0 # Keeps the generated floor centred around the established dungeon-local threshold elevation.
 const FLOOR_VARIATION: float = 0.48 # Adds restrained vertical floor relief while remaining comfortably below the player's maximum walkable slope.
 const CEILING_BASE_HEIGHT: float = 4.15 # Raises the average ceiling slightly above the previous flat interior height for clearer irregular cavern-like volume.
-const CEILING_VARIATION: float = 0.62 # Gives the independent ceiling map enough variation to produce visibly different overhead profiles.
+const CEILING_VARIATION: float = 1.1 # Broad faceted overhead relief gives chambers a natural rock silhouette.
 const MINIMUM_HEADROOM: float = 3.25 # Guarantees sufficient vertical clearance between every paired floor and ceiling vertex for the player capsule.
 const ENDPOINT_FLATTEN_RADIUS: float = 1.65 # Flattens both height maps around paired endpoint cells so doors always meet predictable local surfaces.
 const FLOOR_NOISE_FREQUENCY: float = 0.21 # Controls broad floor undulation across the relatively small dungeon vertex grid.
@@ -35,7 +35,15 @@ func generate(layout: DungeonLayout, dungeon_seed: int) -> void: # Builds both d
             var floor_unit: float = floor_noise.get_noise_2d(float(vertex_x), float(vertex_z)) # Samples smooth deterministic floor relief at this shared grid vertex.
             var ceiling_unit: float = ceiling_noise.get_noise_2d(float(vertex_x), float(vertex_z)) # Samples independent smooth deterministic ceiling relief at the same horizontal coordinate.
             var floor_height: float = FLOOR_BASE_HEIGHT + floor_unit * FLOOR_VARIATION # Converts normalized floor noise into a conservative physical elevation range.
+            for pool: Dictionary in layout.pools:
+                var distance := Vector2(Vector2(vertex_x, vertex_z) - (Vector2(pool.cell) + Vector2.ONE * 0.5)).length()
+                floor_height -= (1.0 - smoothstep(0.0, float(pool.radius), distance)) * float(pool.depth)
             var ceiling_height: float = CEILING_BASE_HEIGHT + ceiling_unit * CEILING_VARIATION # Converts overhead noise into an independent physical ceiling elevation.
+            var openness := 0.0
+            for z: int in range(-1, 2):
+                for x: int in range(-1, 2):
+                    if layout.is_walkable(Vector2i(vertex_x + x, vertex_z + z)): openness += 1.0
+            ceiling_height += smoothstep(4.0, 9.0, openness) * 2.4 # Chambers open into vaulted caverns.
             var endpoint_weight: float = _get_endpoint_flatten_weight(layout, vertex_x, vertex_z) # Measures whether this vertex belongs near either paired entrance landing zone.
             floor_height = lerpf(floor_height, FLOOR_BASE_HEIGHT, endpoint_weight) # Blends endpoint-adjacent floor samples toward the stable threshold plane.
             ceiling_height = lerpf(ceiling_height, CEILING_BASE_HEIGHT, endpoint_weight) # Blends endpoint-adjacent ceiling samples toward predictable doorway headroom.

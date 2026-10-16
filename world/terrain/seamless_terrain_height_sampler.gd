@@ -33,22 +33,17 @@ static func rocky_mountain_uplift(point: Vector2, cached_definition: Dictionary 
     return uplift * smoothstep(0.0, 280.0, edge_distance) * smoothstep(1000.0, 1500.0, point.length()) * (1.0 - BiomeProfile.weight(point, biome))
 
 static func _rocky_range_profile(local: Vector2, phase: float) -> float:
-    # One continuous spine supports every summit, instead of overlapping cones.
-    # Broad smooth shoulders and rounded ends avoid needle peaks and hard walls.
-    # Curve around the biome's core instead of squeezing a straight wall
-    # between that core and the region boundary.
+    # Broad layered massifs leave enough horizontal distance to walk uphill.
     var along := atan2(local.y, local.x) * 1800.0
     var end_weight := 1.0 - smoothstep(1150.0, 1900.0, absf(along))
     if end_weight <= 0.0: return 0.0
     var spine := 1760.0 + 110.0 * sin(along * 0.0018 + phase)
     var across := absf(local.length() - spine)
-    if across >= 1050.0: return 0.0
-    var foothills := 1.0 - smoothstep(0.0, 1050.0, across)
-    var crest := 1.0 - smoothstep(0.0, 620.0, across)
-    # Roughly four peaks joined by elevated saddles over the full range length.
-    var summits := 0.5 + 0.5 * cos(along * TAU / 820.0 + phase)
-    var secondary := 0.5 + 0.5 * sin(along * TAU / 1370.0 - phase)
-    var ridge_height := 650.0 + 450.0 * summits + 140.0 * secondary
-    # Slanting side ridges join the spine and soften into its supporting mass.
-    var spurs := 0.5 + 0.5 * cos(along * TAU / 680.0 + across * 0.0035 + phase)
-    return end_weight * (300.0 * foothills + ridge_height * crest + 180.0 * spurs * foothills * (1.0 - crest))
+    if across >= 1150.0: return 0.0
+    var shoulder := 1.0 - smoothstep(0.0, 1150.0, across)
+    var summits := 0.5 + 0.5 * cos(along * TAU / 1200.0 + phase)
+    var secondary := 0.5 + 0.5 * sin(along * TAU / 1900.0 - phase)
+    var height := end_weight * shoulder * (320.0 + 70.0 * summits + 25.0 * secondary)
+    # Continuous shelves alternate gentle benches and connecting ramps. No
+    # snapped heights: even a low terrace wall can block walking on the mesh.
+    return TerrainHeightSampler.mountain_benches(height, 72.0 + 10.0 * sin(phase), 0.65)

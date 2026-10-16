@@ -7,15 +7,17 @@ const WALL_END_OVERLAP: float = 0.08 # Extends wall boxes slightly past cell cor
 const WALL_VERTICAL_OVERLAP: float = 0.12 # Extends each wall below its lowest floor endpoint and above its highest ceiling endpoint so sloped surface joins remain sealed.
 const MINIMUM_WALL_HEIGHT: float = 0.50 # Guarantees a valid positive primitive height even if malformed height samples collapse unexpectedly.
 
-func build_ceiling_collision_mesh(layout: DungeonLayout, height_field: DungeonHeightField) -> ArrayMesh: # Builds only downward-facing ceiling triangles so vertical player contact never touches concave wall triangles.
+func build_ceiling_collision_mesh(layout: DungeonLayout, height_field: DungeonHeightField, dungeon_seed: int = -1) -> ArrayMesh: # Builds overhead collision including optional seeded rock formations.
     if layout == null or height_field == null: # Rejects incomplete geometry dependencies before allocating collision mesh state.
         return ArrayMesh.new() # Returns a valid empty resource instead of propagating null collision data.
     var surface_tool: SurfaceTool = SurfaceTool.new() # Creates an isolated runtime writer used only for overhead static collision.
     surface_tool.begin(Mesh.PRIMITIVE_TRIANGLES) # Emits ordinary triangles suitable for one static concave ceiling shape.
     surface_tool.set_smooth_group(-1) # Keeps the generated ceiling facets explicit while normals remain irrelevant to collision response.
+    var visuals := DungeonHeightFieldMeshBuilder.new()
     for floor_index: int in range(layout.get_floor_cell_count()): # Visits every traversable logical cell exactly once.
         var cell: Vector2i = layout.get_floor_cell_at(floor_index) # Retrieves the current walkable topology coordinate without copying the complete cell list.
         _add_ceiling_cell(surface_tool, layout, height_field, cell) # Emits only this cell's downward-facing ceiling quad from authoritative ceiling-map samples.
+        if dungeon_seed >= 0: visuals.append_ceiling_rocks(surface_tool, layout, height_field, cell, dungeon_seed, false)
     surface_tool.generate_normals() # Completes valid committed mesh arrays for the static ceiling collision resource.
     var mesh: ArrayMesh = surface_tool.commit() # Converts the accumulated overhead triangles into one runtime ArrayMesh.
     return mesh if mesh != null else ArrayMesh.new() # Always returns a valid mesh resource so dungeon construction remains defensive.
