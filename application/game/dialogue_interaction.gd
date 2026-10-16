@@ -5,6 +5,7 @@ signal encounter_resolved(npc: Villager, accepted: bool) # Notify the director a
 
 const TALK_DISTANCE: float = 3.0 # Keep conversations within ordinary interaction reach.
 const TARGET_INTERVAL: float = 0.12 # Bound prompt raycasts independently of rendering speed.
+const DAILY_QUESTION_AFFECTION: int = 25
 const ADVENTURE_TOPIC_ID: String = "adventure_with_me" # Identify the root recruitment action independently from authored casual dialogue.
 const ADVENTURE_TOPIC_LABEL: String = "Adventure With Me" # Present the player-party invitation with readable UI capitalization.
 const LEAVE_PARTY_TOPIC_ID: String = "leave_my_party" # Identify dismissal independently from authored casual dialogue.
@@ -192,6 +193,7 @@ func _speak(topic: String) -> void: # Respond to a selected authored player phra
         if current.is_empty() and story != null:
             var response: String = story.ask(_speaker, _player.get_node("PlayerInventory") as PlayerInventory)
             if not response.is_empty():
+                _reward_question()
                 _menu.show_response(response)
                 _menu.present_choices(_choices_for(), false) # Retire the consumed story action and preserve ordinary conversation.
         return
@@ -209,6 +211,7 @@ func _speak(topic: String) -> void: # Respond to a selected authored player phra
         return # Never treat a transactional action as a casual dialogue path.
     if not _choices_for(current).has(topic): # Accept only an option reachable from the current conversation path.
         return # Reject stale page or unrelated follow-up requests.
+    _reward_question()
     if topic == "city" and _context.has("city_position"): # Add a truthful city destination only when the player asks for directions.
         var map: ExplorationTracker = get_node_or_null("../ExplorationMap") # Resolve the optional composed exploration service.
         var destination: Vector3 = _context.city_position # Use the conversation snapshot rather than regenerating geography.
@@ -221,6 +224,20 @@ func _speak(topic: String) -> void: # Respond to a selected authored player phra
         _path_responses.append(response) # Preserve its displayed reply for back navigation.
     _menu.show_response(response) # Display the prewritten contextual reply.
     _menu.present_choices(_choices_for(topic), true, str(DialoguePaths.LABELS.get(topic, DialoguePhrases.TOPICS.get(topic, "Conversation")))) # Present related follow-up questions through native reusable buttons.
+
+func _reward_question() -> void:
+    # Combine the saved elapsed time with the clock's starting offset to reset at midnight.
+    var elapsed: float = _cycle.get_elapsed_world_hours() if is_instance_valid(_cycle) else 0.0
+    var hour: float = _cycle.get_time_of_day_hours() if is_instance_valid(_cycle) else 8.0
+    var day: int = floori((elapsed + fposmod(hour - elapsed, 24.0)) / 24.0)
+    var record: Dictionary = _speaker.get_social_record()
+    if int(record.get("question_affection_day", -1)) != day:
+        record["question_affection_day"] = day
+        record["question_affection_count"] = 0
+    var count: int = int(record.get("question_affection_count", 0))
+    if count >= DAILY_QUESTION_AFFECTION: return
+    record["question_affection_count"] = count + 1
+    _speaker.change_affection(1.0)
 
 func _back_subject() -> void: # Restore a previously selected casual subject without rerolling its reply.
     if not _housing_quote.is_empty(): return

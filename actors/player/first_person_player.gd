@@ -44,6 +44,7 @@ func get_detection_multiplier() -> float:
     return (sneaking.detection_multiplier() if sneaking != null else 1.0) * (stealth.concealment if stealth != null and sneaking != null and sneaking.is_sneaking() else 1.0)
 
 var _terrain: InfiniteTerrain
+var _interior_water: Node3D
 var water_transport: FerryCrossing
 var _gravity: float = 0.0
 var _pitch: float = 0.0
@@ -69,6 +70,17 @@ func _ready() -> void:
 
 func initialize_environment(terrain: InfiniteTerrain) -> void:
     _terrain = terrain
+    _interior_water = null
+
+func initialize_interior_water(provider: Node3D) -> void:
+    initialize_environment(null)
+    _interior_water = provider
+
+func get_water_sample_at(position: Vector3) -> Dictionary:
+    if is_instance_valid(_interior_water): return _interior_water.get_water_sample_at(position)
+    if _terrain == null: return {"present": false, "surface_height": 0.0}
+    var world := _terrain.local_to_world_position(position)
+    return _terrain.get_water_sample_at(Vector2(world.x, world.z))
 
 func get_collision_shape() -> Shape3D:
     return _collision_shape.shape
@@ -174,12 +186,11 @@ func _profile__physics_process(delta: float) -> void:
     _update_stamina_regeneration(delta)
 
 func _update_water_state() -> void:
-    if _terrain == null or _fly_mode_enabled:
+    if (_terrain == null and not is_instance_valid(_interior_water)) or _fly_mode_enabled:
         _set_swimming_enabled(false)
         return
-    var player_world_position: Vector3 = _terrain.local_to_world_position(global_position)
-    var horizontal_position: Vector2 = Vector2(player_world_position.x, player_world_position.z)
-    var water: Dictionary = _terrain.get_water_sample_at(horizontal_position) # Samples occupancy and elevation from one authoritative triangle query.
+    var player_world_position: Vector3 = global_position
+    var water: Dictionary = get_water_sample_at(global_position)
     var water_exists: bool = bool(water.present) # Establishes actual water before testing body immersion.
     _current_water_level = float(water.surface_height) # Uses the actual occupied surface instead of a predicted shoreline elevation.
     var body_sample_height: float = player_world_position.y + SWIM_BODY_SAMPLE_HEIGHT
@@ -317,7 +328,7 @@ func _apply_swim_movement(delta: float) -> void:
             velocity.z = 0.0 # Stop residual forward motion while preserving vertical physics.
     var target_velocity: Vector3 = world_direction * movement_speed
     if is_zero_approx(vertical_input):
-        var player_world_position: Vector3 = _terrain.local_to_world_position(global_position)
+        var player_world_position: Vector3 = global_position
         var preferred_root_height: float = _current_water_level - SWIM_SURFACE_ROOT_DEPTH
         vertical_input = clampf((preferred_root_height - player_world_position.y) * SWIM_BUOYANCY_RESPONSE, -1.0, 1.0)
     target_velocity.y = vertical_input * SWIM_VERTICAL_SPEED

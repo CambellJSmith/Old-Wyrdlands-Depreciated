@@ -17,7 +17,7 @@ var cache_directory := "user://ferries/v7_%d/"%TerrainHeightSampler.WORLD_SEED #
 func initialize(source: InfiniteTerrain, character: FirstPersonPlayer):
     terrain = source
     player = character
-    cache_directory = "user://ferries/v7_%d_%s/"%[TerrainHeightSampler.WORLD_SEED,"seamless" if source is SeamlessInfiniteTerrain else "tiered"] # Keeps dock and journey reconstruction aligned with the new water generation.
+    cache_directory = "user://ferries/v8_%d_%s/"%[TerrainHeightSampler.WORLD_SEED,"seamless" if source is SeamlessInfiniteTerrain else "tiered"] # Regenerate shoreline approaches after mountain shelf shaping.
 
 func _process(delta: float):
     if terrain == null or player == null or terrain.get_loaded_chunk_count()==0 or not terrain.is_visible_in_tree(): return

@@ -5,14 +5,28 @@ const WORLD_COLLISION_LAYER: int = 1 # Matches the ordinary solid-world collisio
 const HEIGHTMAP_COLLISION_SCALE: float = DungeonHeightFieldMeshBuilder.CELL_SIZE # Uniformly scales HeightMapShape3D's one-unit grid spacing to the dungeon's physical logical-cell spacing.
 const LANTERN_ENERGY_MULTIPLIER: float = 1.65 # Raises each existing procedural lantern enough to illuminate nearby walls and floor clearly.
 const LANTERN_RANGE_MULTIPLIER: float = 1.35 # Broadens each existing light pool so dark gaps between the bounded compatibility-renderer light count are less severe.
-const READABLE_AMBIENT_COLOUR: Color = Color(0.25, 0.275, 0.32, 1.0) # Provides a cool neutral fill that preserves the warmer identity of local lanterns.
+const READABLE_AMBIENT_COLOUR: Color = Color(0.39, 0.405, 0.35, 1.0) # Earthy neutral fill preserves warm lantern pools and the outdoor stone palette.
 const READABLE_AMBIENT_ENERGY: float = 0.92 # Keeps unlit corridors navigable while leaving local fixtures visibly brighter than ambient stone.
 const READABLE_BACKGROUND_ENERGY: float = 0.32 # Makes accidental clear-background exposure less black without competing with dungeon architecture.
-const READABLE_FOG_COLOUR: Color = Color(0.13, 0.14, 0.155, 1.0) # Lightens atmospheric fill so distant corridors remain legible instead of disappearing into black.
+const READABLE_FOG_COLOUR: Color = Color(0.17, 0.185, 0.15, 1.0) # Lightens atmospheric fill so distant corridors remain legible instead of disappearing into black.
 const READABLE_FOG_ENERGY: float = 0.72 # Raises fog illumination enough to preserve depth cues under the stronger ambient baseline.
 const READABLE_FOG_DENSITY: float = 0.006 # Reduces the original fog density so long corridors retain more visible geometry.
 
 var _height_field: DungeonHeightField # Stores the authoritative paired floor and ceiling maps shared by rendering, collision, doors, and player spawn grounding.
+
+func _build_cave_water() -> void:
+    var mesh := CaveFloodWater.build(_layout, _height_field)
+    if mesh.get_surface_count() == 0: return
+    var water := MeshInstance3D.new()
+    water.name = "CaveWater"
+    water.mesh = mesh
+    add_child(water)
+
+func get_water_sample_at(position: Vector3) -> Dictionary:
+    var point := to_local(position)
+    var result := CaveFloodWater.sample(_layout, _height_field, Vector2(point.x, point.z))
+    result.surface_height = float(result.surface_height) + global_position.y
+    return result
 
 func get_floor_height(point: Vector2) -> float: # Ground composed cave contents using the same height source as rendering and collision.
     return _height_field.sample_floor(point.x, point.y, DungeonHeightFieldMeshBuilder.CELL_SIZE) if _height_field != null else super.get_floor_height(point) # Support both completed height maps and defensive pre-build calls.
@@ -79,6 +93,41 @@ func _get_interior_door_position(endpoint: DungeonPairDefinition.Endpoint) -> Ve
         centre.y = _height_field.sample_floor(centre.x, centre.z, DungeonHeightFieldMeshBuilder.CELL_SIZE) # Grounds the physical doorway threshold directly onto the bilinearly sampled floor height map.
     return centre # Returns the complete dungeon-local portal position consumed by the inherited deterministic door builder.
 
+func _add_generated_light_fixture(cell: Vector2i, rng: RandomNumberGenerator) -> void:
+    super._add_generated_light_fixture(cell, rng)
+    var fixture := get_node("GeneratedLantern_%d_%d" % [cell.x, cell.y]) as MeshInstance3D
+    var ceiling := _height_field.sample_ceiling(fixture.position.x, fixture.position.z, DungeonHeightFieldMeshBuilder.CELL_SIZE)
+    var tether := MeshInstance3D.new()
+    tether.name = "Tether"
+    var mesh := CylinderMesh.new()
+    mesh.top_radius = 0.018
+    mesh.bottom_radius = 0.018
+    mesh.height = maxf(0.1, ceiling - fixture.position.y - 0.17)
+    mesh.radial_segments = 4
+    var iron := StandardMaterial3D.new()
+    iron.albedo_color = Color(0.16, 0.14, 0.1)
+    iron.roughness = 1.0
+    mesh.material = iron
+    tether.mesh = mesh
+    tether.position.y = 0.17 + mesh.height * 0.5
+    fixture.add_child(tether)
+    var glow := MeshInstance3D.new()
+    glow.name = "Flame"
+    var flame := CylinderMesh.new()
+    flame.top_radius = 0.075
+    flame.bottom_radius = 0.1
+    flame.height = 0.16
+    flame.radial_segments = 6
+    var amber := StandardMaterial3D.new()
+    amber.albedo_color = Color(1.0, 0.68, 0.25)
+    amber.emission_enabled = true
+    amber.emission = Color(1.0, 0.42, 0.1)
+    amber.emission_energy_multiplier = 1.4
+    flame.material = amber
+    glow.mesh = flame
+    glow.position.y = -0.17
+    fixture.add_child(glow)
+
 func _build_procedural_lighting() -> void: # Builds the original deterministic fixtures, then strengthens only their light resources without increasing light count.
     super._build_procedural_lighting() # Reuses the established seeded fixture placement and compatibility-safe seven-light budget.
     for child: Node in get_children(): # Examines generated direct children after the base lighting pass has installed all fixtures and lights.
@@ -91,7 +140,7 @@ func _build_procedural_lighting() -> void: # Builds the original deterministic f
 func _create_environment() -> Environment: # Starts from the existing dungeon environment and raises only the values responsible for baseline readability.
     var environment: Environment = super._create_environment() # Preserves the existing textureless background, fog mode, and overworld-independent camera environment contract.
     environment.background_energy_multiplier = READABLE_BACKGROUND_ENERGY # Prevents any procedural geometry gap from presenting as absolute black.
-    environment.ambient_light_color = READABLE_AMBIENT_COLOUR # Replaces the very dark blue ambient fill with a brighter neutral-cool stone-readable tone.
+    environment.ambient_light_color = READABLE_AMBIENT_COLOUR # Keeps earthy stone readable between warm lantern pools.
     environment.ambient_light_energy = READABLE_AMBIENT_ENERGY # Raises baseline illumination across the complete dungeon so navigation never depends on standing beside a lantern.
     environment.fog_light_color = READABLE_FOG_COLOUR # Keeps the reduced fog compatible with the brighter ambient stone palette.
     environment.fog_light_energy = READABLE_FOG_ENERGY # Lets fog carry enough light to retain distant corridor silhouettes.

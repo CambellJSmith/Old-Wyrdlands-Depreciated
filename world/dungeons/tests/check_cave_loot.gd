@@ -35,6 +35,7 @@ func run() -> void: # Validate varied layouts before testing real chest lifetime
     var cave: StableWallProceduralDungeonWorld = StableWallProceduralDungeonWorld.new() # Exercise the actual height-mapped cave implementation.
     root.add_child(cave) # Activate ordinary loot and physics ownership.
     cave.build(91, 374, Vector2i(-2, 3)) # Compose real cave architecture, patrols and rewards.
+    _check_cave_style(cave)
     var chests: Array[LootChest] = _chests(cave) # Collect the integrated reward nodes.
     assert(not chests.is_empty()) # Verify the production build path actually installs rewards.
     var keys: Array[String] = [] # Retain stable reward identities across cave destruction.
@@ -87,3 +88,45 @@ func _chests(cave: ProceduralDungeonWorld) -> Array[LootChest]: # Inspect the co
         if child is LootChest: # Select reward containers without including architecture or NPCs.
             result.append(child as LootChest) # Retain the typed reward node.
     return result # Return only integrated loot chests.
+
+func _check_cave_style(cave: StableWallProceduralDungeonWorld) -> void:
+    var layout := cave.get_layout()
+    var field := cave._height_field
+    var architecture := cave.get_node("GeneratedArchitecture") as MeshInstance3D
+    assert(architecture.mesh.get_surface_count() == 1) # Rock detail remains batched with the existing cave mesh.
+    var repeated := DungeonHeightFieldMeshBuilder.new().build_visual_mesh(layout, field, cave._dungeon_seed)
+    var first: Array = architecture.mesh.surface_get_arrays(0)
+    var second: Array = repeated.surface_get_arrays(0)
+    assert(first[Mesh.ARRAY_VERTEX] == second[Mesh.ARRAY_VERTEX])
+    assert(first[Mesh.ARRAY_COLOR] == second[Mesh.ARRAY_COLOR])
+    var vaulted := 0
+    for z: int in range(field.vertex_depth):
+        for x: int in range(field.vertex_width):
+            var floor_height := field.get_floor_height(x, z)
+            var ceiling := field.get_ceiling_height(x, z)
+            assert(ceiling - floor_height >= DungeonHeightField.MINIMUM_HEADROOM - 0.001)
+            if ceiling - floor_height > 5.0: vaulted += 1
+    assert(vaulted > 0)
+    var light_count := 0
+    for node: Node in cave.get_children():
+        if node is OmniLight3D: light_count += 1
+        if String(node.name).begins_with("GeneratedLantern_"):
+            assert(node.has_node("Tether") and node.has_node("Flame"))
+            var tether := node.get_node("Tether") as MeshInstance3D
+            var ceiling := field.sample_ceiling(node.position.x, node.position.z, DungeonGeometryBuilder.CELL_SIZE)
+            assert(absf(node.position.y + tether.position.y + tether.mesh.height * 0.5 - ceiling) < 0.01)
+    assert(light_count == ProceduralDungeonWorld.GENERATED_LIGHT_COUNT)
+    var collision := cave.get_node("GeneratedCollision") as StaticBody3D
+    assert(collision.get_node("FloorHeightMapCollision").shape is HeightMapShape3D)
+    var ceiling_shape := collision.get_node("CeilingCollision").shape as ConcavePolygonShape3D
+    assert(ceiling_shape.get_faces().size() > layout.get_floor_cell_count() * 6) # Overhead formations have real collision.
+    var builder := DungeonHeightFieldMeshBuilder.new()
+    var a := Vector3(-2, 0, -2)
+    var b := Vector3(2, 0, -2)
+    var c := Vector3(2, 5, -2)
+    var d := Vector3(-2, 5, -2)
+    for u: float in [0.0, 0.5, 1.0]:
+        for height: float in [0.0, 0.23, 0.58, 0.82, 1.0]:
+            var point := builder._wall_point(a, b, c, d, u, height, Vector3.FORWARD)
+            assert(point.z <= -2.0 + 0.0001) # Facets cannot enter the walkable corridor.
+    print("PASS cave style: deterministic batched rock, vaulted headroom, supported lanterns, bounded lights, shared overhead collision and clear corridors")

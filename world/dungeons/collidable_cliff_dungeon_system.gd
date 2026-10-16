@@ -16,7 +16,7 @@ func _enter_dungeon(pair_id: int, endpoint: DungeonPairDefinition.Endpoint) -> b
     _active_dungeon = stable_dungeon # Stores the stable wall subclass through the existing base dungeon ownership contract.
     _active_dungeon.name = "ActiveDungeon_%d_%d" % [pair.region_coordinate.x, pair.region_coordinate.y] # Gives the generated interior its stable region-coordinate diagnostic identity.
     _active_dungeon.position = DUNGEON_POCKET_ORIGIN # Places collision near enough to origin for reliable millimetre-scale CharacterBody recovery while remaining far below overworld terrain.
-    _active_dungeon.build(pair.pair_id, pair.dungeon_seed, pair.region_coordinate) # Reconstructs topology, paired height maps, visible meshes, primitive walls, ceiling collision, doors, fixtures, and lighting from the immutable pair seed.
+    _active_dungeon.build(pair.pair_id, pair.dungeon_seed, pair.region_coordinate, interior_layout_version)
     add_child(_active_dungeon) # Installs the generated world so its exact physical interior-door transforms are authoritative before player placement.
     var arrival_door: DungeonDoor = _find_matching_interior_door(pair_id, endpoint) # Resolves only the interior door whose pair identity and A/B endpoint match the exterior interaction source.
     if arrival_door == null: # Detects any generated endpoint mismatch before altering overworld/player state.
@@ -27,7 +27,10 @@ func _enter_dungeon(pair_id: int, endpoint: DungeonPairDefinition.Endpoint) -> b
     var arrival_position: Vector3 = stable_dungeon.get_height_mapped_spawn_position(endpoint, INTERIOR_SAFE_SPAWN_DISTANCE, INTERIOR_SAFE_FLOOR_CLEARANCE) # Moves inward from the exact corresponding door, then grounds the player to the authoritative floor height map at that actual landing coordinate.
     var arrival_yaw: float = DungeonSpawnResolver.get_yaw_facing_front(arrival_door) # Faces the player directly into traversable dungeon space using the same physical door transform.
     _set_overworld_active(false) # Suspends terrain streaming, decoration, exterior portals, and other overworld-only presentation before relocation.
-    _player.initialize_environment(null) # Detaches terrain water queries while the player occupies the isolated interior pocket.
+    _player.initialize_interior_water(stable_dungeon)
+    if _underwater_view != null:
+        _underwater_view.visible = true
+        _underwater_view.process_mode = Node.PROCESS_MODE_INHERIT
     _player.set_fly_mode_enabled(false) # Ensures ordinary CharacterBody collision and grounded motion are active for the dungeon landing.
     _player.velocity = Vector3.ZERO # Removes overworld momentum before placing the body onto generated interior collision.
     _camera.environment = _active_dungeon.get_environment() # Activates the brighter dungeon-specific environment directly on the first-person camera.
@@ -38,7 +41,7 @@ func _enter_dungeon(pair_id: int, endpoint: DungeonPairDefinition.Endpoint) -> b
 func _create_exterior_door(pair_root: Node3D, pair: DungeonPairDefinition, endpoint: DungeonPairDefinition.Endpoint) -> void: # Creates one deeply embedded exterior doorway while preserving the existing deterministic pair routing contract.
     if pair_root == null or pair == null: # Rejects malformed stream requests before allocating procedural entrance geometry.
         return # Leaves invalid pair state untouched instead of constructing an unowned doorway.
-    var door: EmbeddedExteriorDungeonDoor = EmbeddedExteriorDungeonDoor.new() # Allocates the exterior-only door specialization with deep masonry and coarse primitive collision.
+    var door: NaturalExteriorDungeonDoor = NaturalExteriorDungeonDoor.new() # Irregular native-rock mouths retain the same paired transition contract.
     door.name = "DoorB" if endpoint == DungeonPairDefinition.Endpoint.B else "DoorA" # Preserves the existing compact endpoint identity under each streamed pair root.
     pair_root.add_child(door) # Parents the entrance before assigning its world-space transform so floating-origin ownership remains correct.
     door.configure(pair.pair_id, endpoint, true, pair.get_yaw(endpoint), pair.get_display_name(endpoint)) # Builds the procedural exterior using the exact deterministic pair metadata already consumed by transition routing.

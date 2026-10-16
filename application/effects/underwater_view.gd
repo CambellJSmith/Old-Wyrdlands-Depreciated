@@ -38,9 +38,8 @@ func initialize(player: FirstPersonPlayer, terrain: InfiniteTerrain) -> void: # 
 func _process(_delta: float) -> void: # Updates underwater visibility, refraction strength, and depth attenuation every rendered frame.
     if _camera == null or _terrain == null: # Waits until game composition supplies both required dependencies.
         return # Leaves the effect hidden before initialization completes.
-    var camera_world_position: Vector3 = _terrain.local_to_world_position(_camera.global_position) # Converts the near-origin camera transform into stable procedural-world coordinates.
-    var horizontal_position: Vector2 = Vector2(camera_world_position.x, camera_world_position.z) # Extracts the horizontal coordinate used by terrain and water sampling.
-    var water: Dictionary = _terrain.get_water_sample_at(horizontal_position) # Resolves actual occupancy and surface through the shared triangle query.
+    var camera_world_position: Vector3 = _camera.global_position
+    var water: Dictionary = _player.get_water_sample_at(camera_world_position) # Share cave or exterior water with swimming.
     var water_exists: bool = bool(water.present) # Requires occupied water before activating the underwater effect.
     var water_level: float = float(water.surface_height) # Uses the occupied surface shared with swimming and rendering.
     var surface_offset: float = EXIT_SURFACE_OFFSET if _is_underwater else ENTER_SURFACE_OFFSET # Uses separate enter and exit thresholds to prevent waterline flicker.

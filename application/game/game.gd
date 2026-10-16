@@ -137,10 +137,12 @@ func _restore_saved_game():
         dungeon._stream_pair(state.starting_pair)
     if state.active_pair != null:
         dungeon._stream_pair(state.active_pair)
+        dungeon.interior_layout_version = int(state.get("cave_layout_version", 1))
         if not dungeon._enter_dungeon(state.active_pair.pair_id,DungeonPairDefinition.Endpoint.A):
             save.status = "Could not restore cave; returned to its entrance."
         else:
             _player.global_position = state.position
+        dungeon.interior_layout_version = DungeonLayoutGenerator.LAYOUT_VERSION
     else:
         _player.global_position = _terrain.world_to_local_position(state.position)
     _player.velocity = Vector3.ZERO

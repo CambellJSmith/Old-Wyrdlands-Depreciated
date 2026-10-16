@@ -157,9 +157,7 @@ func sample_height(world_x: float, world_z: float) -> float: # Returns the deter
         mountain_height = mountain_base + mountain_ridge + mountain_shoulders # Resolves the continuous mountain profile.
         var mountain_terrace_value: float = _sample_normalized(_mountain_terrace_noise, sample_x, sample_z) # Reads broad alpine bench-control variation.
         var mountain_terrace_step: float = MOUNTAIN_TERRACE_MINIMUM_STEP + mountain_terrace_value * MOUNTAIN_TERRACE_STEP_RANGE # Varies bench spacing.
-        var terraced_mountain_height: float = snappedf(mountain_height, mountain_terrace_step) # Calculates a broad geological bench target.
-        var mountain_terrace_strength: float = mountain_presence * lerpf(0.03, 0.09, mountain_terrace_value) # Keeps structural benches visible without producing walls.
-        mountain_height = lerpf(mountain_height, terraced_mountain_height, mountain_terrace_strength) # Blends broad benches into the range.
+        mountain_height = mountain_benches(mountain_height, mountain_terrace_step, mountain_presence * 0.45) # Continuous benches connect through ramps rather than snapped vertical lips.
         var natural_pass_weight: float = maxf(primary_valley_shape * 0.88, secondary_valley_shape * 0.38) # Uses drainage valleys as the principal realistic mountain crossings.
         var fallback_pass_weight: float = _get_access_corridor_mask(sample_x, sample_z) * ACCESS_CORRIDOR_MOUNTAIN_REDUCTION # Adds a sparse hidden crossing only where drainage does not provide one.
         mountain_height *= 1.0 - clampf(maxf(natural_pass_weight, fallback_pass_weight), 0.0, 0.96) # Lowers range relief through broad connected passes.
@@ -238,6 +236,9 @@ func _get_valley_line(noise_value: float, width: float) -> float: # Converts a s
     var distance_from_line: float = absf(noise_value) # Treats the zero contour as the drainage centre.
     var inner_width: float = width * 0.27 # Keeps a broad central floor before valley sides begin.
     return 1.0 - smoothstep(inner_width, width, distance_from_line) # Returns one at the floor centre and zero outside the valley sides.
+
+static func mountain_benches(height: float, step: float, strength: float) -> float:
+    return height - strength * step / TAU * sin(height * TAU / step)
 
 func _sample_normalized(noise: FastNoiseLite, sample_x: float, sample_z: float) -> float: # Converts one noise sample into a stable zero-to-one range.
     return clampf((noise.get_noise_2d(sample_x, sample_z) + 1.0) * 0.5, 0.0, 1.0) # Normalizes and clamps the noise output defensively.

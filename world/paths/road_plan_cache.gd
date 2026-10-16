@@ -1,7 +1,7 @@
 extends RefCounted
 class_name RoadPlanCache
 
-const VERSION := 7 # Regenerates aligned curved crossings against small ponds and lakes.
+const VERSION := 8 # Regenerates road and ferry plans against walkable mountain shelves.
 const LIMIT := 512
 var directory: String
 var writes := 0

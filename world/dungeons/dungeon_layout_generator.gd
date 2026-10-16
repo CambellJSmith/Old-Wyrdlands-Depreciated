@@ -14,7 +14,93 @@ const ROOM_AT_BRANCH_END_CHANCE: float = 0.42 # Gives a portion of side routes a
 
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new() # Owns all pseudo-random choices so the supplied dungeon seed completely determines the result.
 
-func generate(dungeon_seed: int) -> DungeonLayout: # Builds one complete connected logical dungeon from a stable deterministic seed.
+const LAYOUT_VERSION := 2
+const DIRECTIONS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
+
+func generate(dungeon_seed: int, version: int = LAYOUT_VERSION) -> DungeonLayout:
+    if version == 1: return generate_legacy(dungeon_seed)
+    _rng.seed = dungeon_seed
+    var layout := DungeonLayout.new()
+    layout.initialize(49, 37)
+    layout.set_endpoints(Vector2i(1, 1 + 2 * _rng.randi_range(2, 15)), Vector2i(47, 1 + 2 * _rng.randi_range(2, 15)))
+    var visited: Dictionary[Vector2i, bool] = {layout.door_a_cell: true}
+    var stack: Array[Vector2i] = [layout.door_a_cell]
+    while not stack.is_empty():
+        var current: Vector2i = stack.back()
+        var options: Array[Vector2i] = []
+        for direction: Vector2i in DIRECTIONS:
+            var next := current + direction * 2
+            if next.x < 1 or next.y < 1 or next.x >= layout.width - 1 or next.y >= layout.height - 1 or visited.has(next): continue
+            options.append(direction)
+        if options.is_empty():
+            stack.pop_back()
+            continue
+        var direction: Vector2i = options[_rng.randi_range(0, options.size() - 1)]
+        var next := current + direction * 2
+        layout.set_walkable(current + direction)
+        layout.set_walkable(next)
+        visited[next] = true
+        stack.append(next)
+    # Irregular chambers are connected because each anchor is already carved.
+    for attempt: int in range(12):
+        var centre := layout.get_floor_cell_at(_rng.randi_range(0, layout.get_floor_cell_count() - 1))
+        if centre.distance_to(layout.door_a_cell) < 5.0 or centre.distance_to(layout.door_b_cell) < 5.0: continue
+        var rx := _rng.randi_range(2, 4)
+        var rz := _rng.randi_range(2, 4)
+        for z: int in range(-rz, rz + 1):
+            for x: int in range(-rx, rx + 1):
+                var point := centre + Vector2i(x, z)
+                if point.x < 2 or point.y < 2 or point.x >= layout.width - 2 or point.y >= layout.height - 2: continue
+                if Vector2(float(x) / rx, float(z) / rz).length_squared() <= 1.0: layout.set_walkable(point)
+    # A small number of connections create loops without erasing the maze walls.
+    for attempt: int in range(150):
+        var cell := Vector2i(_rng.randi_range(3, layout.width - 4), _rng.randi_range(3, layout.height - 4))
+        if layout.is_walkable(cell): continue
+        var horizontal := layout.is_walkable(cell + Vector2i.LEFT) and layout.is_walkable(cell + Vector2i.RIGHT)
+        var vertical := layout.is_walkable(cell + Vector2i.UP) and layout.is_walkable(cell + Vector2i.DOWN)
+        if horizontal != vertical and _rng.randf() < 0.18: layout.set_walkable(cell)
+    _protect_dry_route(layout)
+    _add_pools(layout)
+    return layout
+
+func _protect_dry_route(layout: DungeonLayout) -> void:
+    var parents: Dictionary[Vector2i, Vector2i] = {layout.door_a_cell: layout.door_a_cell}
+    var queue: Array[Vector2i] = [layout.door_a_cell]
+    var cursor := 0
+    while cursor < queue.size():
+        var cell := queue[cursor]
+        cursor += 1
+        if cell == layout.door_b_cell: break
+        for direction: Vector2i in DIRECTIONS:
+            var next := cell + direction
+            if layout.is_walkable(next) and not parents.has(next):
+                parents[next] = cell
+                queue.append(next)
+    var cell := layout.door_b_cell
+    while true:
+        layout.dry_route[cell] = true
+        if cell == layout.door_a_cell: break
+        cell = parents[cell]
+
+func _add_pools(layout: DungeonLayout) -> void:
+    for attempt: int in range(600):
+        if layout.pools.size() >= 3: break
+        var centre := layout.get_floor_cell_at(_rng.randi_range(0, layout.get_floor_cell_count() - 1))
+        var radius := _rng.randi_range(2, 3)
+        if centre.x < radius + 2 or centre.y < radius + 2 or centre.x >= layout.width - radius - 2 or centre.y >= layout.height - radius - 2: continue
+        if centre.distance_to(layout.door_a_cell) < 7.0 or centre.distance_to(layout.door_b_cell) < 7.0: continue
+        var safe := true
+        for point: Vector2i in layout.dry_route:
+            if point.distance_to(centre) <= radius + 1.5: safe = false; break
+        for pool: Dictionary in layout.pools:
+            if Vector2(centre - pool.cell).length() <= float(radius + pool.radius) + 2.0: safe = false
+        if not safe: continue
+        for z: int in range(-radius, radius + 1):
+            for x: int in range(-radius, radius + 1):
+                if Vector2(x, z).length() <= radius: layout.set_walkable(centre + Vector2i(x, z))
+        layout.pools.append({"cell": centre, "radius": radius, "depth": _rng.randf_range(2.8, 3.6), "level": -0.45})
+
+func generate_legacy(dungeon_seed: int) -> DungeonLayout: # Builds one complete connected logical dungeon from a stable deterministic seed.
     _rng.seed = dungeon_seed # Resets the local generator so revisiting the same dungeon reconstructs identical topology.
     var layout: DungeonLayout = DungeonLayout.new() # Creates lightweight logical storage independently of rendered scene state.
     layout.initialize(GRID_WIDTH, GRID_HEIGHT) # Allocates the fixed-size single-level dungeon grid.

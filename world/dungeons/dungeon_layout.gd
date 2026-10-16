@@ -10,6 +10,8 @@ var door_a_cell: Vector2i = Vector2i.ZERO # Stores the logical cell occupied by 
 var door_b_cell: Vector2i = Vector2i.ZERO # Stores the logical cell occupied by interior endpoint B.
 var _cells: PackedByteArray = PackedByteArray() # Stores one compact byte per logical dungeon cell without scene-tree overhead.
 var _floor_cells: Array[Vector2i] = [] # Stores each unique walkable cell once for bounded geometry and decoration iteration.
+var dry_route: Dictionary[Vector2i, bool] = {}
+var pools: Array[Dictionary] = []
 
 func initialize(layout_width: int, layout_height: int) -> void: # Allocates an empty dungeon grid with validated dimensions.
     width = maxi(layout_width, 1) # Guarantees at least one horizontal cell even if malformed dimensions are supplied.
@@ -17,8 +19,15 @@ func initialize(layout_width: int, layout_height: int) -> void: # Allocates an e
     _cells.resize(width * height) # Allocates one compact byte for every logical cell.
     _cells.fill(EMPTY_CELL) # Starts the complete layout as blocked space before the generator carves connected floor.
     _floor_cells.clear() # Clears any earlier generated floor list if this data object is intentionally reused.
-    door_a_cell = Vector2i.ZERO # Resets endpoint A until the generator assigns its deterministic location.
-    door_b_cell = Vector2i.ZERO # Resets endpoint B until the generator assigns its deterministic location.
+    dry_route.clear()
+    pools.clear()
+    door_a_cell = Vector2i.ZERO
+    door_b_cell = Vector2i.ZERO
+
+func is_flooded_cell(cell: Vector2i) -> bool:
+    for pool: Dictionary in pools:
+        if Vector2(cell - pool.cell).length() < float(pool.radius): return true
+    return false
 
 func set_endpoints(endpoint_a: Vector2i, endpoint_b: Vector2i) -> void: # Stores the two mandatory cells linking this interior to its exterior door pair.
     door_a_cell = endpoint_a # Retains the logical position corresponding to exterior endpoint A.

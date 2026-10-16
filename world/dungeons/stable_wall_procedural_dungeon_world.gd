@@ -18,7 +18,7 @@ func _build_geometry() -> void: # Rebuilds the same authoritative height-field a
     _add_floor_heightmap_collision(collision_body) # Keeps routine grounded contact on the dedicated HeightMapShape3D generated from the authoritative floor map.
     var collision_builder: DungeonHeightFieldCollisionBuilder = DungeonHeightFieldCollisionBuilder.new() # Creates the specialized collision service that removes concave wall triangles from player contact.
     collision_builder.add_wall_collision_shapes(collision_body, _layout, _height_field) # Adds outward-only BoxShape3D blockers along every exposed walkable boundary edge.
-    var ceiling_mesh: ArrayMesh = collision_builder.build_ceiling_collision_mesh(_layout, _height_field) # Generates only downward-facing ceiling triangles from the authoritative ceiling map.
+    var ceiling_mesh: ArrayMesh = collision_builder.build_ceiling_collision_mesh(_layout, _height_field, _dungeon_seed) # Overhead rock details share their exact visible geometry with collision.
     if ceiling_mesh.get_surface_count() <= 0: # Detects malformed topology that produced no valid overhead collision.
         return # Leaves the reliable height-map floor and primitive walls active without constructing an empty concave shape.
     var ceiling_collision: CollisionShape3D = CollisionShape3D.new() # Creates one direct collision child for the comparatively infrequent overhead contacts.

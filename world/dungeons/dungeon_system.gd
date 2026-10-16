@@ -50,6 +50,7 @@ var _starting_region_coordinate: Vector2i = INVALID_STREAM_CELL # Stores the inf
 var _starting_pair: DungeonPairDefinition # Retains the startup pair definition so unstreaming and revisiting reconstruct the same two exterior endpoints during this session.
 var _exit_collision_settle_frames_remaining: int = 0 # Counts frames while player physics is paused so a distant dungeon exit can acquire local terrain collision safely.
 var _active_pair: DungeonPairDefinition # Stores the pair whose deterministic interior is currently active even when its endpoints are kilometres apart.
+var interior_layout_version: int = DungeonLayoutGenerator.LAYOUT_VERSION
 var _active_dungeon: ProceduralDungeonWorld # Stores the disposable generated interior world while the player is inside it.
 
 func _ready() -> void: # Creates the floating-origin entrance owner and waits for terrain-backed player spawning before streaming nearby pairs.
