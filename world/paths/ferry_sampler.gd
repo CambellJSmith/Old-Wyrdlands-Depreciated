@@ -13,7 +13,7 @@ var cancelled: Callable
 
 func _init(source: InfiniteTerrain):
     terrain = source
-    ground = CampSampler.new(source)
+    ground = CampSampler.for_terrain(source)
     network = WorldPathNetwork.new(source,false)
 
 func safe(point: Vector2) -> bool:

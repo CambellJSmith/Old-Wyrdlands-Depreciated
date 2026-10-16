@@ -73,10 +73,16 @@ func _build_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> void:
         if not _in_range(cell) or _cells.has(cell): # Rechecks streaming membership after admission yielded.
             _building = false # Releases the guard after travel.
             return # Discards obsolete allocation.
-    var started: int = Time.get_ticks_usec() # Measures the indivisible cemetery installation.
-    _cells[cell] = null if definition.is_empty() else _install(definition) # Publishes only the final complete regional result.
-    scheduler.record_operation(started) # Records scenery allocation in existing scheduler diagnostics.
-    _building = false # Allows the next queued region to begin.
+    if definition.is_empty(): _cells[cell] = null
+    else:
+        var scenery: Node3D = await GraveyardGeometry.new().build_incremental(_sampler, definition, scheduler)
+        if scenery != null:
+            if not is_inside_tree() or not _in_range(cell) or _cells.has(cell): scenery.free()
+            else:
+                scenery.position = _terrain.world_to_local_position(scenery.get_meta("world_position"))
+                add_child(scenery)
+                _cells[cell] = scenery
+    _building = false
 
 func _in_range(cell: Vector2i) -> bool: # Checks current streaming membership after asynchronous waits.
     return maxi(absi(cell.x - _centre.x), absi(cell.y - _centre.y)) <= STREAM_RADIUS # Uses the same square-ring retention rule.

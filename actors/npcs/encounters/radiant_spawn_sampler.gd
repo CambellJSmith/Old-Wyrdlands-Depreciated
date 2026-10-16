@@ -7,7 +7,7 @@ var _capsule: CapsuleShape3D = CapsuleShape3D.new() # Reuse one shape throughout
 
 func _init(terrain: InfiniteTerrain) -> void: # Prepare bounded placement queries without generating settlements.
     _terrain = terrain # Keep coordinate conversion consistent with the director.
-    _ground = CampSampler.new(terrain) # Reuse actual terrain triangle interpolation.
+    _ground = CampSampler.for_terrain(terrain) # Reuse actual terrain triangle interpolation.
     _capsule.radius = 0.4 # Reserve walking clearance around the actor's body.
     _capsule.height = 1.65 # Match ordinary villager collision height.
 

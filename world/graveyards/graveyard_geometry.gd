@@ -127,3 +127,65 @@ func _headstone(centre: Vector2, style: int, disturbed: bool) -> void: # Builds 
         var back_b: Vector3 = base + rotation * Vector3(b.x, b.y, -0.14) # Resolves the second back edge corner.
         _triangle(front_a, front_b, back_a, colour.darkened(0.08), normal) # Closes the first half of the current solid stone side.
         _triangle(front_b, back_b, back_a, colour.darkened(0.08), normal) # Closes the remaining half of the stone side.
+
+func build_incremental(sampler: GraveyardSampler, definition: Dictionary, scheduler: GenerationScheduler) -> Node3D: # Creates a complete cemetery with solid headstones and grave mounds.
+    _sampler = sampler # Captures exact ground queries.
+    _origin = definition["position"] # Captures the stable POI position.
+    _base_height = sampler.ground_height(_origin) # Establishes the floating-origin root elevation.
+    _yaw = definition["yaw"] # Captures layout orientation.
+    _rng = RandomNumberGenerator.new() # Creates a private appearance sequence.
+    _rng.seed = definition["seed"] # Recreates matching scenery after unloading.
+    _stream = SurfaceTool.new() # Creates one batched procedural surface.
+    _stream.begin(Mesh.PRIMITIVE_TRIANGLES) # Uses explicit triangle normals and clockwise winding.
+    var opened_count: int = 0 # Tracks the unique starting rupture.
+    var plots: Array[Dictionary] = GraveyardLayout.plots(definition) # Reads every stable plot.
+    for plot: Dictionary in plots: # Builds complete dirt-and-marker grave plots.
+        if not await scheduler.checkpoint(): return null
+        var centre: Vector2 = plot["offset"] # Retains the local plot centre.
+        if plot["open"]: # Leaves the terrain-cut starting grave empty.
+            opened_count += 1 # Records the unique opened plot.
+            _blast_earth() # Throws asymmetrical earth outward around the opening.
+        else: # Builds ordinary closed dirt graves.
+            _mound(centre, Vector2(0.66, 1.35), _rng.randf_range(0.15, 0.25), DIRT) # Makes a raised elongated patch of freshly worked soil.
+        _headstone(centre + Vector2(0.0, -1.75), int(plot["style"]), bool(plot["open"])) # Places the marker at the head of its own grave.
+    if not await GraveyardWallGeometry.append_incremental(_stream, definition, _point, scheduler): return null # Adds grounded grey walls while preserving two unobstructed cemetery entrances.
+    var material: StandardMaterial3D = StandardMaterial3D.new() # Shares a matte stone-and-soil surface.
+    material.vertex_color_use_as_albedo = true # Reads per-face weathering and earth colours.
+    material.roughness = 0.98 # Keeps dirt and old stone visually matte.
+    if not await scheduler.operation_checkpoint(): return null
+    var started: int = Time.get_ticks_usec()
+    var arrays: Array = _stream.commit_to_arrays()
+    var mesh := ArrayMesh.new()
+    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+    scheduler.record_operation(started) # Uploads the entire cemetery as one render batch.
+    mesh.surface_set_material(0, material) # Assigns the shared surface material.
+    var root: StaticBody3D = StaticBody3D.new() # Owns cemetery scenery and its solid collision.
+    root.name = "Awakening Graveyard" if definition.get("starting", false) else "Graveyard" # Uses readable scene and POI names.
+    root.set_meta("world_position", Vector3(_origin.x, _base_height, _origin.y)) # Supports floating-origin rebasing and map discovery.
+    root.set_meta("poi_title", definition["title"]) # Supplies the cemetery's map label.
+    root.set_meta("grave_count", plots.size()) # Exposes complete plot counts for verification.
+    root.set_meta("open_grave_count", opened_count) # Exposes the unique rupture count for verification.
+    var visual: MeshInstance3D = MeshInstance3D.new() # Displays the combined cemetery geometry.
+    visual.name = "Graves Headstones And Walls" # Identifies the complete batched cemetery scenery.
+    visual.mesh = mesh # Shares the completed cemetery mesh.
+    root.add_child(visual) # Composes the visible scenery beneath its owning body.
+    var collision: CollisionShape3D = CollisionShape3D.new() # Holds precise solid marker and mound collision.
+    collision.name = "Graveyard Collision" # Identifies the cemetery's physical scenery.
+    root.add_child(collision)
+    var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+    var faces := PackedVector3Array()
+    faces.resize(vertices.size())
+    for i: int in range(vertices.size()):
+        if i % 256 == 0 and not await scheduler.checkpoint():
+            root.free()
+            return null
+        faces[i] = vertices[i].snappedf(TerrainGenerationJob.COLLISION_VERTEX_STEP)
+    if not await scheduler.operation_checkpoint():
+        root.free()
+        return null
+    started = Time.get_ticks_usec()
+    var shape := ConcavePolygonShape3D.new()
+    shape.set_faces(faces)
+    collision.shape = shape
+    scheduler.record_operation(started) # Matches collision to the actual tombstones and dirt mounds.
+    return root # Leaves root placement to the world streamer.

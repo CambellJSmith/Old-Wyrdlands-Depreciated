@@ -6,7 +6,7 @@ var _definition: Dictionary # Retain absolute placement and yaw while sampling l
 var _cache: Dictionary[Vector2, float] = {} # Reuse shared boundary and lattice samples during one build.
 
 func _init(terrain: InfiniteTerrain, definition: Dictionary) -> void: # Bind one city to its authoritative terrain.
-    _ground = CampSampler.new(terrain) # Query rendered ground rather than finer procedural noise.
+    _ground = CampSampler.for_terrain(terrain) # Query rendered ground rather than finer procedural noise.
     _definition = definition # Preserve the external root's existing placement and rotation.
 
 func _height(local: Vector2) -> float: # Convert local footprint points to absolute terrain coordinates.

@@ -30,7 +30,7 @@ static func for_terrain(terrain: InfiniteTerrain) -> SettlementSampler:
 
 func _init(terrain: InfiniteTerrain):
     _terrain = terrain
-    _ground = CampSampler.new(terrain)
+    _ground = CampSampler.for_terrain(terrain)
 
 static func rotate(point: Vector2, yaw: float) -> Vector2:
     # Match Node3D's Y rotation in the horizontal X/Z plane.
@@ -38,6 +38,33 @@ static func rotate(point: Vector2, yaw: float) -> Vector2:
 
 func ground_height(point: Vector2) -> float:
     return _ground.ground_height(point)
+
+var _home_reservation_filter := ReservationCandidateFilter.new()
+
+func may_reserve_town(point: Vector2, padding: float = 0.0) -> bool:
+    var cell := Vector2i((point / TOWN_CELL_SIZE).floor())
+    if _towns.has(cell): return true
+    # Candidate centres stay 180 m inside their cells. 128 m encloses village
+    # plots and rotated city walls/gates; doubled padding encloses grown corners.
+    return Rect2(Vector2(cell) * TOWN_CELL_SIZE + Vector2.ONE * 180.0, Vector2.ONE * (TOWN_CELL_SIZE - 360.0)).grow(128.0 + padding * 2.0).has_point(point)
+
+func _home_sites(cell: Vector2i) -> PackedVector2Array:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = hash("homestead:%d:%d:%d" % [TerrainHeightSampler.WORLD_SEED, cell.x, cell.y])
+    var sites := PackedVector2Array()
+    if rng.randf() < HOMESTEAD_CHANCE:
+        rng.randi() # Recipe seed.
+        rng.randf() # Wall style.
+        rng.randf() # Porch selection.
+        rng.randf_range(0, TAU) # Heading; tower selection consumes no RNG.
+        for attempt: int in range(24):
+            sites.append(Vector2(cell) * HOMESTEAD_CELL_SIZE + Vector2(rng.randf_range(32, HOMESTEAD_CELL_SIZE - 32), rng.randf_range(32, HOMESTEAD_CELL_SIZE - 32)))
+    return sites
+
+func may_reserve_homestead(point: Vector2, padding: float = 0.0) -> bool:
+    var cell := Vector2i((point / HOMESTEAD_CELL_SIZE).floor())
+    if _homesteads.has(cell): return true
+    return _home_reservation_filter.touches(point, 32.0 + padding * 2.0, cell, _home_sites)
 
 func sample_homestead(cell: Vector2i) -> Dictionary:
     if _homesteads.has(cell):
@@ -225,6 +252,7 @@ func _plot_clear(offset: Vector2, yaw: float, bounds: Rect2, houses: Array[Dicti
     return true
 
 func _within_town(point: Vector2, margin: float = 0.0) -> bool:
+    if not may_reserve_town(point, margin): return false
     var cell = Vector2i(floori(point.x/TOWN_CELL_SIZE),floori(point.y/TOWN_CELL_SIZE))
     var town = sample_town(cell)
     return not town.is_empty() and point.distance_to(town["position"]) < town["radius"]+margin
@@ -232,7 +260,7 @@ func _within_town(point: Vector2, margin: float = 0.0) -> bool:
 func is_clearing(point: Vector2, padding: float = 0.0) -> bool:
     if WorldPathNetwork.for_terrain(_terrain).get_local_mask(point,true,padding) > .05: return true
     var town_cell = Vector2i(floori(point.x/TOWN_CELL_SIZE),floori(point.y/TOWN_CELL_SIZE))
-    var town = sample_town(town_cell)
+    var town: Dictionary = sample_town(town_cell) if may_reserve_town(point, padding) else {}
     if not town.is_empty() and CityGeometry.is_city(town):
         if CityGeometry.exterior_reserved(rotate(point-town.position,-town.yaw),padding): return true
     if not town.is_empty() and point.distance_squared_to(town["position"]) < pow(town["radius"]+padding,2):
@@ -247,7 +275,7 @@ func is_clearing(point: Vector2, padding: float = 0.0) -> bool:
             if house["bounds"].grow(2.5+padding).has_point(relative):
                 return true
     var home_cell = Vector2i(floori(point.x/HOMESTEAD_CELL_SIZE),floori(point.y/HOMESTEAD_CELL_SIZE))
-    var home = sample_homestead(home_cell)
+    var home: Dictionary = sample_homestead(home_cell) if may_reserve_homestead(point, 2.5 + padding) else {}
     if not home.is_empty():
         var relative = rotate(point-home["position"],-home["yaw"])
         if home["bounds"].grow(2.5+padding).has_point(relative):
@@ -413,7 +441,34 @@ func make_town_incremental(centre: Vector2, yaw: float, seed_value: int, ground_
     SettlementBusinesses.assign_town(houses, seed_value)
     return {"position":centre,"height":ground_height(centre),"yaw":yaw,"seed":seed_value,"houses":houses,"radius":86.0}
 
+class PendingPlan extends RefCounted:
+    signal finished(result: Dictionary)
+var _pending_towns: Dictionary = {}
+var _pending_homes: Dictionary = {}
+func _shared_plan(cell: Vector2i, scheduler: GenerationScheduler, pending_plans: Dictionary, build: Callable) -> Dictionary:
+    var owner: Node = scheduler.active_owner
+    var priority: int = scheduler.active_priority
+    if pending_plans.has(cell):
+        var result: Dictionary = await pending_plans[cell].finished
+        scheduler.active_owner = owner if is_instance_valid(owner) else null
+        scheduler.active_priority = priority
+        return result
+    var pending := PendingPlan.new()
+    pending_plans[cell] = pending
+    var result: Dictionary = await build.call(cell, scheduler)
+    pending_plans.erase(cell)
+    pending.finished.emit(result)
+    scheduler.active_owner = owner if is_instance_valid(owner) else null
+    scheduler.active_priority = priority
+    return result
 func sample_town_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> Dictionary:
+    if _towns.has(cell): return _towns[cell]
+    return await _shared_plan(cell, scheduler, _pending_towns, _sample_town_incremental)
+func sample_homestead_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> Dictionary:
+    if _homesteads.has(cell): return _homesteads[cell]
+    return await _shared_plan(cell, scheduler, _pending_homes, _sample_homestead_incremental)
+
+func _sample_town_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> Dictionary:
     if _towns.has(cell):
         return _towns[cell]
     var rng = RandomNumberGenerator.new()
@@ -435,11 +490,12 @@ func sample_town_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> 
     return result
 
 func _within_town_incremental(point: Vector2, margin: float, scheduler: GenerationScheduler) -> bool:
+    if not may_reserve_town(point, margin): return false
     var cell = Vector2i(floori(point.x/TOWN_CELL_SIZE),floori(point.y/TOWN_CELL_SIZE))
     var town = await sample_town_incremental(cell, scheduler)
     return not town.is_empty() and point.distance_to(town["position"]) < town["radius"]+margin
 
-func sample_homestead_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> Dictionary:
+func _sample_homestead_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> Dictionary:
     if _homesteads.has(cell):
         return _homesteads[cell]
     var rng = RandomNumberGenerator.new()

@@ -20,8 +20,29 @@ static func for_terrain(terrain: InfiniteTerrain) -> GraveyardSampler: # Returns
 
 func _init(terrain: InfiniteTerrain) -> void: # Captures world services without owning scene nodes.
     _terrain = terrain # Retains the active sampling interface.
-    _ground = CampSampler.new(terrain) # Reuses exact terrain-triangle grounding.
+    _ground = CampSampler.for_terrain(terrain) # Reuses exact terrain-triangle grounding.
     _shrines = WayshrineSampler.for_terrain(terrain) # Reuses the existing deterministic landmark dependencies.
+
+var _reservation_filter := ReservationCandidateFilter.new()
+
+func _reservation_sites(cell: Vector2i) -> PackedVector2Array:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = hash("graveyard:%d:%d:%d" % [TerrainHeightSampler.WORLD_SEED, cell.x, cell.y])
+    var result := PackedVector2Array()
+    if rng.randf() < CHANCE:
+        for attempt: int in range(ATTEMPTS):
+            result.append(Vector2(cell) * CELL_SIZE + Vector2(rng.randf_range(64.0, CELL_SIZE - 64.0), rng.randf_range(64.0, CELL_SIZE - 64.0)))
+    return result
+
+func may_reserve(point: Vector2, padding: float = 0.0) -> bool:
+    var cell := Vector2i((point / CELL_SIZE).floor())
+    if _cache.has(cell):
+        var definition: Dictionary = _cache[cell]
+        return not definition.is_empty() and point.distance_squared_to(Vector2(definition.position)) < pow(GraveyardLayout.CLEARING_RADIUS + padding, 2.0)
+    return _reservation_filter.touches(point, GraveyardLayout.CLEARING_RADIUS + padding, cell, _reservation_sites)
+
+func may_reserve_area(area: Rect2, cell: Vector2i, padding: float = 32.0) -> bool:
+    return _reservation_filter.touches_area(area, GraveyardLayout.CLEARING_RADIUS + padding, cell, _reservation_sites)
 
 func sample_cell(cell: Vector2i) -> Dictionary: # Resolves a complete deterministic plan synchronously when required.
     if _cache.has(cell): return _cache[cell] # Avoids repeating procedural checks for known cells.
@@ -78,7 +99,9 @@ func prepare_area(area: Rect2, scheduler: GenerationScheduler) -> void: # Prepar
     var last: Vector2i = Vector2i((area.end / CELL_SIZE).floor()) # Resolves the last intersecting ownership region.
     for z: int in range(first.y, last.y + 1): # Visits each intersecting region row.
         for x: int in range(first.x, last.x + 1): # Visits each intersecting region column.
-            await sample_cell_incremental(Vector2i(x, z), scheduler) # Budgets planning before per-candidate clearing queries.
+            var cell := Vector2i(x, z)
+            if may_reserve_area(area, cell):
+                await sample_cell_incremental(cell, scheduler) # Only plan sites that can overlap this scenery.
     for owner: Node in _landmark_reservation_owners(): # Visits independently composed large-landmark reservation providers.
         if owner.has_method("prepare_landmark_reservations"): # Accepts only the small reservation-provider interface.
             await owner.call("prepare_landmark_reservations", area, scheduler) # Budgets provider planning without importing or coupling its sampler type.
@@ -91,6 +114,7 @@ func is_clearing(point: Vector2, padding: float = 0.0) -> bool: # Reports whethe
 
 func is_graveyard_clearing(point: Vector2, padding: float = 0.0) -> bool: # Reports only cemetery reservations so other landmark samplers can avoid graveyards without recursion.
     if GraveyardLayout.is_start_clearing(point, padding): return true # Reserves the special cemetery even before its visuals exist.
+    if not may_reserve(point, padding): return false
     var cell: Vector2i = Vector2i((point / CELL_SIZE).floor()) # Resolves the candidate's owning cemetery region.
     var definition: Dictionary = sample_cell(cell) # Reuses the deterministic regional plan.
     return not definition.is_empty() and point.distance_squared_to(definition["position"]) < pow(GraveyardLayout.CLEARING_RADIUS + padding, 2.0) # Keeps cemetery ground unobstructed.
@@ -141,9 +165,11 @@ func _suitable_incremental(point: Vector2, scheduler: GenerationScheduler) -> bo
             if not await scheduler.checkpoint(): return false # Shares generation time with other world systems.
             var probe: Vector2 = point + Vector2(x, z) * 4.0 # Matches the synchronous terrain probe.
             var camp_cell: Vector2i = Vector2i((probe / CampSampler.CELL_SIZE).floor()) # Identifies the upstream camp reservation.
-            await _ground.sample_cell_incremental(camp_cell, scheduler) # Resolves camp terrain checks cooperatively.
+            if _ground.may_reserve(probe, 0.0):
+                await _ground.sample_cell_incremental(camp_cell, scheduler) # Resolves camp terrain checks cooperatively.
             var shrine_cell: Vector2i = Vector2i((probe / WayshrineSampler.CELL_SIZE).floor()) # Identifies the upstream shrine reservation.
-            await _shrines.sample_cell_incremental(shrine_cell, scheduler) # Resolves shrine terrain checks cooperatively.
+            if _shrines.may_reserve(probe, 3.0):
+                await _shrines.sample_cell_incremental(shrine_cell, scheduler) # Resolves shrine terrain checks cooperatively.
             if await _shrines._settlement_obstruction_incremental(probe, scheduler): return false # Resolves settlement exclusions cooperatively.
             if not _probe(probe): return false # Applies identical completed upstream checks.
             var height: float = ground_height(probe) # Reads the same terrain triangle height.

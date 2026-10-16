@@ -30,6 +30,9 @@ var _state_refresh_elapsed: float = 0.0 # Accumulates time between inexpensive s
 var _initializing = false
 var _path_dirty: Dictionary[Vector2i, Rect2] = {} # Coalesces road neighborhoods awaiting retained-candidate filtering.
 var _path_refreshing: bool = false # Prevents overlapping road-update consumers.
+var _collision_pending: Dictionary[Vector2i, bool] = {}
+var _collision_updating: bool = false
+var generation_statistics: Dictionary = {"reservation_elapsed_us": 0, "placement_worker_us": 0, "cache_hits": 0, "reservation_cache_hits": 0, "snapshot_heights_reused": 0, "visual_install_us": 0, "collision_install_us": 0}
 var _initialized: bool = false # Tracks whether the terrain-backed initial decoration neighbourhood has been created.
 
 func _ready() -> void: # Resolves game-scene dependencies while waiting for shoreline spawn initialization to finish.
@@ -58,6 +61,11 @@ func initialize(terrain: InfiniteTerrain, player: Node3D, spawn_world_position: 
     _update_chunk_local_positions() # Aligns all generated chunks with the terrain's current floating origin.
     _initialized = true # Marks the streamer ready for ordinary bounded updates.
 
+func _physics_process(_delta: float) -> void:
+    if not _initialized or _player == null or _terrain == null or not _player.is_physics_processing() or not _terrain.is_visible_in_tree(): return
+    var cell := _get_chunk_coordinate(_get_player_world_position())
+    if _chunks.has(cell) and not _chunks[cell]._collision_ready: _chunks[cell].set_collision_active(true)
+
 func _process(delta: float) -> void:
     # Timing scopes are inactive until a console recording begins.
     if not RuntimeProfiler.recording:
@@ -83,6 +91,7 @@ func _profile__process(delta: float) -> void: # Advances bounded dense streaming
             _refresh_streaming_set(_current_chunk_coordinate) # Rebuilds desired, queued, unloaded, LOD, and collision states.
     _build_pending_chunks() # Generates at most one missing dense object chunk this frame.
     _apply_pending_lod_updates() # Rebuilds only a few retained-chunk LOD buffers per frame to avoid boundary spikes.
+    _apply_pending_collisions()
     _refresh_dirty_paths() # Apply road masks to retained placements without rebuilding complete chunks.
 
 func _try_initialize_from_game_scene() -> void: # Detects completion of the existing deferred terrain and player spawn sequence.
@@ -103,12 +112,36 @@ func _try_initialize_from_game_scene() -> void: # Detects completion of the exis
 func get_loaded_chunk_count() -> int: # Reports the number of currently retained decoration chunks for profiling.
     return _chunks.size() # Returns both populated and empty generated chunk records.
 
+func prepare_nearby(spawn: Vector2, timeout_seconds: float = 3.0) -> void:
+    var deadline: int = Time.get_ticks_msec() + int(timeout_seconds * 1000.0)
+    var scheduler := GenerationScheduler.instance
+    if not _initialized and not _initializing:
+        if scheduler == null: initialize(_terrain, _player, spawn)
+        else:
+            _initializing = true
+            await _initialize_incremental(spawn, scheduler)
+    var first := Vector2i(((spawn - Vector2.ONE * 64.0) / TerrainConfiguration.CHUNK_SIZE).floor())
+    var last := Vector2i(((spawn + Vector2.ONE * 64.0) / TerrainConfiguration.CHUNK_SIZE).floor())
+    while is_inside_tree() and Time.get_ticks_msec() < deadline:
+        var ready: bool = _initialized
+        for z: int in range(first.y, last.y + 1):
+            for x: int in range(first.x, last.x + 1):
+                if not _chunks.has(Vector2i(x, z)): ready = false
+        if ready: return
+        await get_tree().process_frame
+
 func _refresh_streaming_set(centre: Vector2i) -> void: # Recalculates every decoration chunk required around a new streaming centre.
     _desired_chunks.clear() # Removes coordinates from the previous visible set.
     _pending_chunks.clear() # Discards stale queue ordering before rebuilding near-to-far work.
     _pending_chunk_index = 0 # Restarts sequential queue reading.
     for ring: int in range(VISUAL_RADIUS + 1): # Visits square chunk rings from nearest to farthest.
         _append_ring_coordinates(centre, ring) # Adds every coordinate belonging to the current ring.
+    var point := _get_player_world_position()
+    _pending_chunks.sort_custom(func(a: Vector2i, b: Vector2i):
+        var a_centre := (Vector2(a) + Vector2.ONE * 0.5) * TerrainConfiguration.CHUNK_SIZE
+        var b_centre := (Vector2(b) + Vector2.ONE * 0.5) * TerrainConfiguration.CHUNK_SIZE
+        return point.distance_squared_to(a_centre) < point.distance_squared_to(b_centre)
+    )
     var chunks_to_remove: Array[Vector2i] = [] # Collects obsolete chunks without mutating the dictionary during iteration.
     for chunk_coordinate: Vector2i in _chunks.keys(): # Examines every currently loaded decoration chunk.
         if not _desired_chunks.has(chunk_coordinate): # Detects chunks that left the visible radius.
@@ -132,14 +165,14 @@ func _append_ring_coordinates(centre: Vector2i, ring: int) -> void: # Adds one d
             _pending_chunks.append(chunk_coordinate) # Queues the missing chunk in useful near-to-far order.
 
 func _build_pending_chunks() -> void: # Builds a bounded number of queued dense decoration chunks during the current frame.
-    if not _building.is_empty(): return
+    if _building.size() >= 3: return
     var chunks_built: int = 0 # Tracks completed work against the per-frame budget.
     while chunks_built < CHUNKS_BUILT_PER_FRAME and _pending_chunk_index < _pending_chunks.size(): # Continues while budget and queued work remain.
         var chunk_coordinate: Vector2i = _pending_chunks[_pending_chunk_index] # Retrieves the next missing coordinate without shifting the queue.
         _pending_chunk_index += 1 # Advances sequentially to the next queued item.
         if not _desired_chunks.has(chunk_coordinate): # Detects stale work after rapid player movement.
             continue # Skips chunks that are no longer visible.
-        if _chunks.has(chunk_coordinate): # Detects a chunk created synchronously or through an earlier queue entry.
+        if _chunks.has(chunk_coordinate) or _building.has(chunk_coordinate): # Detects a chunk created synchronously or through an earlier queue entry.
             continue # Avoids duplicate generation.
         if GenerationScheduler.instance == null: _build_chunk(chunk_coordinate)
         else:
@@ -174,6 +207,7 @@ func _profile__build_chunk(chunk_coordinate: Vector2i) -> void: # Generates one 
     chunk.position = _get_chunk_local_position(chunk_coordinate) # Places chunk-local transforms relative to the current floating origin.
     add_child(chunk) # Adds the chunk beneath the dedicated decoration streamer.
     var chunk_distance: int = _get_chunk_distance(chunk_coordinate) # Measures the new chunk against the active player-centred grid.
+    chunk.set_collision_player(_player)
     chunk.configure(placements, _mesh_library, _get_lod_level(chunk_distance), Vector2(chunk_coordinate) * TerrainConfiguration.CHUNK_SIZE, _road_suppression) # Creates draw-batched visuals against the appropriate shared distance mesh.
     _chunks[chunk_coordinate] = chunk # Registers the chunk for streaming, collision, LOD, and rebase alignment.
     chunk.set_collision_active(chunk_distance <= COLLISION_RADIUS) # Enables physical objects only in the reduced near-player region.
@@ -214,10 +248,49 @@ func _get_lod_level(chunk_distance: int) -> int: # Selects the shared decoration
         return WorldDecorationMeshLibrary.LOD_MEDIUM # Uses substantially reduced shared geometry.
     return WorldDecorationMeshLibrary.LOD_FAR # Uses minimal smooth silhouettes and disables their shadows.
 
-func _refresh_collision_states() -> void: # Applies reduced collision immediately to every retained decoration chunk.
-    for chunk_coordinate: Vector2i in _chunks.keys(): # Visits every currently loaded decoration chunk.
-        var chunk: WorldDecorationChunk = _chunks[chunk_coordinate] # Retrieves the streamable object body.
-        chunk.set_collision_active(_get_chunk_distance(chunk_coordinate) <= COLLISION_RADIUS) # Retains physical shapes only in the immediate three-by-three area.
+func _refresh_collision_states() -> void:
+    for cell: Vector2i in _chunks:
+        var chunk: WorldDecorationChunk = _chunks[cell]
+        var distance: int = _get_chunk_distance(cell)
+        if distance == 0:
+            # Never let the player enter a rendered current chunk without physics.
+            chunk.set_collision_active(true)
+            _collision_pending.erase(cell)
+        elif chunk._collision_active != (distance <= COLLISION_RADIUS):
+            _collision_pending[cell] = distance <= COLLISION_RADIUS
+
+func _apply_pending_collisions() -> void:
+    if _collision_updating or _collision_pending.is_empty(): return
+    _collision_updating = true
+    _install_pending_collisions(GenerationScheduler.instance)
+
+func _install_pending_collisions(scheduler: GenerationScheduler) -> void:
+    for cell: Vector2i in _collision_pending.keys():
+        _collision_pending.erase(cell)
+        if not _chunks.has(cell): continue
+        var chunk: WorldDecorationChunk = _chunks[cell]
+        if scheduler != null and not await scheduler.operation_checkpoint(self): break
+        if not is_instance_valid(chunk) or chunk.is_queued_for_deletion() or _chunks.get(cell) != chunk: continue
+        var enabled: bool = _get_chunk_distance(cell) <= COLLISION_RADIUS
+        if not enabled:
+            chunk.set_collision_active(false)
+            continue
+        chunk.begin_collision_install()
+        while is_instance_valid(chunk) and not chunk.is_queued_for_deletion() and _chunks.get(cell) == chunk:
+            var started: int = Time.get_ticks_usec()
+            var done: bool = chunk.install_collision_batch(8)
+            generation_statistics.collision_install_us += Time.get_ticks_usec() - started
+            if scheduler != null: scheduler.record_operation(started)
+            if done: break
+            if scheduler != null and not await scheduler.operation_checkpoint(self): break
+            if not is_instance_valid(chunk) or chunk.is_queued_for_deletion() or _chunks.get(cell) != chunk: break
+            if _get_chunk_distance(cell) > COLLISION_RADIUS:
+                chunk.set_collision_active(false)
+                break
+            if _get_chunk_distance(cell) == 0:
+                chunk.set_collision_active(true)
+                break
+    _collision_updating = false
 
 func _queue_lod_updates() -> void: # Queues retained chunks for bounded visual detail changes after the streaming centre moves.
     _pending_lod_updates.clear() # Discards stale LOD work from the previous centre.
@@ -265,37 +338,73 @@ func _apply_lod_updates_incremental(scheduler: GenerationScheduler) -> void: # U
     _lod_updating = false # Let the next frame consume remaining or newly queued changes.
 
 func _build_incremental(cell: Vector2i, scheduler: GenerationScheduler):
+    if not _terrain._height_sampler is SeamlessTerrainHeightSampler or not _terrain._water_level_sampler is SeamlessTerrainWaterLevelSampler:
+        # Preserve custom/legacy terrain sampling rather than substituting production geography.
+        await _build_custom_incremental(cell, scheduler)
+        return
     scheduler.active_owner = self
     scheduler.active_priority = 0 if _get_chunk_distance(cell) <= COLLISION_RADIUS else 2
-    var origin_point = Vector2(cell)*TerrainConfiguration.CHUNK_SIZE
-    var shrine_first = Vector2i(floori(origin_point.x/WayshrineSampler.CELL_SIZE),floori(origin_point.y/WayshrineSampler.CELL_SIZE))
-    var end_point = origin_point+Vector2.ONE*TerrainConfiguration.CHUNK_SIZE
-    var shrine_last = Vector2i(floori(end_point.x/WayshrineSampler.CELL_SIZE),floori(end_point.y/WayshrineSampler.CELL_SIZE))
-    for z in range(shrine_first.y,shrine_last.y+1):
-        for x in range(shrine_first.x,shrine_last.x+1):
-            await WayshrineSampler.for_terrain(_terrain).sample_cell_incremental(Vector2i(x,z),scheduler)
-    await GraveyardSampler.for_terrain(_terrain).prepare_area(Rect2(origin_point, Vector2.ONE * TerrainConfiguration.CHUNK_SIZE), scheduler) # Budgets cemetery reservations before per-candidate scenery queries.
-    var placements = await _sampler.sample_chunk_incremental(cell,_mesh_library.get_boulder_variant_count(),scheduler)
-    if not is_inside_tree() or not _desired_chunks.has(cell) or _chunks.has(cell):
-        _building.erase(cell) # Release stale generation without restarting sampling.
-        return # Discard placements outside the desired streaming area.
+    var started: int = Time.get_ticks_usec()
+    var reservations: DecorationReservationIndex = await DecorationReservationIndex.prepare(_sampler, cell, scheduler)
+    generation_statistics.reservation_elapsed_us += Time.get_ticks_usec() - started
+    if reservations == null or not is_inside_tree() or not _desired_chunks.has(cell):
+        _building.erase(cell)
+        return
+    generation_statistics.reservation_cache_hits += int(reservations.cache_hit)
+    while not scheduler.has_worker_room():
+        await scheduler.frame_started
+        if scheduler._closing or not is_inside_tree() or not _desired_chunks.has(cell):
+            _building.erase(cell)
+            return
+    var surfaces: Dictionary = {}
+    for z: int in range(-1, 2):
+        for x: int in range(-1, 2):
+            var coordinate := cell + Vector2i(x, z)
+            if _terrain._surface_snapshots.has(coordinate): surfaces[coordinate] = _terrain._surface_snapshots[coordinate]
+    var job := DecorationGenerationJob.new(cell, surfaces, reservations)
+    if not scheduler.submit(self, job.generate, func(rows: Array):
+        generation_statistics.placement_worker_us += job.generation_us
+        generation_statistics.cache_hits += int(job.cache_hit)
+        generation_statistics.snapshot_heights_reused += job.reused_heights
+        _install_worker_decorations(cell, rows, scheduler)
+    ):
+        _building.erase(cell)
+        _pending_chunks.append(cell)
+
+func _build_custom_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> void:
+    scheduler.active_owner = self
+    scheduler.active_priority = 0 if _get_chunk_distance(cell) <= COLLISION_RADIUS else 2
+    var placements := await _sampler.sample_chunk_incremental(cell, WorldDecorationMeshLibrary.BOULDER_VARIANT_COUNT, scheduler)
+    var rows: Array = []
+    for placement: WorldDecorationPlacement in placements:
+        rows.append({"kind": placement.kind, "variant": placement.variant, "transform": placement.transform})
+    await _install_worker_decorations(cell, rows, scheduler)
+
+func _install_worker_decorations(cell: Vector2i, rows: Array, scheduler: GenerationScheduler) -> void:
     if not await scheduler.operation_checkpoint(self):
-        _building.erase(cell) # Release the generation guard during shutdown.
-        return # Reject invalid engine installation.
-    if not _desired_chunks.has(cell) or _chunks.has(cell):
-        _building.erase(cell) # Release generation after travel while admission was waiting.
-        return # Avoid publishing stale scenery.
-    var started: int = Time.get_ticks_usec() # Measure the admitted initial batch and collider installation.
-    var chunk = WorldDecorationChunk.new()
-    chunk.name = "DecorationChunk_%d_%d"%[cell.x,cell.y]
+        _building.erase(cell)
+        return
+    if not is_inside_tree() or not _desired_chunks.has(cell) or _chunks.has(cell):
+        _building.erase(cell)
+        return
+    var started: int = Time.get_ticks_usec()
+    var chunk := WorldDecorationChunk.new()
+    chunk.name = "DecorationChunk_%d_%d" % [cell.x, cell.y]
     chunk.position = _get_chunk_local_position(cell)
     add_child(chunk)
-    var distance = _get_chunk_distance(cell)
-    chunk.configure(placements,_mesh_library,_get_lod_level(distance),origin_point,_road_suppression) # Filter current roads without repeating procedural generation.
+    var distance: int = _get_chunk_distance(cell)
+    chunk.set_collision_player(_player)
+    chunk.configure(DecorationGenerationJob.unpack(rows), _mesh_library, _get_lod_level(distance), Vector2(cell) * TerrainConfiguration.CHUNK_SIZE, _road_suppression)
     _chunks[cell] = chunk
-    chunk.set_collision_active(distance <= COLLISION_RADIUS)
-    scheduler.record_operation(started) # Include initial scenery installation in shared engine-operation diagnostics.
-    _building.erase(cell) # Release the guard only after complete installation.
+    generation_statistics.visual_install_us += Time.get_ticks_usec() - started
+    scheduler.record_operation(started)
+    _building.erase(cell)
+    if distance == 0:
+        started = Time.get_ticks_usec()
+        chunk.set_collision_active(true)
+        generation_statistics.collision_install_us += Time.get_ticks_usec() - started
+    elif distance <= COLLISION_RADIUS:
+        _collision_pending[cell] = true
 
 func _on_paths_ready(cell: Vector2i) -> void: # Queue retained-candidate filtering without destroying scenery chunks.
     var area: Rect2 = Rect2(Vector2(cell) * WorldPathNetwork.CHUNK_SIZE, Vector2.ONE * WorldPathNetwork.CHUNK_SIZE).grow(32) # Include adjacent road shoulders.

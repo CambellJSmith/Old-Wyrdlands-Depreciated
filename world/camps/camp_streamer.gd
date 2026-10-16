@@ -14,7 +14,7 @@ var _elapsed: float = 0.0
 func _ready() -> void:
     _terrain = get_node("../World/Terrain") as InfiniteTerrain
     _player = get_node("../DynamicEntities/Player") as FirstPersonPlayer
-    _sampler = CampSampler.new(_terrain)
+    _sampler = CampSampler.for_terrain(_terrain)
 
     _terrain.origin_shifted.connect(_update_origin_positions) # Subscribe static scenery to completed origin shifts.
 

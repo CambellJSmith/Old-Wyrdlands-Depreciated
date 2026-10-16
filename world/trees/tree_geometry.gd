@@ -8,11 +8,9 @@ const FORMS_PER_SPECIES: int = 2
 const VARIANT_COUNT: int = SPECIES_COUNT*FORMS_PER_SPECIES
 const NAMES = ["Oak","Birch","Beech","Scots pine","Spruce","Willow","Wind-bent oak","Dead snag"]
 var _wood: StandardMaterial3D
-var _leaves: StandardMaterial3D
 
 func _init():
     _wood = _material()
-    _leaves = _material()
 
 static func species_of(variant: int) -> int:
     return floori(float(posmod(variant,VARIANT_COUNT))/FORMS_PER_SPECIES)
@@ -57,11 +55,17 @@ func build(variant: int, lod: int) -> ArrayMesh:
         _broadleaf(wood,leaves,rng,species,form,lod,segments,bark,foliage)
     var mesh = ArrayMesh.new()
     mesh.resource_name = "%s_Form%d_LOD%d"%[NAMES[species],form,lod]
-    wood.commit(mesh)
-    mesh.surface_set_material(0,_wood)
+    # Bark and foliage share the same opaque vertex-colour material. Preserve
+    # every triangle, normal and colour while submitting one surface per tree.
+    var arrays: Array = wood.commit_to_arrays()
     if species != Species.SNAG:
-        leaves.commit(mesh)
-        mesh.surface_set_material(1,_leaves)
+        var leaf_arrays: Array = leaves.commit_to_arrays()
+        for channel: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR]:
+            var values = arrays[channel]
+            values.append_array(leaf_arrays[channel])
+            arrays[channel] = values
+    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+    mesh.surface_set_material(0, _wood)
     return mesh
 
 func _material() -> StandardMaterial3D:

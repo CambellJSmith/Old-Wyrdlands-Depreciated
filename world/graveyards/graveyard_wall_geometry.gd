@@ -73,3 +73,33 @@ func _triangle(a: Vector3, b: Vector3, c: Vector3, colour: Color, outward: Vecto
         _stream.set_normal(normal) # Uses crisp matte stone-face shading.
         _stream.set_color(colour) # Applies the stable grey masonry colour.
         _stream.add_vertex(corner) # Appends the face to the existing cemetery batch.
+
+static func append_incremental(stream: SurfaceTool, definition: Dictionary, ground: Callable, scheduler: GenerationScheduler) -> bool: # Adds solid perimeter masonry to the owning cemetery renderer and collider.
+    var builder: GraveyardWallGeometry = GraveyardWallGeometry.new() # Creates private temporary wall-building state.
+    builder._stream = stream # Shares the existing cemetery triangle batch.
+    builder._ground = ground # Shares exact terrain grounding without owning the placement service.
+    builder._yaw = float(definition["yaw"]) # Matches the rotated cemetery layout.
+    builder._rng = RandomNumberGenerator.new() # Creates an independent stone appearance sequence.
+    builder._rng.seed = hash("graveyard-wall:%s" % definition["seed"]) # Preserves all existing grave and blast-debris random consumption.
+    for segment: Dictionary in GraveyardLayout.wall_segments(definition): # Builds only solid runs outside both entrance openings.
+        if not await builder._run_incremental(segment["start"], segment["end"], scheduler): return false # Fits complete stone runs to the real perimeter footprint.
+
+    return true
+
+func _run_incremental(start: Vector2, end: Vector2, scheduler: GenerationScheduler) -> bool: # Clips staggered courses to wall endpoints so stones never intrude into entrances.
+    var length: float = start.distance_to(end) # Resolves the current wall run's length.
+    var direction: Vector2 = (end - start) / length # Resolves masonry placement along the run.
+    for course: int in range(4): # Adds ordinary stone courses followed by a low coping course.
+        var bottom: float = float(course) * COURSE_HEIGHT # Resolves the current course base.
+        var top: float = minf(bottom + COURSE_HEIGHT - JOINT_WIDTH, GraveyardLayout.WALL_HEIGHT) # Caps the wall at its shared layout height.
+        if course == 0: bottom = -0.22 # Buries the lowest stones beneath uneven terrain.
+        var distance: float = -BLOCK_LENGTH * 0.5 if course % 2 else 0.0 # Staggers joints between neighboring courses.
+        while distance < length: # Advances through every stone in the current run.
+            if not await scheduler.checkpoint(): return false
+            var first: float = maxf(0.0, distance) # Clips the first partial stone to the wall's endpoint.
+            var last: float = minf(length, distance + BLOCK_LENGTH - JOINT_WIDTH) # Clips the last partial stone without crossing into an opening.
+            if last > first: # Rejects an empty clipped stone.
+                _block(start + direction * first, start + direction * last, bottom, top, STONE.lightened(_rng.randf_range(-0.07, 0.08))) # Adds terrain-seated stone with restrained grey variation.
+            distance += BLOCK_LENGTH # Advances to the next stable masonry joint.
+
+    return true

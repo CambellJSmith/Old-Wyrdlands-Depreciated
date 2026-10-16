@@ -65,7 +65,7 @@ func _ready() -> void:
 		_terrain = terrain_node as InfiniteTerrain
 		WorldPathNetwork.for_terrain(_terrain).chunk_routes_ready.connect(_on_paths_ready)
 		_settlement_sampler = SettlementSampler.for_terrain(_terrain)
-		_camp_sampler = CampSampler.new(_terrain)
+		_camp_sampler = CampSampler.for_terrain(_terrain)
 	if player_node is Node3D:
 		_player = player_node as Node3D
 

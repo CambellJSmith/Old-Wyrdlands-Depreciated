@@ -8,7 +8,7 @@ var _query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new() 
 
 func _init(terrain: InfiniteTerrain) -> void: # Prepare native placement resources for the active game.
     _terrain = terrain # Retain the existing terrain owner.
-    _ground = CampSampler.new(terrain) # Reuse exact triangle interpolation for safe grounding.
+    _ground = CampSampler.for_terrain(terrain) # Reuse exact triangle interpolation for safe grounding.
     _capsule.radius = 0.35 # Reserve a conservative horizontal monster footprint.
     _capsule.height = 1.7 # Reserve ordinary native actor headroom.
     _query.shape = _capsule # Reuse the immutable clearance shape.

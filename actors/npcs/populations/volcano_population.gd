@@ -5,7 +5,7 @@ class_name VolcanoPopulation
 var _elapsed: float = 1
 var _ground: CampSampler
 var _actors: Dictionary = {}
-func _ready(): _ground = CampSampler.new(_terrain)
+func _ready(): _ground = CampSampler.for_terrain(_terrain)
 func definitions(cell: Vector2i) -> Array[Dictionary]:
     var biome = BiomeProfile.region(cell)
     var result: Array[Dictionary] = []

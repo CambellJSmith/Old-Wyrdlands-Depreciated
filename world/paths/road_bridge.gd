@@ -14,7 +14,7 @@ static func build(definition: Dictionary, terrain: InfiniteTerrain, chunk: Vecto
     var ramp := minf(10.0,length*.3)
     var deck_a: float = definition.get("height_a",definition.height)
     var deck_b: float = definition.get("height_b",definition.height)
-    var ground := CampSampler.new(terrain)
+    var ground := CampSampler.for_terrain(terrain)
     var start := Vector3(a.x-origin.x,ground.ground_height(a)+.06,a.y-origin.y)
     var end := Vector3(b.x-origin.x,ground.ground_height(b)+.06,b.y-origin.y)
     var top_a := Vector3(start.x+direction.x*ramp,lerpf(deck_a,deck_b,ramp/length),start.z+direction.y*ramp)

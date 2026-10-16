@@ -11,7 +11,7 @@ const ASSET_PATH: String = "res://world/decorations/assets/decoration_meshes.res
 var _tree_meshes: Array[ArrayMesh] = [] # Stores all tree families/forms for each distance LOD.
 var _boulder_meshes: Array[ArrayMesh] = [] # Stores every LOD and silhouette variation in a flattened shared array.
 var _tree_collision_parts: Array = []
-var _boulder_collision_shapes: Array[SphereShape3D] = [] # Stores three reusable rounded rock collision sizes.
+var _boulder_collision_vertices: Dictionary[int, PackedVector3Array] = {}
 var _boulder_material: StandardMaterial3D # Shades every rounded rock variation.
 
 func _init(defer_build: bool = false, use_baked: bool = true) -> void: # Builds all shared rendering and physics resources once for the complete streamed world.
@@ -46,19 +46,16 @@ func get_tree_collision_parts(variant: int) -> Array:
 func get_tree_variant_count() -> int:
     return TreeGeometry.VARIANT_COUNT
 
-func get_boulder_collision_shape(visual_scale: Vector3) -> SphereShape3D: # Selects one reusable conservative rounded collision size.
-    var largest_scale: float = maxf(visual_scale.x, maxf(visual_scale.y, visual_scale.z)) # Measures the broadest rendered instance axis.
-    var bucket: int = 1 # Uses the middle rock volume for ordinary boulders.
-    if largest_scale < 1.55: # Detects common small rocks.
-        bucket = 0 # Uses the smallest rounded collision resource.
-    elif largest_scale > 2.35: # Detects the largest generated boulders.
-        bucket = 2 # Uses the largest rounded collision resource.
-    return _boulder_collision_shapes[bucket] # Returns the immutable shared primitive resource.
-
-func get_boulder_collision_radius(variant: int) -> float:
-    # Keep a small inset from the silhouette so rounded rocks cannot envelop
-    # the player capsule and trap it against their own collision surface.
-    return 0.88 if posmod(variant, BOULDER_VARIANT_COUNT) == 0 else 0.92
+func create_boulder_collision_shape(variant: int, basis: Basis) -> ConvexPolygonShape3D:
+    var key: int = posmod(variant, BOULDER_VARIANT_COUNT)
+    if not _boulder_collision_vertices.has(key):
+        _boulder_collision_vertices[key] = get_boulder_mesh(key, LOD_NEAR).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+    var points := PackedVector3Array()
+    for vertex: Vector3 in _boulder_collision_vertices[key]: points.append(basis * vertex)
+    var shape := ConvexPolygonShape3D.new()
+    shape.points = points
+    shape.margin = 0.02
+    return shape
 
 func _build_boulder_mesh(variant: int, lod_level: int) -> ArrayMesh: # Distorts a rounded primitive into one smooth irregular boulder at the requested detail tier.
     var source_sphere: SphereMesh = SphereMesh.new() # Creates a temporary triangulated sphere with stable topology and winding.
@@ -120,11 +117,6 @@ func _build_collision_shapes() -> void: # Creates a few reusable primitive resou
             var basis = Basis(Quaternion(Vector3.UP,direction.normalized()))
             parts.append({"shape":capsule,"transform":Transform3D(basis,(path[i]+path[i+1])*.5)})
         _tree_collision_parts.append(parts)
-    var boulder_radii: Array[float] = [2.15, 3.25, 4.35] # Defines collision volumes for small, ordinary, and very large rounded rocks.
-    for radius: float in boulder_radii: # Builds each reusable boulder size once.
-        var boulder_shape: SphereShape3D = SphereShape3D.new() # Allocates one shared smooth sphere.
-        boulder_shape.radius = radius # Applies the conservative rounded extent.
-        _boulder_collision_shapes.append(boulder_shape) # Retains the resource for every nearby chunk.
 
 func _create_material(albedo: Color, roughness: float) -> StandardMaterial3D: # Creates one shared matte natural-surface material.
     var material: StandardMaterial3D = StandardMaterial3D.new() # Allocates the reusable physically based material.
