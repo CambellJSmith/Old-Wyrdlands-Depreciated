@@ -117,9 +117,11 @@ func _add_bridges(node: MeshInstance3D, cell: Vector2i):
     var seen := {}
     for road in WorldPathNetwork.for_terrain(_terrain).cached_routes_in_chunk(cell):
         for bridge in road.bridges:
-            var middle: Vector2 = (bridge.a+bridge.b)*.5
-            if Vector2i((middle/WorldPathNetwork.CHUNK_SIZE).floor()) != cell or seen.has(bridge.key): continue
+            if seen.has(bridge.key): continue
             seen[bridge.key] = true
+            var path := RoadBridgePath.points(bridge)
+            var middle := RoadBridgePath.position(path,RoadBridgePath.length(path)*.5)
+            if Vector2i((middle/WorldPathNetwork.CHUNK_SIZE).floor()) != cell: continue
             node.add_child(RoadBridge.build(bridge,_terrain,cell))
 
 func _update_origin_positions() -> void: # Reposition retained static roots only after an origin shift.

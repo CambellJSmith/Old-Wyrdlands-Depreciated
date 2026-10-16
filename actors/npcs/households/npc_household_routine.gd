@@ -132,6 +132,9 @@ func _exterior_allowed(point: Vector2) -> bool: # Keep home travel off unrelated
     if _actor._terrain.has_water_at(point) or BiomeProfile.is_lava(point): return false # Keep household travel on safe dry ground.
     return entrance or not _actor._route_sampler.is_obstructed(point) # Continue avoiding every unrelated house, city reservation and camp clearing.
 
+func _exterior_passing_allowed(point: Vector2) -> bool:
+    return _exterior_allowed(point) and absf(_actor._ground_height(point)-_actor.world_position.y) < 0.55
+
 func _walk_exterior(delta: float) -> bool: # Move through actual exterior waypoints using the existing actor body.
     if _exterior_path.is_empty(): # Hold safely while waiting to retry an inaccessible entrance.
         _actor.velocity = Vector3.ZERO # Avoid pushing through blocked geometry.
@@ -142,6 +145,7 @@ func _walk_exterior(delta: float) -> bool: # Move through actual exterior waypoi
     if _exterior_index >= _exterior_path.size(): # Finish a real connected exterior trip.
         _exterior_path.clear() # Release completed route ownership.
         return true # Report actual arrival.
+    var previous_heading: float = _actor.rotation.y
     var direction: Vector2 = ( _exterior_path[_exterior_index] - point).normalized() # Resolve the next checked walking direction.
     _actor.rotation.y = lerp_angle(_actor.rotation.y, atan2(direction.x, direction.y), minf(1.0, delta * 6.0)) # Face the homeward walk naturally.
     _actor.velocity = Vector3(direction.x * 1.65, 0.0, direction.y * 1.65) # Match ordinary resident walking pace.
@@ -150,6 +154,11 @@ func _walk_exterior(delta: float) -> bool: # Move through actual exterior waypoi
     if _actor._update_cadence.uses_distant_movement() or is_instance_valid(_observer): # Keep frozen or distant exteriors as lightweight checked travel.
         _actor.world_position += Vector3(direction.x, 0.0, direction.y) * minf(1.65 * delta, point.distance_to(_exterior_path[_exterior_index])) # Preserve checked travel without invoking suspended exterior collision.
     else: # Keep nearby visible home approaches collision-backed.
+        var steered := _actor.avoid_nearby_actors(Vector2(_actor.velocity.x,_actor.velocity.z),delta,_exterior_passing_allowed)
+        _actor.velocity.x = steered.x
+        _actor.velocity.z = steered.y
+        if steered.length_squared() > 0.01: _actor.rotation.y = lerp_angle(previous_heading,atan2(steered.x,steered.y),minf(1.0,delta*8.0))
+        else: _actor._play("idle")
         _actor.velocity.y = 0.0 if _actor.is_on_floor() else maxf(_actor.velocity.y - 24.0 * delta, -20.0) # Retain ordinary grounded actor motion.
         _actor.move_and_slide() # Let physical foundations and other actors block the approach naturally.
         _actor.world_position = _actor._to_world(_actor.global_position) # Retain the actual completed movement.

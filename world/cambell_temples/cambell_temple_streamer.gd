@@ -117,6 +117,9 @@ func _install(definition: Dictionary) -> Node3D: # Creates and places one comple
     root.position = _terrain.world_to_local_position(root.get_meta("world_position")) # Places it through authoritative floating-origin conversion.
     root.rotation.y = float(definition["yaw"]) # Applies the sampled temple heading to rendering and collision together.
     add_child(root) # Couples temple lifetime to this streamer.
+    var watch := CambellTempleGuardWatch.new()
+    watch.configure(_terrain,_player,_story,get_node_or_null("../../Dialogue Interaction") as DialogueInteraction,definition)
+    root.add_child(watch) # Couple guard lifetime to temple streaming without rotating their absolute routes.
     return root # Returns the complete retained POI root.
 
 func _refresh_access(granted: bool) -> void:

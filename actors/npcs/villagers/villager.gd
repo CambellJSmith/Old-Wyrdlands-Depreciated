@@ -62,6 +62,7 @@ var journey: Dictionary = {}
 var _visit_remaining := 0.0
 var _update_cadence: NpcUpdateCadence = NpcUpdateCadence.new() # Own animation and patrol timing without changing streaming ownership.
 var _update_player: Node3D # Cache the active player for distance sampling.
+var _local_avoidance: NpcLocalAvoidance = NpcLocalAvoidance.new()
 
 func configure(terrain: InfiniteTerrain, definition: Dictionary) -> void:
     _loot_record = LootSession.get_record("npc:%s:%d:%d"%[definition.role,definition.model,definition.seed],definition.seed,true)
@@ -416,6 +417,7 @@ func _profile__physics_process(delta: float) -> void:
             velocity = Vector3.ZERO
             _play("idle")
             return
+    var previous_heading := rotation.y
     if fighting:
         _fight_movement(delta)
     elif investigating:
@@ -481,6 +483,13 @@ func _profile__physics_process(delta: float) -> void:
             rotation.y = lerp_angle(rotation.y,atan2(direction.x,direction.y),minf(1,delta*6))
             _play(_state)
 
+    if not fighting and not _update_cadence.uses_distant_movement():
+        var steered := avoid_nearby_actors(Vector2(velocity.x,velocity.z),delta)
+        velocity.x = steered.x
+        velocity.z = steered.y
+        if steered.length_squared() > 0.01:
+            rotation.y = lerp_angle(previous_heading,atan2(steered.x,steered.y),minf(1.0,delta*8.0))
+        elif _wait <= 0.0 and _action_remaining <= 0.0: _play("idle")
     velocity.y = 0.0 if is_on_floor() else maxf(velocity.y-24*delta,-20)
     var before = global_position
     if _update_cadence.uses_distant_movement() and not fighting and not adventuring and not is_instance_valid(ferry_route): # Use checked route travel only for remote non-party actors.
@@ -514,6 +523,12 @@ func _profile__physics_process(delta: float) -> void:
                     _advance_route()
                 _blocked = 0
     else: _blocked = 0
+
+func avoid_nearby_actors(desired: Vector2, delta: float, allowed: Callable = Callable()) -> Vector2:
+    var token := RuntimeProfiler.begin("npcs.avoidance")
+    var result := _local_avoidance.steer(self,desired,delta,_walkable if not allowed.is_valid() else allowed)
+    RuntimeProfiler.end(token)
+    return result
 
 func _adventure_movement(delta: float) -> void: # Follow the player with collision-backed movement while ordinary combat remains authoritative.
     var party_player: FirstPersonPlayer = adventure.get_player() if adventure != null else null # Resolve the saved party leader through the companion component.
@@ -593,6 +608,7 @@ func set_active(active: bool) -> void:
         if home_routine != null: home_routine.apply_visibility() # Preserve indoor occupancy even when streaming activation is unchanged.
         return # Retain the current activation state.
     _update_cadence.reset() # Drop deferred time whenever streaming changes activation.
+    _local_avoidance.reset()
     if not active and combat != null: combat.cancel()
     set_physics_process(active)
     set_process(active)
@@ -878,8 +894,13 @@ func end_dialogue(owner: Node) -> void: # Release only the interface that owns t
 func get_dialogue_terrain() -> InfiniteTerrain: # Expose geographical context through a bounded public accessor.
     return _terrain # Distinguish overworld actors from interior populations.
 
+func get_dialogue_opening() -> String: return ""
+
+func get_dialogue_title() -> String:
+    return (get_relationship_species()+" "+role.trim_prefix("radiant_").replace("_"," ")).capitalize()
+
 func set_encounter_destination(point: Vector2) -> void: # Steer a dedicated radiant actor using ordinary collision-backed NPC movement.
-    if role != "radiant_challenger" or not point.is_finite(): # Keep event steering separate from ordinary resident patrols.
+    if role not in ["radiant_challenger","temple_shadow_ninja"] or not point.is_finite(): # Keep directed steering separate from ordinary resident patrols.
         return # Preserve unrelated actors' authored routes.
     var current: Vector2 = Vector2(world_position.x, world_position.z) # Anchor the route to authoritative absolute actor state.
     route.assign([point, current]) # Follow the live destination without teleporting the actor.

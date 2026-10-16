@@ -208,6 +208,8 @@ func _road(link: Dictionary, scheduler: GenerationScheduler = null, use_worker: 
         _remember(_roads,link.key,{},256)
         return {}
     planner.maximum_expansions = mini(6000,maxi(1600,int(link.start.distance_to(link.end)*.75)))
+    var prepared: Dictionary = {}
+    var core := 2.2 if link.kind == "arterial" else 1.2
     for spacing in [64.0,32.0]:
         for refinement in range(4):
             planner.edge_spacing = 16.0
@@ -234,19 +236,27 @@ func _road(link: Dictionary, scheduler: GenerationScheduler = null, use_worker: 
                     planner.edges[planner.edge_key(a,b)] = edge
                     planner.edge_spacing = 8.0
                     safe = false
+            if safe:
+                var rounded := await _round_corners(planner,scheduler)
+                prepared = await _prepare_bridges(planner,rounded,core*2.0,link.key,scheduler,(link.start-link.a.position).normalized(),(link.b.position-link.end).normalized())
+                safe = prepared.get("valid",false)
+                if not safe:
+                    # A safe straight chord can still have an unsafe curved approach.
+                    # Exclude that crossing and search for another bank connection.
+                    for pair in prepared.get("blocked",[]):
+                        planner.edge_spacing = 16.0
+                        planner.edges[planner.edge_key(pair[0],pair[1])] = {"valid":false,"cost":INF,"bridge":false}
+                    planner.edge_spacing = 8.0
             if safe: break
             planner.result.clear()
         if planner.result.size() >= 2: break
     var road: Dictionary = {}
-    if planner.result.size() >= 2:
-        var points: Array[Vector2] = await _round_corners(planner,scheduler)
-        road = route(points,2.2 if link.kind == "arterial" else 1.2,3.2 if link.kind == "arterial" else 2.0,link.kind)
+    if planner.result.size() >= 2 and prepared.get("valid",false):
+        road = route(prepared.points,core,3.2 if link.kind == "arterial" else 2.0,link.kind)
         road["key"] = link.key
         road["from"] = link.a.position
         road["to"] = link.b.position
-        for i in range(points.size()-1):
-            var edge := planner.inspect_edge(points[i],points[i+1])
-            if edge.bridge: road.bridges.append({"a":points[i],"b":points[i+1],"height":edge.height,"height_a":edge.height_a,"height_b":edge.height_b,"width":road.core*2,"key":"%s:%d"%[link.key,i]})
+        road.bridges = prepared.bridges
     # Remember impossible sea/cliff links too; never paint disconnected fragments.
     _remember(_roads,link.key,road,256)
     if _disk_cache != null: _disk_cache.write(link,road)
@@ -373,7 +383,7 @@ func _append_chunk(result: Array[Dictionary], road: Dictionary, bounds: Rect2):
         var section := route([a,b],road.core,road.edge,road.kind)
         section["key"] = road.get("key","")
         for bridge in road.bridges:
-            if bridge.a == a and bridge.b == b:
+            if RoadBridgePath.has_segment(bridge,a,b):
                 section.bridges.append(bridge)
                 _index_bridge(bridge)
         result.append(section)
@@ -469,7 +479,11 @@ func _remember(cache: Dictionary, key: Variant, value: Variant, limit: int):
     cache[key] = value
 
 func _index_bridge(bridge: Dictionary):
-    var bounds := Rect2(bridge.a,Vector2.ZERO).expand(bridge.b).grow(bridge.width*.5+1)
+    var bounds := Rect2(bridge.a,Vector2.ZERO)
+    for point in RoadBridgePath.points(bridge): bounds = bounds.expand(point)
+    bounds = bounds.grow(bridge.width+1)
+    # Cache the same top-deck triangles used by rendering and physics.
+    if not bridge.has("sections"): bridge["sections"] = RoadBridgePath.sections(bridge,_settlements.ground_height)
     var first := Vector2i((bounds.position/CHUNK_SIZE).floor())
     var last := Vector2i((bounds.end/CHUNK_SIZE).floor())
     for z in range(first.y,last.y+1):
@@ -481,24 +495,51 @@ func _index_bridge(bridge: Dictionary):
 func bridge_height(point: Vector2):
     var cell := Vector2i((point/CHUNK_SIZE).floor())
     for bridge in _bridges.get(cell,{}).values():
-        var a: Vector2 = bridge.a
-        var b: Vector2 = bridge.b
-        var span := a.distance_to(b)
-        var along := (point-a).dot((b-a)/span)
-        if along < 0 or along > span or SettlementSampler._segment_distance(point,a,b) > bridge.width*.5: continue
-        var ramp := minf(10.0,span*.3)
-        var deck_a: float = bridge.get("height_a",bridge.height)
-        var deck_b: float = bridge.get("height_b",bridge.height)
-        var top_a := lerpf(deck_a,deck_b,ramp/span)
-        var top_b := lerpf(deck_a,deck_b,1-ramp/span)
-        if along < ramp: return lerpf(_settlements.ground_height(a)+.06,top_a,along/ramp)
-        if along > span-ramp: return lerpf(top_b,_settlements.ground_height(b)+.06,(along-(span-ramp))/ramp)
-        return lerpf(deck_a,deck_b,along/span)
+        var height = RoadBridgePath.height_at(point,bridge.sections)
+        if height != null: return height
     return null
 
 func walking_height(point: Vector2) -> float:
     var bridge = bridge_height(point)
     return float(bridge) if bridge != null else _settlements.ground_height(point)
+
+func _prepare_bridges(planner: TerrainRoadPlanner, points: Array[Vector2], width: float, key: String, scheduler: GenerationScheduler, start_direction: Vector2 = Vector2.ZERO, end_direction: Vector2 = Vector2.ZERO) -> Dictionary:
+    var result: Array[Vector2] = [points[0]]
+    var bridges: Array[Dictionary] = []
+    var i := 0
+    while i < points.size()-1:
+        if scheduler != null and not await scheduler.checkpoint(): return {"valid":false}
+        var edge := planner.inspect_edge(points[i],points[i+1])
+        if not edge.bridge:
+            result.append(points[i+1])
+            i += 1
+            continue
+        var last := i+1
+        while last < points.size()-1 and planner.inspect_edge(points[last],points[last+1]).bridge: last += 1
+        var a := points[i]
+        var b := points[last]
+        var chord := (b-a).normalized()
+        var incoming := (a-points[i-1]).normalized() if i > 0 else chord
+        var outgoing := (points[last+1]-b).normalized() if last < points.size()-1 else chord
+        if i == 0 and not start_direction.is_zero_approx(): incoming = start_direction
+        if last == points.size()-1 and not end_direction.is_zero_approx(): outgoing = end_direction
+        var definition: Dictionary = {}
+        var curve: Array[Vector2] = []
+        # Trying a few bounded handle lengths avoids forcing a tight bank turn.
+        for handle_scale: float in [0.35,0.22,0.5]:
+            if incoming.dot(chord) < -0.25 or outgoing.dot(chord) < -0.25: break
+            curve = RoadBridgePath.curve(a,b,incoming,outgoing,handle_scale)
+            definition = await planner.inspect_crossing(curve,width,scheduler)
+            if not definition.is_empty(): break
+        if definition.is_empty():
+            var blocked: Array = []
+            for j in range(i,last): blocked.append([points[j],points[j+1]])
+            return {"valid":false,"blocked":blocked}
+        definition.merge({"a":a,"b":b,"points":curve,"width":width,"key":"%s:%d"%[key,i]})
+        bridges.append(definition)
+        result.append_array(curve.slice(1))
+        i = last
+    return {"valid":true,"points":result,"bridges":bridges}
 
 func _round_corners(planner: TerrainRoadPlanner, scheduler: GenerationScheduler) -> Array[Vector2]:
     var points := planner.result

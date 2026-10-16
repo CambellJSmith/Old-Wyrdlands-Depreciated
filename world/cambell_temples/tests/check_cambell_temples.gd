@@ -32,6 +32,11 @@ func _run() -> void: # Exercises deterministic placement, monument composition a
                 break # Stops the inner search once a temple exists.
         if not definition.is_empty(): break # Stops the outer search once a temple exists.
     assert(not definition.is_empty(), "World generation must produce Cambell temple shrines") # Rejects placement rules that make the feature unreachable.
+    var guarded: Node3D = streamer._install(definition)
+    var watch := guarded.get_node("Shadow Ninja Watch") as CambellTempleGuardWatch
+    assert(watch != null and watch.top_level and watch._dialogue == game.get_node("Dialogue Interaction"), "Streamed temples must compose their guard watch and shared dialogue")
+    guarded.queue_free()
+    await process_frame
     assert(String(definition["id"]) == "cambell_temple:%d:%d" % [accepted_cell.x, accepted_cell.y], "Temple identity must derive from its stable world province") # Keeps quest save identity independent from scene instances.
     assert(sampler.is_clearing(definition["position"]), "Temple sampler must reserve the complete monument grounds") # Verifies direct temple reservation.
     assert(GraveyardSampler.for_terrain(terrain).is_clearing(definition["position"]), "Shared landmark clearing facade must protect temples from scenery") # Verifies existing vegetation/decorations automatically respect temples.
