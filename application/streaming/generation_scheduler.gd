@@ -3,10 +3,23 @@ class_name GenerationScheduler
 # Scene-tree work cooperates under one shared budget; workers return plain arrays.
 signal frame_started
 const FRAME_BUDGET_US = 3000
+const LOADING_FRAME_BUDGET_US: int = 12000
 const WORKER_LIMIT = 2
 const PRIORITY_AGING_MS = 120
 const OPERATIONS_PER_FRAME: int = 3
 static var instance: GenerationScheduler
+var _loading_owners: Dictionary[int, WeakRef] = {}
+
+func set_loading(owner: Node, enabled: bool) -> void:
+	if enabled: _loading_owners[owner.get_instance_id()] = weakref(owner)
+	else: _loading_owners.erase(owner.get_instance_id())
+	var start: int = _frame_begin if _frame_begin > 0 else Time.get_ticks_usec()
+	_deadline = start + get_frame_budget_us()
+
+func get_frame_budget_us() -> int:
+	for identity: int in _loading_owners.keys():
+		if _loading_owners[identity].get_ref() == null: _loading_owners.erase(identity)
+	return LOADING_FRAME_BUDGET_US if not _loading_owners.is_empty() else FRAME_BUDGET_US
 class Ticket extends RefCounted:
 	signal resumed
 	var sequence = 0
@@ -45,7 +58,7 @@ func _process(_delta):
 		return
 	var token = RuntimeProfiler.begin("generation.main_thread_slices") if RuntimeProfiler.recording else -1
 	_frame_begin = Time.get_ticks_usec()
-	_deadline = _frame_begin+FRAME_BUDGET_US
+	_deadline = _frame_begin+get_frame_budget_us()
 	for job in _workers.duplicate():
 		if int(job.id) < 0:
 			_workers.erase(job)
@@ -130,9 +143,9 @@ func operation_checkpoint(owner: Node = null) -> bool: # Admit one costly engine
 
 func record_operation(started_us: int) -> void: # Measure indivisible work separately from coroutine slices.
 	var duration: int = Time.get_ticks_usec() - started_us # Include engine work performed after admission.
-	_operation_estimate_us = clampi(maxi(duration, int(_operation_estimate_us * 0.75)), 100, FRAME_BUDGET_US)
+	_operation_estimate_us = clampi(maxi(duration, int(_operation_estimate_us * 0.75)), 100, get_frame_budget_us())
 	operation_max_us = maxi(operation_max_us, duration) # Preserve the largest observed operation.
-	if duration > FRAME_BUDGET_US: operation_overruns += 1 # Surface the remaining soft-budget limitation.
+	if duration > get_frame_budget_us(): operation_overruns += 1 # Surface the remaining soft-budget limitation.
 
 func has_worker_room(background: bool = false) -> bool:
 	if _closing or _workers.size() >= WORKER_LIMIT: return false

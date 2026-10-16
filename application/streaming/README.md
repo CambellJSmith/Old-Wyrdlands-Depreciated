@@ -6,7 +6,7 @@ Runtime terrain preparation, paths, settlement placement/house geometry, trees/b
 
 Terrain, trees, rocks, shrubs and grass never wait for regional road planning. Terrain workers snapshot only completed road masks, and vegetation starts with whatever masks are already available. Finishing a road chunk notifies nearby decoration/flora chunks to regenerate their clear corridors and refreshes the grass map. An update received during placement invalidates that unfinished result and queues a replacement. Thus a cold road cache cannot leave the initial terrain island surrounded by an empty, unchanging world.
 
-Terrain remains queued in rings from the player outward. Initial spawn and explicit teleport collision neighbourhoods are built synchronously before movement resumes. The starting cave and its physical return doors are ready before play begins; later entrance searches are incremental. Finished worker results are discarded when a chunk has left the desired stream set or was already created synchronously. Ordinary base-terrain use without the production seamless worker backend retains the synchronous API and duplicate/stale queue checks.
+Terrain remains queued in rings from the player outward. Initial production spawn collision neighbourhoods use staged workers while movement is held; explicit teleport collision neighbourhoods retain the synchronous safety path. The starting cave and its physical return doors are ready before play begins; later entrance searches are incremental. Finished worker results are discarded when a chunk has left the desired stream set or was already created synchronously. Ordinary base-terrain use without the production seamless worker backend retains the synchronous API and duplicate/stale queue checks.
 
 Paths reject segments outside the chunk before subdivision, cache repeated vertex queries and yield during clipping/assembly. The terrain query service also keeps a bounded 32,768-entry cache of exact height samples shared by placement and ground interpolation. No terrain resolution, road width, density or visual quality was reduced.
 
@@ -60,3 +60,78 @@ Additional checks:
 
 - `application/streaming/tests/check_operation_throughput.gd`: independent operations share available frame budget while preserving per-owner staging, the global operation cap, and exhausted-budget deferral.
 - `application/streaming/tests/check_npc_resource_cache.gd`: real threaded model warmup, resource identity reuse, bounded LRU eviction, and teardown.
+
+## Nearby reservations and loading-screen budget
+
+Scenery overlap queries now use bounded candidate-centre filters for camps, wayshrines, graveyards and homesteads. Filters reproduce each sampler's seeded candidate sequence, including the recipe RNG draws that precede homestead positions. They conservatively include late accepted candidates and padded/rotated footprints. Town queries use the candidate-centre envelope plus a conservative exterior radius. Actual POI streaming still evaluates full cells; filtering only avoids plans that cannot affect the requested scenery. The special starting graveyard reservation remains unconditional.
+
+Graveyard and temple foundation checks also avoid preparing upstream camp/shrine/graveyard plans that cannot overlap the individual probe. Decoration preparation skips unrelated wayshrine and cemetery regions. Existing accepted/rejected caches and shared in-flight planning retain their completion semantics.
+
+`LoadingScreen.begin` registers a loading owner with the generation scheduler. While any loading owner exists, the shared CPU slice is 12 ms instead of 3 ms. `finish` and scene teardown remove that owner; multiple owners cannot turn off each other's budget. Expensive operation staging, worker limits and priority aging are unchanged. Profiler reports expose the currently active budget.
+
+New-game startup and exterior save restoration prepare the decoration chunks intersecting a 64 m neighbourhood before releasing the loading screen. The player remains physically held during that preparation, and the scenery wait is capped at three seconds. Interior/dungeon restores skip exterior preparation. Missing coverage after the cap remains concealed by the fog frontier. Pending decoration chunks are ordered by distance from the player's actual position, rather than row order within a ring.
+
+A local 60 FPS headless capture measured the first 85 trees at about 2.1 seconds and four nearby decoration chunks at about 2.75 seconds, versus first trees at about 8.5 seconds before these changes. This is a local CPU/loading measurement, not a rendered FPS claim.
+
+Checks:
+
+- `application/streaming/tests/check_loading_budget.gd`: loading-screen lifecycle, independent owners, idempotence, gameplay restoration and teardown.
+- `application/streaming/tests/check_reservation_filters.gd`: late accepted candidates across signed cells, homestead RNG parity, rotated padded footprints and rejection without generating unrelated plans.
+
+## Shared surfaces, worker scenery and persistent chunks
+
+Production seamless terrain now publishes immutable bordered Float64 height grids and exact water-cell levels alongside render and collision buffers. Loaded terrain queries and vegetation workers reuse those samples. Height queries between lattice points retain the original procedural evaluation; grounding still follows the original triangle interpolation. Snapshots are released with unloaded chunks, while submitted workers retain their private references until completion.
+
+`WorldChunkCache` stores plain binary terrain/water/collision buffers, landmark reservation shapes and deterministic tree/rock placements under `user://world_chunks/<fingerprint>/`. Checksums, schema versions, world seed, engine version and dependency-specific generation-source hashes protect reuse. Objects and game saves are never deserialized. Missing, damaged or outdated entries regenerate. Writes use a mutex and atomic replacement; all source-version directories share a limit of 1,024 entries and 256 MiB, with an 8 MiB per-file ceiling. Eviction removes oldest written entries. Export builds without readable generation sources must bump the explicit cache version when generation rules change.
+
+Geography is cached independently of roads. Chunks with no completed road segments reuse their colour buffers directly. Current completed road masks recolour cached ground on load; water and collision geometry remain reusable. The few chunks intersecting the starting grave regenerate the colour channel through the original clipper to preserve interpolated rim colours and dirt pit faces. Decoration and reservation cache keys include completed roads, spawn exclusions and registered landmark providers. Roads completed during worker execution still filter installed scenery through the retained-candidate update path.
+
+Main-thread reservation preparation resolves only candidate regions that can affect the chunk, then exports circles, rotated rectangles and road/access capsules into a 128 m spatial index. The temple provider exposes plain reservation shapes through its existing scene-composed reservation interface. Providers without shape export are sampled at actual scatter candidates before dispatch; their reservation cache is not reused. Workers use only immutable surface and reservation data, private samplers and plain placement rows. Scene nodes, mesh uploads and physics installation remain on the main thread. Custom and legacy terrain backends retain the original cooperative sampler instead of receiving production seamless geography.
+
+Tree and rock visuals install through their own operation admission. Neighbour collision is queued as a separate admitted operation and rechecks current demand after every yield. The player's current rendered chunk activates collision immediately, including when it becomes current during travel. Stale worker results and deleted chunks cannot install scenery or collision after demand changes.
+
+Runtime profiler context includes shared-surface counts, terrain/decoration cache hits, reused height samples, placement worker time, visual/collision installation time and reservation elapsed time. Reservation elapsed time includes cooperative waits; it is not CPU self time. Worker totals overlap frames and must not be added to main-thread frame time.
+
+Checks:
+
+- `application/streaming/tests/check_chunk_pipeline.gd`: exact shared height/water data, signed cells, real worker placement parity, reservation/cache reuse, changed-road overlays including the carved grave, and damaged-cache recovery.
+- `application/streaming/tests/check_reservation_index.gd`: rotated homes, town streets, round-ended access paths, city exteriors and padded landmark parity.
+- `application/streaming/tests/check_chunk_cache.gd`: concurrent atomic writes, precise binary values, schema rejection and global bounds across source versions.
+- `application/streaming/tests/check_decoration_install.gd`: separate visual/collision operations, real tree physics, immediate entry activation and stale worker cancellation.
+
+A final local 60 FPS capped headless capture measured first trees at about 1.8 seconds cold and 0.7 seconds on a repeat load. Eleven decoration chunks reached 680 trees at about 9.7 seconds cold versus 1.9 seconds on repeat load; all eleven repeat placements and reservation indexes came from disk. The cold worker reused 2,357 exact terrain lattice samples. These are local loading measurements, not rendered FPS or target-hardware claims.
+
+## Boulder collision safety
+
+Boulders use solid convex hulls from their near-detail mesh vertices. Each placement's full scale and tilt are baked into those vertices, and the physics shape receives only a translation. This avoids nonuniformly scaled spheres that disagree with the visible silhouette. Hulls are retained per loaded chunk for collision reactivation.
+
+Before a new boulder collider is installed, conservative world-space bounds check the player's capsule. An overlapping collider is deferred until the player walks clear, including on save restoration and road-driven scenery restoration. Only chunks with deferred boulders run the 10 Hz retry check; road removal and collision deactivation cancel pending installation. Bounds follow floating-origin transforms.
+
+`world/decorations/tests/check_boulder_collision.gd` checks all three variants against transformed visual vertices and exercises actual capsule walking/sliding, escape from a newly loaded overlapping rock, subsequent solid collision and road-hidden cleanup.
+
+## Quality-preserving throughput improvements
+
+Rendered-profile follow-up: tree bark and foliage use identical material settings, with their colours carried by vertices. They now share one mesh surface per variant/LOD: 90 surfaces become 48 without changing triangles, normals, colours, density, shadows or LOD distances. All 48 variants/LODs passed exact geometry checks and pixel-identical Compatibility renders. The baked mesh library has been regenerated.
+
+Loading reveals share temporary materials within the same frame and fade phase, and generated reveal shaders are reused by source code rather than Shader resource identity. Different fade start times retain independent state, and authored materials are restored unchanged. Preparation and fade updates now have profiler scopes.
+
+Profiler schema 2 includes previous-frame scopes and render-phase timings alongside slow frames, plus generation counters at recording start. This separates render-submission stalls from gameplay callbacks and prevents lifetime generation counters from being mistaken for capture-local work. Render submission includes engine/driver work; it does not identify shader compilation specifically. Local rendered checks use llvmpipe software rendering and cannot establish Iris Xe FPS improvements.
+
+Camp plans now share one bounded sampler per live terrain on the main thread. Concurrent camp, town and homestead requests await one in-flight result, including rejected plans, using the existing deterministic search and cancellation rules. Worker-owned road/ferry samplers retain private camp caches. All scene consumers use the shared main-thread camp service; independent constructors remain available to reference tests.
+
+Decoration preparation admits at most three in-flight chunks, so one region awaiting a landmark no longer blocks ready neighbouring chunks. Candidate preflight runs the original deterministic density/probability rules before resolving landmark reservations. Accepted placement rules and seeded RNG order are unchanged. Flora uses its own zero-padding shrine reservation profile, immutable exact terrain snapshots and private worker noise samplers. Sparse-flora batches are cached as plain transforms, colours and retained road acceptance values; mesh allocation and road updates remain staged on the main thread. Custom terrain retains the cooperative reference path. Flora preflight itself yields so moving work to workers does not introduce a new main-thread loop spike.
+
+Cemetery construction now checkpoints between plots and wall blocks, then separately admits mesh upload and exact triangle collision creation. It preserves the synchronous mesh arrays, grave counts, stone/dirt colours and snapped collision faces. Only complete valid roots are published. Neighbour decoration collision installs eight placements per admitted operation. Current-chunk collision completes immediately on entry, checked each physics frame, and boulder overlap deferral remains active.
+
+Cache fingerprints are partitioned into terrain, reservation, placement and flora outputs. Terrain does not depend on house or decoration mesh code. Placement identity records tree species/variant definitions and boulder variant count rather than invalidating all terrain for collider implementation changes. Relevant terrain and clearing rules still invalidate every dependent output. All namespaces retain the existing global disk bounds.
+
+New-game and exterior save restoration await the existing terrain worker/installation pipeline for all nine spawn collision chunks, keeping the player held. Ordinary distant terrain admission waits until that neighbourhood is complete. The synchronous API remains available for custom fixtures and teleport safety.
+
+Checks added or extended:
+
+- `check_quality_optimisations.gd`: one search per concurrent landmark cell, rejected-plan reuse, seeded camp parity, exact staged cemetery arrays/faces and dependency-specific cache invalidation.
+- `check_flora_worker.gd`: cooperative preflight parity, real worker/cache parity for all sparse species, transforms, colours and road thresholds across signed cells.
+- `check_startup_workers.gd`: asynchronous startup, all nine collision chunks installed before return, player held and no synchronous terrain generation.
+- `check_decoration_install.gd`: neighbour collision spans multiple admitted frames, with immediate current-chunk activation and stale worker cancellation.
+
+Final sequential 24-second headless captures (fresh cache, then repeat cache; movement by 1 km at 16 seconds) showed 21 decoration chunks and three sparse-flora chunks at 16 seconds on the cold run, versus 11 and zero in the audit baseline. The repeat run had 40 decoration chunks at 16 seconds. The maximum admitted operation was 20.5 ms cold and 22.0 ms repeat, versus 119.3 ms in the original cold audit. Cold first decoration appeared at 2.10 s versus 2.24 s before. Repeat first decoration took 1.35 s versus 1.00 s before: staging startup work improves responsiveness and later throughput, but adds some warm-start latency. Main-thread generation totals complete different amounts of world work and are not direct CPU speedup ratios. These are local CPU/loading measurements, not rendered FPS claims; individual LOD operations can still exceed the 3 ms soft budget.

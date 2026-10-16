@@ -15,12 +15,17 @@ func _ready() -> void:
     _panel.visible = false
 
 func begin(message: String = "Loading world…") -> void:
+    if GenerationScheduler.instance != null: GenerationScheduler.instance.set_loading(self, true)
     _label.text = message
     _panel.visible = true
     await get_tree().process_frame
 
 func finish() -> void:
     _panel.visible = false
+    if GenerationScheduler.instance != null: GenerationScheduler.instance.set_loading(self, false)
+
+func _exit_tree() -> void:
+    if GenerationScheduler.instance != null: GenerationScheduler.instance.set_loading(self, false)
 
 func set_message(message: String) -> void:
     _label.text = message

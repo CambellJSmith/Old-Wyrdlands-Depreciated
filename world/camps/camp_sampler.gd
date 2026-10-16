@@ -12,8 +12,38 @@ const CAMP_CHANCE: float = 0.80
 var _terrain: InfiniteTerrain
 var _cache: Dictionary[Vector2i, Dictionary] = {}
 
+static var _shared: Dictionary = {}
+static func for_terrain(terrain: InfiniteTerrain) -> CampSampler:
+    if OS.get_thread_caller_id() != OS.get_main_thread_id(): return CampSampler.new(terrain)
+    for key: int in _shared.keys():
+        if _shared[key].terrain.get_ref() == null: _shared.erase(key)
+    var key: int = terrain.get_instance_id()
+    if not _shared.has(key): _shared[key] = {"terrain": weakref(terrain), "sampler": CampSampler.new(terrain)}
+    return _shared[key].sampler
+
 func _init(terrain: InfiniteTerrain) -> void:
     _terrain = terrain
+
+var _reservation_filter := ReservationCandidateFilter.new()
+
+func _reservation_sites(cell: Vector2i) -> PackedVector2Array:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = hash("camp:%d:%d:%d" % [TerrainHeightSampler.WORLD_SEED, cell.x, cell.y])
+    var result := PackedVector2Array()
+    if rng.randf() < CAMP_CHANCE:
+        for attempt: int in range(ATTEMPTS):
+            result.append(Vector2(cell) * CELL_SIZE + Vector2(rng.randf_range(48.0, CELL_SIZE - 48.0), rng.randf_range(48.0, CELL_SIZE - 48.0)))
+    return result
+
+func may_reserve(point: Vector2, padding: float = 0.0) -> bool:
+    var cell := Vector2i((point / CELL_SIZE).floor())
+    if _cache.has(cell):
+        var definition: Dictionary = _cache[cell]
+        return not definition.is_empty() and point.distance_squared_to(Vector2(definition.position)) < pow(CLEARING_RADIUS + padding, 2.0)
+    return _reservation_filter.touches(point, CLEARING_RADIUS + padding, cell, _reservation_sites)
+
+func may_reserve_area(area: Rect2, cell: Vector2i, padding: float = 32.0) -> bool:
+    return _reservation_filter.touches_area(area, CLEARING_RADIUS + padding, cell, _reservation_sites)
 
 func sample_cell(cell: Vector2i) -> Dictionary:
     if _cache.has(cell):
@@ -32,6 +62,7 @@ func sample_cell(cell: Vector2i) -> Dictionary:
     return result
 
 func is_clearing(point: Vector2) -> bool:
+    if not may_reserve(point): return false
     var cell: Vector2i = Vector2i(floori(point.x / CELL_SIZE), floori(point.y / CELL_SIZE))
     # Candidate margins keep every clearing inside its owning cell.
     var camp: Dictionary = sample_cell(cell)
@@ -96,7 +127,30 @@ func _is_suitable_incremental(point: Vector2, scheduler: GenerationScheduler) ->
                 return false
     return true # Never force a camp onto rejected terrain.
 
+class PendingPlan extends RefCounted:
+    signal finished(result: Dictionary)
+
+var _pending_plans: Dictionary[Vector2i, PendingPlan] = {}
+
 func sample_cell_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> Dictionary:
+    if _cache.has(cell): return _cache[cell]
+    var owner: Node = scheduler.active_owner
+    var priority: int = scheduler.active_priority
+    if _pending_plans.has(cell):
+        var shared: Dictionary = await _pending_plans[cell].finished
+        scheduler.active_owner = owner if is_instance_valid(owner) else null
+        scheduler.active_priority = priority
+        return shared
+    var pending := PendingPlan.new()
+    _pending_plans[cell] = pending
+    var result: Dictionary = await _sample_cell_incremental(cell, scheduler)
+    _pending_plans.erase(cell)
+    pending.finished.emit(result)
+    scheduler.active_owner = owner if is_instance_valid(owner) else null
+    scheduler.active_priority = priority
+    return result
+
+func _sample_cell_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> Dictionary:
     if _cache.has(cell):
         return _cache[cell]
     CacheEviction.make_room(_cache, 256) # Evict old samples progressively during unbounded travel.

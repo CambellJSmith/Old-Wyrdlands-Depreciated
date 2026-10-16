@@ -29,6 +29,16 @@ func prepare_landmark_reservations(area: Rect2, scheduler: GenerationScheduler) 
     if sampler == null: return # Leaves isolated incomplete scene fixtures unaffected when no terrain exists.
     await sampler.prepare_area(area, scheduler) # Budgets temple planning before existing scenery consumers query shared clearings.
 
+func landmark_reservation_shapes() -> Array[Dictionary]:
+    var result: Array[Dictionary] = []
+    var sampler := _ensure_sampler()
+    if sampler == null: return result
+    for cell: Vector2i in sampler._cache:
+        var definition: Dictionary = sampler._cache[cell]
+        if not definition.is_empty():
+            result.append({"kind": "circle", "origin": definition.position, "radius": CambellTempleSampler.CLEARING_RADIUS, "padded": true, "domain": Rect2(Vector2(cell) * CambellTempleSampler.CELL_SIZE, Vector2.ONE * CambellTempleSampler.CELL_SIZE)})
+    return result
+
 func is_landmark_clearing(point: Vector2, padding: float = 0.0) -> bool: # Implements the generic synchronous clearing-provider interface.
     var sampler: CambellTempleSampler = _ensure_sampler() # Resolves placement lazily for early synchronous scenery queries.
     return sampler != null and sampler.is_clearing(point, padding) # Delegates deterministic footprint ownership without exposing sampler type to consumers.

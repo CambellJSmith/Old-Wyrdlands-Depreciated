@@ -10,7 +10,11 @@ const INACTIVE_COLLISION_LIMIT: int = 16 # Bound reusable distant physics indepe
 var _inactive_collisions: Array[TerrainChunk] = [] # Keep inactive shapes in least-recently-used order.
 const HEIGHT_CACHE_LIMIT = 32768
 var _height_cache: Dictionary = {}
+var _surface_snapshots: Dictionary[Vector2i, Dictionary] = {}
+var terrain_cache_hits: int = 0
+var terrain_generation_us: int = 0
 var _building: Dictionary = {}
+var _initializing_collision: bool = false
 var _height_sampler: TerrainHeightSampler # Supplies one continuous deterministic height function for every terrain chunk.
 var _mesh_builder: TerrainMeshBuilder # Converts height samples into seam-consistent renderable ground meshes.
 var _terrain_material: StandardMaterial3D # Shades generated ground vertices using their authored terrain colours.
@@ -49,6 +53,35 @@ func initialize(player: Node3D, rebase_root: Node3D) -> void:
     _profile_initialize(player, rebase_root)
     RuntimeProfiler.end(_profile_token)
 
+func initialize_incremental(player: Node3D, rebase_root: Node3D) -> void:
+    var scheduler := GenerationScheduler.instance
+    if scheduler == null or not _height_sampler is SeamlessTerrainHeightSampler:
+        initialize(player, rebase_root)
+        return
+    _initializing_collision = true
+    _player = player
+    _rebase_root = rebase_root
+    _current_chunk_coordinate = _get_chunk_coordinate(_get_player_world_position())
+    _refresh_streaming_set(_current_chunk_coordinate)
+    var required: Array[Vector2i] = []
+    for z: int in range(-TerrainConfiguration.INITIAL_COLLISION_RADIUS, TerrainConfiguration.INITIAL_COLLISION_RADIUS + 1):
+        for x: int in range(-TerrainConfiguration.INITIAL_COLLISION_RADIUS, TerrainConfiguration.INITIAL_COLLISION_RADIUS + 1):
+            required.append(_current_chunk_coordinate + Vector2i(x, z))
+    for cell: Vector2i in required:
+        if _chunks.has(cell) or _building.has(cell): continue
+        while _building.size() >= GenerationScheduler.WORKER_LIMIT:
+            await scheduler.frame_started
+            if scheduler._closing or not is_inside_tree(): return
+        if _chunks.has(cell) or _building.has(cell): continue
+        _building[cell] = true
+        _prepare_background_chunk(cell, scheduler)
+    for cell: Vector2i in required:
+        while not _chunks.has(cell):
+            await scheduler.frame_started
+            if scheduler._closing or not is_inside_tree(): return
+    _update_collision_states()
+    _initializing_collision = false
+
 func _profile_initialize(player: Node3D, rebase_root: Node3D) -> void: # Connects terrain streaming, active entities, and safe initial spawn geometry.
     _player = player # Stores the tracked player without introducing global state or signals.
     _rebase_root = rebase_root # Stores the active-entity root used by floating-origin adjustments.
@@ -82,6 +115,11 @@ func _profile__process(_delta: float) -> void: # Advances bounded terrain and wa
 
 func get_height_at(world_position: Vector2) -> float: # Exposes the authoritative ground height field to spawning and future world systems.
     if _height_cache.has(world_position): return _height_cache[world_position]
+    if _height_sampler is SeamlessTerrainHeightSampler:
+        var cell := Vector2i((world_position / TerrainConfiguration.CHUNK_SIZE).floor())
+        for offset: Vector2i in [Vector2i.ZERO, Vector2i(-1, 0), Vector2i(0, -1), Vector2i(-1, -1)]:
+            var shared: float = ChunkSurfaceSnapshot.grid_height(world_position, _surface_snapshots.get(cell + offset, {}))
+            if not is_nan(shared): return shared
     var height = _height_sampler.sample_height(world_position.x,world_position.y)
     CacheEviction.make_room(_height_cache, HEIGHT_CACHE_LIMIT) # Retain most cached heights at the capacity boundary.
     _height_cache[world_position] = height
@@ -122,7 +160,9 @@ func _update_water_query_cache(world_position: Vector2) -> void: # Caches one ex
     var cell_origin_z: float = float(cell_coordinate.y) * water_cell_size # Calculates the absolute z coordinate of the cell's back-left corner.
     var level_sample_x: float = cell_origin_x + water_cell_size * 0.5 # Reconstructs the exact x centre sampled by water mesh generation.
     var level_sample_z: float = cell_origin_z + water_cell_size * 0.5 # Reconstructs the exact z centre sampled by water mesh generation.
-    _water_query_level = _water_level_sampler.sample_water_level(level_sample_x, level_sample_z) # Caches the exact flat level owned by the rendered cell.
+    var snapshot: Dictionary = _surface_snapshots.get(Vector2i((world_position / TerrainConfiguration.CHUNK_SIZE).floor()), {})
+    var water_levels: Dictionary = snapshot.get("water_levels", {})
+    _water_query_level = water_levels[cell_coordinate] if _water_level_sampler is SeamlessTerrainWaterLevelSampler and water_levels.has(cell_coordinate) else _water_level_sampler.sample_water_level(level_sample_x, level_sample_z) # Caches the exact flat level owned by the rendered cell.
     _water_query_top_left_height = get_height_at(Vector2(cell_origin_x, cell_origin_z)) # Caches the back-left terrain corner used by water clipping.
     _water_query_top_right_height = get_height_at(Vector2(cell_origin_x + water_cell_size, cell_origin_z)) # Caches the back-right terrain corner used by water clipping.
     _water_query_bottom_left_height = get_height_at(Vector2(cell_origin_x, cell_origin_z + water_cell_size)) # Caches the forward-left terrain corner used by water clipping.
@@ -152,6 +192,7 @@ func _refresh_streaming_set(centre: Vector2i) -> void: # Recalculates all chunks
     for chunk_coordinate: Vector2i in chunks_to_remove: # Removes every chunk no longer required around the player.
         var chunk: TerrainChunk = _chunks[chunk_coordinate] # Retrieves the streamable chunk node being discarded.
         _chunks.erase(chunk_coordinate) # Removes the coordinate from the active chunk lookup immediately.
+        _surface_snapshots.erase(chunk_coordinate)
         _inactive_collisions.erase(chunk) # Release cache ownership when a visual chunk unloads.
         chunk.queue_free() # Releases the chunk node, ground mesh, water mesh, and any collision at the end of the frame.
     _update_collision_states() # Re-evaluates collision for retained chunks around the new centre.
@@ -168,8 +209,9 @@ func _append_ring_coordinates(centre: Vector2i, ring: int) -> void: # Adds one s
             _pending_chunks.append(chunk_coordinate) # Queues the missing chunk in near-to-far ring order.
 
 func _build_pending_chunks() -> void:
+    if _initializing_collision: return
     var scheduler = GenerationScheduler.instance
-    if scheduler == null or not _water_mesh_builder is SeamlessTerrainWaterMeshBuilder:
+    if scheduler == null or not _height_sampler is SeamlessTerrainHeightSampler or not _water_mesh_builder is SeamlessTerrainWaterMeshBuilder:
         var built = 0
         while built < TerrainConfiguration.CHUNKS_BUILT_PER_FRAME and _pending_chunk_index < _pending_chunks.size():
             var cell = _pending_chunks[_pending_chunk_index]
@@ -196,7 +238,10 @@ func _prepare_background_chunk(cell: Vector2i, scheduler: GenerationScheduler):
         if not await scheduler.checkpoint(self):
             _building.erase(cell)
             return
-        routes[cell+offset] = network.cached_routes_in_chunk(cell+offset).duplicate(true)
+        var available: Array = []
+        for z: int in range(-1, 2):
+            for x: int in range(-1, 2): available.append_array(network.cached_routes_in_chunk(cell + offset + Vector2i(x, z)))
+        routes[cell+offset] = available.duplicate(true)
     while not scheduler.has_worker_room():
         await scheduler.frame_started
         if not is_inside_tree() or scheduler._closing: return
@@ -204,7 +249,11 @@ func _prepare_background_chunk(cell: Vector2i, scheduler: GenerationScheduler):
         _building.erase(cell)
         return
     var job = TerrainGenerationJob.new(cell,routes)
-    if not scheduler.submit(self,job.generate,func(data): _install_background_chunk(cell,data)):
+    if not scheduler.submit(self,job.generate,func(data):
+        terrain_cache_hits += int(job.cache_hit)
+        terrain_generation_us += job.generation_us
+        _install_background_chunk(cell,data)
+    ):
         _building.erase(cell)
         _pending_chunks.append(cell)
 
@@ -223,7 +272,7 @@ func _install_background_chunk(cell: Vector2i, data: Array) -> void: # Spread up
     if not await scheduler.operation_checkpoint(self): return # Defer node and physics installation to another frame.
     if not _can_install(cell): return # Avoid duplicate installation after an explicit teleport build.
     started = Time.get_ticks_usec() # Begin the node and near-collider installation measurement.
-    _install_meshes(cell, ground, water, data[2]) # Install consistent ground, water and exact CPU collision triangles together.
+    _install_meshes(cell, ground, water, data[2], data[3] if data.size() > 3 else {}) # Install consistent ground, water and exact CPU collision triangles together.
     scheduler.record_operation(started) # Record the final installation cost.
     _building.erase(cell) # Retain the in-flight guard until all stages have completed.
 
@@ -256,23 +305,33 @@ func _build_chunk(chunk_coordinate: Vector2i) -> void:
     RuntimeProfiler.end(_profile_token)
 
 func _profile__build_chunk(chunk_coordinate: Vector2i) -> void: # Generates one terrain chunk with clipped water and installs its streamable runtime node.
-    if _water_mesh_builder is SeamlessTerrainWaterMeshBuilder: # Shares final ground arrays during synchronous production startup.
-        var ground: Array = _mesh_builder.build_chunk_arrays(chunk_coordinate) # Builds the final ground once before water clipping.
-        var ground_mesh: ArrayMesh = _mesh_builder.mesh_from_arrays(ground) # Uploads the authoritative ground buffer.
-        var water_arrays: Array = (_water_mesh_builder as SeamlessTerrainWaterMeshBuilder).build_chunk_arrays(chunk_coordinate, ground) # Clips water against completed ground without repeating terrain sampling.
-        _install_meshes(chunk_coordinate, ground_mesh, _water_mesh_builder.mesh_from_arrays(water_arrays)) # Installs matching synchronous ground and water surfaces.
+    if _height_sampler is SeamlessTerrainHeightSampler and _water_mesh_builder is SeamlessTerrainWaterMeshBuilder: # Shares final ground arrays during synchronous production startup.
+        var routes: Dictionary = {}
+        var network := WorldPathNetwork.for_terrain(self)
+        for offset: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+            var target := chunk_coordinate + offset
+            var available: Array = []
+            for z: int in range(-1, 2):
+                for x: int in range(-1, 2): available.append_array(network.cached_routes_in_chunk(target + Vector2i(x, z)))
+            routes[target] = available.duplicate(true)
+        var job := TerrainGenerationJob.new(chunk_coordinate, routes)
+        var data := job.generate()
+        terrain_cache_hits += int(job.cache_hit)
+        terrain_generation_us += job.generation_us
+        _install_meshes(chunk_coordinate, _mesh_builder.mesh_from_arrays(data[0]), _water_mesh_builder.mesh_from_arrays(data[1]), data[2], data[3])
         return # Avoids the legacy independent sampling path.
     var terrain_mesh: ArrayMesh = _mesh_builder.build_chunk_mesh(chunk_coordinate) # Generates ground vertices, normals, colours, indices, and material assignment.
     var water_mesh: ArrayMesh = _water_mesh_builder.build_chunk_mesh(chunk_coordinate) # Generates only submerged water polygons and sealed local level transitions.
     _install_meshes(chunk_coordinate,terrain_mesh,water_mesh)
 
-func _install_meshes(chunk_coordinate: Vector2i, terrain_mesh: ArrayMesh, water_mesh: ArrayMesh, faces: PackedVector3Array = PackedVector3Array()):
+func _install_meshes(chunk_coordinate: Vector2i, terrain_mesh: ArrayMesh, water_mesh: ArrayMesh, faces: PackedVector3Array = PackedVector3Array(), snapshot: Dictionary = {}):
     var chunk: TerrainChunk = TerrainChunk.new() # Creates a lightweight streamable terrain body.
     chunk.name = "TerrainChunk_%d_%d" % [chunk_coordinate.x, chunk_coordinate.y] # Gives the runtime node a coordinate-derived diagnostic name.
     chunk.position = _get_chunk_local_position(chunk_coordinate) # Places local vertices relative to the current floating-world origin.
     add_child(chunk) # Adds the generated chunk to the active world scene.
     chunk.configure(terrain_mesh, water_mesh, faces) # Assigns the generated ground and optional water geometry and creates runtime nodes.
     _chunks[chunk_coordinate] = chunk # Registers the chunk for streaming, collision, and unloading.
+    if not snapshot.is_empty(): _surface_snapshots[chunk_coordinate] = snapshot
     _set_chunk_collision(chunk, _is_collision_coordinate(chunk_coordinate)) # Enables exact ground collision immediately when the chunk is near the player.
 
 func _get_player_world_position() -> Vector2: # Converts the player's local scene position into an absolute procedural-world coordinate.

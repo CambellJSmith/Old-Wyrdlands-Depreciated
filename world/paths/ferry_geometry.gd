@@ -25,7 +25,7 @@ static func dock(definition: Dictionary, terrain: InfiniteTerrain) -> StaticBody
     for i in range(count+1):
         var p := a.lerp(b,float(i)/count)
         RoadBridge._beam(body,p-across*1.6,p+across*1.6,.56,.045,planks,false)
-    var ground := CampSampler.new(terrain)
+    var ground := CampSampler.for_terrain(terrain)
     var posts := ceili(land.distance_to(tip)/5)
     for i in range(1,posts+1):
         var p := a.lerp(b,float(i)/posts)

@@ -43,7 +43,7 @@ static func for_terrain(terrain: InfiniteTerrain) -> CambellTempleSampler: # Ret
 
 func _init(terrain: InfiniteTerrain) -> void: # Captures upstream deterministic world services.
     _terrain = terrain # Retains the authoritative terrain interface.
-    _ground = CampSampler.new(terrain) # Reuses exact triangle grounding and camp clearings.
+    _ground = CampSampler.for_terrain(terrain) # Reuses exact triangle grounding and camp clearings.
     _wayshrines = WayshrineSampler.for_terrain(terrain) # Reuses wayshrine and settlement obstruction rules.
     _graveyards = GraveyardSampler.for_terrain(terrain) # Treats existing graveyards as higher-priority established landmarks.
 
@@ -161,12 +161,15 @@ func _suitable_incremental(point: Vector2, scheduler: GenerationScheduler) -> bo
             if not await scheduler.checkpoint(): return false # Shares frame budget with terrain and nearby gameplay work.
             var probe: Vector2 = point + Vector2(x, z) * FOOTPRINT_STEP # Matches synchronous site sampling exactly.
             var camp_cell: Vector2i = Vector2i((probe / CampSampler.CELL_SIZE).floor()) # Identifies the upstream camp province.
-            await _ground.sample_cell_incremental(camp_cell, scheduler) # Resolves camp reservations cooperatively.
+            if _ground.may_reserve(probe, 0.0):
+                await _ground.sample_cell_incremental(camp_cell, scheduler) # Resolves camp reservations cooperatively.
             var shrine_cell: Vector2i = Vector2i((probe / WayshrineSampler.CELL_SIZE).floor()) # Identifies the upstream wayshrine province.
-            await _wayshrines.sample_cell_incremental(shrine_cell, scheduler) # Resolves wayshrine reservations cooperatively.
+            if _wayshrines.may_reserve(probe, 8.0):
+                await _wayshrines.sample_cell_incremental(shrine_cell, scheduler) # Resolves wayshrine reservations cooperatively.
             if await _wayshrines._settlement_obstruction_incremental(probe, scheduler): return false # Resolves settlement obstruction cooperatively.
             var graveyard_cell: Vector2i = Vector2i((probe / GraveyardSampler.CELL_SIZE).floor()) # Identifies the existing cemetery province.
-            await _graveyards.sample_cell_incremental(graveyard_cell, scheduler) # Resolves graveyard reservations before querying them.
+            if _graveyards.may_reserve(probe, 8.0):
+                await _graveyards.sample_cell_incremental(graveyard_cell, scheduler) # Resolves graveyard reservations before querying them.
             if not _probe(probe): return false # Applies identical completed upstream checks.
             var height: float = ground_height(probe) # Reads the same rendered-triangle elevation.
             low = minf(low, height) # Extends the lower foundation bound identically.

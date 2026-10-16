@@ -27,6 +27,7 @@ const PATH_MINIMUM_WATER_CLEARANCE: float = 1.5 # Prevents dry worn soil from re
 const PATH_FULL_WATER_CLEARANCE: float = 10.0 # Restores full path colour once terrain is clearly above the local water band.
 
 var path_routes: Dictionary = {}
+var height_snapshot: Dictionary = {}
 var _path_network: WorldPathNetwork
 var _path_terrain: InfiniteTerrain
 
@@ -60,6 +61,8 @@ func build_chunk_arrays(chunk_coordinate: Vector2i) -> Array:
     var cache_resolution: int = TerrainConfiguration.CHUNK_RESOLUTION + 2 # Adds a one-sample border around the chunk for seam-consistent normals.
     var height_cache: PackedFloat32Array = PackedFloat32Array() # Stores sampled heights for vertices and their external normal neighbours.
     height_cache.resize(cache_resolution * cache_resolution) # Allocates the complete bordered height grid once.
+    var exact_heights := PackedFloat64Array()
+    exact_heights.resize(height_cache.size())
     var water_cell_count: int = TerrainConfiguration.WATER_RESOLUTION - 1 # Matches the rendered water grid used for exact local water levels.
     var water_cell_size: float = TerrainConfiguration.CHUNK_SIZE / float(water_cell_count) # Calculates the world size of one rendered water cell.
     var water_level_cache: Dictionary[Vector2i, float] = {} # Reuses one water-band sample for every terrain vertex inside the same water cell.
@@ -70,7 +73,10 @@ func build_chunk_arrays(chunk_coordinate: Vector2i) -> Array:
         for cache_x: int in range(cache_resolution): # Samples each column of the bordered height cache.
             var world_x: float = chunk_world_x + float(cache_x - 1) * vertex_spacing # Converts the bordered column into continuous world space.
             var cache_index: int = cache_z * cache_resolution + cache_x # Calculates the packed cache index for this sample.
-            height_cache[cache_index] = _height_sampler.sample_height(world_x, world_z) # Samples the shared height function so adjacent chunks match exactly.
+            var sampled: float = _height_sampler.sample_height(world_x, world_z)
+            exact_heights[cache_index] = sampled
+            height_cache[cache_index] = sampled # Preserve the original float32 render grid.
+    height_snapshot = {"origin": Vector2(chunk_world_x - vertex_spacing, chunk_world_z - vertex_spacing), "spacing": vertex_spacing, "width": cache_resolution, "heights": exact_heights}
     var vertex_count: int = TerrainConfiguration.CHUNK_RESOLUTION * TerrainConfiguration.CHUNK_RESOLUTION # Calculates the number of visible vertices in the unbordered grid.
     var vertices: PackedVector3Array = PackedVector3Array() # Stores local positions for the rendered terrain surface.
     var normals: PackedVector3Array = PackedVector3Array() # Stores smooth seam-consistent terrain normals.
@@ -108,6 +114,8 @@ func build_chunk_arrays(chunk_coordinate: Vector2i) -> Array:
             normals[vertex_index] = normal # Stores the centred height-field normal.
             colours[vertex_index] = _get_terrain_colour(height, normal, water_level, world_position) # Stores terrain colour plus sand and path grain weighting.
             uvs[vertex_index] = world_position * TerrainConfiguration.TERRAIN_UV_SCALE # Stores seamless world-space texture coordinates.
+    height_snapshot["water_levels"] = water_level_cache
+    height_snapshot["water_spacing"] = water_cell_size
     var quad_count: int = (TerrainConfiguration.CHUNK_RESOLUTION - 1) * (TerrainConfiguration.CHUNK_RESOLUTION - 1) # Calculates the number of regular grid quads.
     var indices: PackedInt32Array = PackedInt32Array() # Stores two reversed-winding triangles for every grid quad.
     indices.resize(quad_count * 6) # Allocates the complete terrain index buffer once.

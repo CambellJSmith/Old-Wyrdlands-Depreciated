@@ -15,8 +15,29 @@ static func for_terrain(value: InfiniteTerrain) -> WayshrineSampler:
     return _shared[id].sampler
 func _init(value: InfiniteTerrain):
     terrain = value
-    ground = CampSampler.new(value)
+    ground = CampSampler.for_terrain(value)
     settlements = SettlementSampler.for_terrain(value)
+var _reservation_filter := ReservationCandidateFilter.new()
+
+func _reservation_sites(cell: Vector2i) -> PackedVector2Array:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = hash("wayshrine:%s:%s" % [TerrainHeightSampler.WORLD_SEED, cell])
+    var result := PackedVector2Array()
+    if rng.randf() < 0.85:
+        for attempt: int in range(32):
+            result.append(Vector2(cell) * CELL_SIZE + Vector2(rng.randf_range(64.0, CELL_SIZE - 64.0), rng.randf_range(64.0, CELL_SIZE - 64.0)))
+    return result
+
+func may_reserve(point: Vector2, padding: float = 0.0) -> bool:
+    var cell := Vector2i((point / CELL_SIZE).floor())
+    if _cache.has(cell):
+        var definition: Dictionary = _cache[cell]
+        return not definition.is_empty() and point.distance_squared_to(Vector2(definition.position.x, definition.position.z)) < pow(CLEARING_RADIUS + padding, 2.0)
+    return _reservation_filter.touches(point, CLEARING_RADIUS + padding, cell, _reservation_sites)
+
+func may_reserve_area(area: Rect2, cell: Vector2i, padding: float = 32.0) -> bool:
+    return _reservation_filter.touches_area(area, CLEARING_RADIUS + padding, cell, _reservation_sites)
+
 func sample_cell(cell: Vector2i) -> Dictionary:
     if _cache.has(cell): return _cache[cell]
     if _cache.size() >= 128: _cache.clear()
@@ -57,6 +78,7 @@ func _profile_suitable(point: Vector2) -> bool:
             if high-low > 1.8: return false
     return true
 func is_clearing(point: Vector2, padding: float = 0) -> bool:
+    if not may_reserve(point, padding): return false
     var cell = Vector2i(floori(point.x/CELL_SIZE),floori(point.y/CELL_SIZE))
     var definition = sample_cell(cell)
     return not definition.is_empty() and point.distance_to(Vector2(definition.position.x,definition.position.z)) < CLEARING_RADIUS+padding
@@ -64,6 +86,7 @@ func is_clearing(point: Vector2, padding: float = 0) -> bool:
 func _settlement_obstruction(point: Vector2) -> bool:
     # Exclude whole town plots without generating the inter-town path plans.
     if settlements._within_town(point,16): return true
+    if not settlements.may_reserve_homestead(point, 8.0): return false
     var cell = Vector2i(floori(point.x/SettlementSampler.HOMESTEAD_CELL_SIZE),floori(point.y/SettlementSampler.HOMESTEAD_CELL_SIZE))
     var home = settlements.sample_homestead(cell)
     if home.is_empty(): return false
@@ -72,6 +95,7 @@ func _settlement_obstruction(point: Vector2) -> bool:
 func _settlement_obstruction_incremental(point: Vector2, scheduler: GenerationScheduler) -> bool:
     # Exclude whole town plots without generating the inter-town path plans.
     if await settlements._within_town_incremental(point,16,scheduler): return true
+    if not settlements.may_reserve_homestead(point, 8.0): return false
     var cell = Vector2i(floori(point.x/SettlementSampler.HOMESTEAD_CELL_SIZE),floori(point.y/SettlementSampler.HOMESTEAD_CELL_SIZE))
     var home = await settlements.sample_homestead_incremental(cell,scheduler)
     if home.is_empty(): return false

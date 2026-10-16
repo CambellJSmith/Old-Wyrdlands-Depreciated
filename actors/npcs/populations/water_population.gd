@@ -5,7 +5,7 @@ class_name WaterPopulation
 var _elapsed: float = 1
 var _ground: CampSampler
 var _actors: Dictionary = {}
-func _ready(): _ground = CampSampler.new(_terrain)
+func _ready(): _ground = CampSampler.for_terrain(_terrain)
 var _definitions: Dictionary = {}
 func _remember(cell: Vector2i, result: Array[Dictionary]):
     if _definitions.size() >= 128: _definitions.erase(_definitions.keys()[0])

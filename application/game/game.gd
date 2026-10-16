@@ -56,23 +56,34 @@ func _initialize_game() -> void: # Builds nearby collision and places the comple
     $World/Graveyards.ensure_starting_graveyard() # Installs the unique cemetery before new-game or restored player activation.
     if not $SaveSystem.startup.is_empty():
         await _restore_saved_game()
+        await _prepare_nearby_scenery()
         $LoadingScreen.finish()
         return
     var spawn_horizontal: Vector2 = GraveyardLayout.START_SPAWN # Starts new games in the aisle beside the unique opened grave.
     var sampled_height: float = _terrain.get_height_at(spawn_horizontal) # Samples terrain only to establish a high collision-query starting point.
     var provisional_position: Vector3 = Vector3(spawn_horizontal.x, sampled_height + PLAYER_SPAWN_PROBE_DISTANCE, spawn_horizontal.y) # Places the player collider well above the expected surface.
     _player.global_position = provisional_position # Keeps the active player completely clear while terrain collision enters the physics space.
-    _terrain.initialize(_player, _dynamic_entities) # Builds the initial collision neighbourhood around the starting cemetery and registers floating-origin participants.
+    await _terrain.initialize_incremental(_player, _dynamic_entities) # Builds the initial collision neighbourhood around the starting cemetery and registers floating-origin participants.
     var resolved_position: Vector3 = await _resolve_player_spawn_position(provisional_position, sampled_height) # Sweeps the actual player capsule down against synchronized collision.
     _player.global_position = resolved_position # Places the player at the collision-safe position beside the opened grave.
     _player.rotation.y = 0.0 # Faces the opened grave and its disturbed headstone from the starting aisle.
     $DungeonSystem._initialize_starting_pair(Vector2(resolved_position.x,resolved_position.z))
     if $DungeonSystem._starting_pair != null: $DungeonSystem._stream_pair($DungeonSystem._starting_pair)
+    await _prepare_nearby_scenery()
     _player.velocity = Vector3.ZERO # Prevents any pre-spawn velocity from affecting the first active physics frame.
     await get_tree().physics_frame # Lets the physics server register the final player transform before movement begins.
     _player.set_physics_process(true) # Enables normal player movement only after collision-backed placement is complete.
     $SaveSystem.finish_loading()
     $LoadingScreen.finish()
+
+func _prepare_nearby_scenery() -> void:
+    if not _terrain.can_process() or not _terrain.is_visible_in_tree(): return
+    var was_processing: bool = _player.is_physics_processing()
+    _player.set_physics_process(false)
+    await $LoadingScreen.begin("Loading nearby scenery…")
+    var absolute: Vector3 = _terrain.local_to_world_position(_player.global_position)
+    await $WorldDecorations.prepare_nearby(Vector2(absolute.x, absolute.z))
+    _player.set_physics_process(was_processing)
 
 func _resolve_player_spawn_position(provisional_position: Vector3, sampled_height: float) -> Vector3: # Finds a non-overlapping root position using the player's complete collision capsule.
     var downward_motion: Vector3 = Vector3.DOWN * PLAYER_SPAWN_PROBE_DISTANCE * 2.0 # Sweeps from safely above the surface to safely below every expected terrain elevation.
@@ -120,7 +131,7 @@ func _restore_saved_game():
         if state.active_pair == null: # Keeps interior coordinates independent of overworld generation.
             state.position = exterior # Restores the adjusted exterior through the normal loading path.
     _player.global_position = exterior
-    _terrain.initialize(_player,_dynamic_entities)
+    await _terrain.initialize_incremental(_player,_dynamic_entities)
     _terrain._rebase_world_if_needed()
     if state.starting_pair != null and dungeon._is_pair_within_distance(state.starting_pair,Vector2(exterior.x,exterior.z),DungeonSystem.PAIR_LOAD_DISTANCE):
         dungeon._stream_pair(state.starting_pair)

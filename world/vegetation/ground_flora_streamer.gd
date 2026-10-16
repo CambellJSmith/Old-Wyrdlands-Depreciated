@@ -60,7 +60,7 @@ func _ready() -> void:
         _terrain = terrain_node
         WorldPathNetwork.for_terrain(_terrain).chunk_routes_ready.connect(_on_paths_ready)
         _settlement_sampler = SettlementSampler.for_terrain(_terrain)
-        _camp_sampler = CampSampler.new(_terrain)
+        _camp_sampler = CampSampler.for_terrain(_terrain)
     if player_node is Node3D:
         _player = player_node
 
@@ -451,8 +451,7 @@ func _sample_species_incremental(species: int, chunk_origin: Vector2, transforms
         for cell_x in range(min_x, max_x + 1):
             if not await scheduler.checkpoint(): return
             var candidate := _get_candidate(cell_x, cell_z, cell_size, JITTERS[species], SALTS[species])
-            if not _inside_chunk(candidate, chunk_origin) or GraveyardSampler.for_terrain(_terrain).is_clearing(candidate) or _camp_sampler.is_clearing(candidate) or _settlement_sampler.is_clearing(candidate) or WayshrineSampler.for_terrain(_terrain).is_clearing(candidate):
-                continue
+            if not _inside_chunk(candidate, chunk_origin): continue
             if BiomeProfile.vegetation_weight(candidate) < 0.5:
                 continue
             var fertility := _sample_noise(_fertility_noise, candidate)
@@ -462,6 +461,7 @@ func _sample_species_incremental(species: int, chunk_origin: Vector2, transforms
             var roll := _hash01(cell_x, cell_z, SALTS[species] + 11)
             if roll > probability:
                 continue
+            if GraveyardSampler.for_terrain(_terrain).is_clearing(candidate) or _camp_sampler.is_clearing(candidate) or _settlement_sampler.is_clearing(candidate) or WayshrineSampler.for_terrain(_terrain).is_clearing(candidate): continue
             var height := _camp_sampler.ground_height(candidate)
             var altitude_weight := 1.0 - smoothstep(ALTITUDE_FADE_STARTS[species], ALTITUDE_FADE_ENDS[species], height)
             if roll > probability * altitude_weight:
@@ -489,6 +489,32 @@ func _queue_incremental(cell: Vector2i):
 func _build_incremental(cell: Vector2i, scheduler: GenerationScheduler):
     scheduler.active_owner = self
     scheduler.active_priority = 1 if maxi(absi(cell.x-_current_chunk.x),absi(cell.y-_current_chunk.y)) <= 1 else 2
+    if not _terrain._height_sampler is SeamlessTerrainHeightSampler:
+        await _build_custom_incremental(cell, scheduler)
+        return
+    var scatter := FloraScatterSampler.new()
+    var reservation_sampler := WorldDecorationSampler.new(_terrain)
+    var candidates := await scatter.candidates_incremental(cell, scheduler)
+    var index := await DecorationReservationIndex.prepare(reservation_sampler, cell, scheduler, candidates, true)
+    if index == null or not _desired_chunks.has(cell):
+        _building.erase(cell)
+        return
+    while not scheduler.has_worker_room():
+        await scheduler.frame_started
+        if scheduler._closing or not is_inside_tree() or not _desired_chunks.has(cell):
+            _building.erase(cell)
+            return
+    var surfaces: Dictionary = {}
+    for z: int in range(-1, 2):
+        for x: int in range(-1, 2):
+            var coordinate := cell + Vector2i(x, z)
+            if _terrain._surface_snapshots.has(coordinate): surfaces[coordinate] = _terrain._surface_snapshots[coordinate]
+    var job := FloraGenerationJob.new(cell, surfaces, index)
+    if not scheduler.submit(self, job.generate, func(batches: Dictionary): _install_flora(cell, batches, scheduler)):
+        _building.erase(cell)
+        _pending_chunks.append(cell)
+
+func _build_custom_incremental(cell: Vector2i, scheduler: GenerationScheduler) -> void:
     var origin_point = Vector2(cell)*TerrainConfiguration.CHUNK_SIZE
     var shrine_first = Vector2i(floori(origin_point.x/WayshrineSampler.CELL_SIZE),floori(origin_point.y/WayshrineSampler.CELL_SIZE))
     var end_point = origin_point+Vector2.ONE*TerrainConfiguration.CHUNK_SIZE
@@ -507,6 +533,10 @@ func _build_incremental(cell: Vector2i, scheduler: GenerationScheduler):
         var limits: Array[float] = [] # Retain road-dependent acceptance separately from procedural sampling.
         await _sample_species_incremental(species,origin,transforms,colours,limits,scheduler) # Generate stable terrain-valid candidates once.
         batches[species] = [transforms,colours,limits] # Keep appearance and probability records aligned.
+    await _install_flora(cell, batches, scheduler)
+
+func _install_flora(cell: Vector2i, batches: Dictionary, scheduler: GenerationScheduler) -> void:
+    var origin := Vector2(cell) * TerrainConfiguration.CHUNK_SIZE
     if not is_inside_tree() or not _desired_chunks.has(cell) or _chunks.has(cell):
         _building.erase(cell) # Release stale generation without retrying terrain sampling.
         return # Discard candidates belonging to an obsolete streamed region.

@@ -10,9 +10,17 @@ var _mesh_library: WorldDecorationMeshLibrary # Supplies shared non-cubic meshes
 var _visual_batches: DecorationVisualBatches # Retains tree buffers and bounded lazy rock alternatives for this chunk.
 var _collision_shape_owners: Array[int] = [] # Stores shape-owner IDs instead of allocating one CollisionShape3D node per dense object.
 var _lod_level: int = -1 # Stores the active visual detail tier and forces initial visual construction.
+var _collision_ready: bool = false
+var _collision_work: Array[WorldDecorationPlacement] = []
+var _prepared_collisions: Dictionary[int, bool] = {}
+var _collision_player: WeakRef
+var _deferred_boulders: Dictionary[int, Dictionary] = {}
+var _boulder_shapes: Dictionary[int, ConvexPolygonShape3D] = {}
+var _retry_elapsed: float = 0.0
 var _collision_active: bool = false # Tracks whether physical interaction is currently installed.
 
 func configure(placements: Array[WorldDecorationPlacement], mesh_library: WorldDecorationMeshLibrary, lod_level: int, world_origin: Vector2 = Vector2.ZERO, road_query: Callable = Callable()) -> void: # Stores generated placements and creates draw-batched visuals at the requested detail tier.
+    set_physics_process(false)
     _candidates = placements # Retain expensive terrain and density results across road updates.
     _world_origin = world_origin # Preserve absolute coordinates through scene rebasing.
     _candidate_visibility.resize(placements.size()) # Allocate compact retained membership.
@@ -40,7 +48,7 @@ func set_lod_level(lod_level: int) -> void: # Reuses stable draw batches when th
     if WorldVisualTransition.instance != null: WorldVisualTransition.instance.reveal_lod_visuals(self)
 
 func set_collision_active(enabled: bool) -> void: # Creates or releases decoration collision according to player distance.
-    if enabled == _collision_active: # Avoids rebuilding collision when the requested state has not changed.
+    if enabled == _collision_active and (not enabled or _collision_ready): # Avoids rebuilding collision when the requested state has not changed.
         return # Leaves the current state untouched.
     _collision_active = enabled # Stores the newly requested nearby collision state.
     if _collision_active: # Checks whether physical interaction must now be installed.
@@ -48,14 +56,35 @@ func set_collision_active(enabled: bool) -> void: # Creates or releases decorati
         return # Stops after activating collision.
     _clear_collisions() # Removes every object shape owner while retaining distant visuals.
 
-func _create_collisions() -> void: # Creates dense nearby collision with shared Shape3D resources and no CollisionShape3D child nodes.
-    if not _collision_shape_owners.is_empty() or _mesh_library == null: # Detects existing collision or unavailable shared resources.
-        return # Avoids duplicate shape owners and invalid setup.
-    for placement: WorldDecorationPlacement in _placements: _add_placement_collision(placement) # Install collision only for current road-safe candidates.
+func begin_collision_install() -> void:
+    if _collision_active and _collision_ready: return
+    _collision_active = true
+    _collision_work = _placements.duplicate()
+    _collision_work.reverse()
 
-func _clear_collisions() -> void: # Removes all nearby object collision while preserving batched visuals.
+func install_collision_batch(limit: int) -> bool:
+    var count: int = 0
+    while not _collision_work.is_empty() and count < limit:
+        var placement: WorldDecorationPlacement = _collision_work.pop_back()
+        if _placements.has(placement) and not _prepared_collisions.has(placement.get_instance_id()):
+            _add_placement_collision(placement)
+        count += 1
+    _collision_ready = _collision_work.is_empty()
+    return _collision_ready
+
+func _create_collisions() -> void:
+    if _mesh_library == null: return
+    begin_collision_install()
+    install_collision_batch(_placements.size())
+
+func _clear_collisions() -> void:
+    _collision_ready = false
+    _collision_work.clear()
+    _prepared_collisions.clear() # Removes all nearby object collision while preserving batched visuals.
     for owner_id: int in _collision_shape_owners: # Visits every currently active tree or rock shape owner.
         remove_shape_owner(owner_id) # Removes its shapes and transform from the physics body immediately.
+    _deferred_boulders.clear()
+    set_physics_process(false)
     _collision_shape_owners.clear() # Resets the active set for future re-entry into the collision radius.
 
 func candidate_count() -> int: # Expose retained filtering work without mutable placement access.
@@ -87,6 +116,8 @@ func commit_path_visibility() -> void: # Install changed road membership without
     if _collision_active: # Keep physical membership synchronized with road-cleared visuals.
         var retained: Dictionary[int, bool] = {} # Index surviving placements without repeated array searches.
         for placement: WorldDecorationPlacement in _placements: retained[placement.get_instance_id()] = true # Mark surviving collider owners.
+        for identity: int in _deferred_boulders.keys():
+            if not retained.has(identity): _deferred_boulders.erase(identity)
         for owner_id: int in _collision_shape_owners.duplicate(): # Visit current shape owners without mutating the iterator.
             var placement: WorldDecorationPlacement = shape_owner_get_owner(owner_id) as WorldDecorationPlacement # Recover the stable candidate owning this shape.
             if retained.has(placement.get_instance_id()): continue # Preserve collision resources for unaffected scenery.
@@ -96,19 +127,62 @@ func commit_path_visibility() -> void: # Install changed road membership without
         for owner_id: int in _collision_shape_owners: installed[shape_owner_get_owner(owner_id).get_instance_id()] = true # Index surviving physical ownership.
         for placement: WorldDecorationPlacement in _placements: # Restore candidates if a changed road mask admits them again.
             if not installed.has(placement.get_instance_id()): _add_placement_collision(placement) # Install only newly admitted collider owners.
+    if _deferred_boulders.is_empty(): set_physics_process(false)
     _paths_changed = false # Mark road membership as installed.
 
-func _add_placement_collision(placement: WorldDecorationPlacement) -> void: # Installs physical interaction for one newly visible candidate.
+func _add_placement_collision(placement: WorldDecorationPlacement) -> void:
+    _prepared_collisions[placement.get_instance_id()] = true # Installs physical interaction for one newly visible candidate.
     if placement.kind == WorldDecorationPlacement.Kind.TREE: # Use the shared tree collision parts.
         for part: Dictionary in _mesh_library.get_tree_collision_parts(placement.variant): # Visit authored primitive parts.
             var owner_id: int = create_shape_owner(placement) # Bind each part to its retained placement.
             shape_owner_add_shape(owner_id, part["shape"]) # Reuse authored shared shape resources.
             shape_owner_set_transform(owner_id, placement.transform * part["transform"]) # Match the existing visual transform.
             _collision_shape_owners.append(owner_id) # Retain the installed physical owner.
-    else: # Install the rounded rock's primitive collision.
+    else:
+        var identity: int = placement.get_instance_id()
+        if not _boulder_shapes.has(identity):
+            _boulder_shapes[identity] = _mesh_library.create_boulder_collision_shape(placement.variant, placement.transform.basis)
+        var shape: ConvexPolygonShape3D = _boulder_shapes[identity]
+        var collider_transform := Transform3D(Basis.IDENTITY, placement.transform.origin)
+        if _boulder_overlaps_player(shape, collider_transform):
+            _deferred_boulders[identity] = {"placement": placement, "shape": shape, "transform": collider_transform}
+            set_physics_process(true)
+            return
+        _deferred_boulders.erase(identity)
         var owner_id: int = create_shape_owner(placement) # Bind collision to the retained rock candidate.
-        var shape: SphereShape3D = SphereShape3D.new() # Preserve the existing variant-specific rock collision.
-        shape.radius = _mesh_library.get_boulder_collision_radius(placement.variant) # Match the authored rock footprint.
-        shape_owner_add_shape(owner_id, shape) # Install the physical primitive.
-        shape_owner_set_transform(owner_id, placement.transform) # Preserve the candidate's orientation and scale.
+        shape_owner_add_shape(owner_id, shape)
+        # Scale and tilt are baked into the convex vertices, never a sphere transform.
+        shape_owner_set_transform(owner_id, collider_transform)
         _collision_shape_owners.append(owner_id) # Retain the installed physical owner.
+
+func set_collision_player(player: Node3D) -> void:
+    _collision_player = weakref(player) if player != null else null
+
+func _boulder_overlaps_player(shape: ConvexPolygonShape3D, local_transform: Transform3D) -> bool:
+    var player: Node3D = _collision_player.get_ref() if _collision_player != null else null
+    if player == null: return false
+    var collider := player.get_node_or_null("CollisionShape3D") as CollisionShape3D
+    if collider == null or not collider.shape is CapsuleShape3D: return false
+    var capsule: CapsuleShape3D = collider.shape
+    var extent := Vector3(capsule.radius, capsule.height * 0.5, capsule.radius)
+    var player_bounds: AABB = collider.global_transform * AABB(-extent, extent * 2.0)
+    var points: PackedVector3Array = shape.points
+    var bounds := AABB(points[0], Vector3.ZERO)
+    for point: Vector3 in points: bounds = bounds.expand(point)
+    var rock_bounds: AABB = (global_transform * local_transform) * bounds
+    # Conservative bounds let a player walk out before solid collision appears.
+    return rock_bounds.grow(0.10).intersects(player_bounds)
+
+func _physics_process(delta: float) -> void:
+    _retry_elapsed += delta
+    if _retry_elapsed < 0.1: return
+    _retry_elapsed = 0.0
+    for identity: int in _deferred_boulders.keys():
+        var entry: Dictionary = _deferred_boulders[identity]
+        if not _placements.has(entry.placement):
+            _deferred_boulders.erase(identity)
+            continue
+        if not _boulder_overlaps_player(entry.shape, entry.transform):
+            _deferred_boulders.erase(identity)
+            _add_placement_collision(entry.placement)
+    if _deferred_boulders.is_empty(): set_physics_process(false)

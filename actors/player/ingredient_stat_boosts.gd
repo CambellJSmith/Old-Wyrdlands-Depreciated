@@ -10,7 +10,7 @@ static var _effects: Dictionary[StringName, Dictionary] = {} # Caches immutable 
 static func get_effect(item_id: StringName) -> Dictionary: # Returns the authored boost for a consumable food or ingredient.
     if _effects.is_empty(): # Builds definitions once for constant-time inventory lookups.
         _prepare() # Populates food and ingredient effects.
-    return _effects.get(item_id, {}) # Leaves unknown and legacy item identities inert.
+    return _effects.get(item_id, {}) # Leaves unknown item identities inert.
 
 static func _prepare() -> void: # Assigns each consumable a duration and one or more resource bonuses.
     var rows: Array[Array] = [] # Builds a stable effect order independently from loot registration details.
@@ -45,3 +45,5 @@ static func _prepare() -> void: # Assigns each consumable a duration and one or 
                 stamina = 5.0 + float(index % 3) # Supplies its stamina bonus.
                 mana = 5.0 + float(index % 3) # Supplies its mana bonus.
         _effects[item_id] = {"health": health, "stamina": stamina, "mana": mana, "duration": float(300 + (index % 5) * 60)} # Keeps each item's magnitude and multi-minute duration stable.
+    # Legacy bakery stock, loot and encounter rewards are ordinary edible bread.
+    _effects[&"bread"] = _effects[&"country_bread"].duplicate()

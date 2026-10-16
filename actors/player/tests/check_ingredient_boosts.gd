@@ -5,9 +5,10 @@ func _initialize() -> void: # Waits for global classes to load before testing.
 
 func _run() -> void: # Exercises the authoritative player resource model without a game scene.
     var vitals: PlayerLevelingVitals = PlayerLevelingVitals.new() # Creates a standalone player stat model.
-    var bread: StringName = &"barley_cake" # Selects one ordinary food ingredient.
+    var bread: StringName = &"bread" # Exercise the legacy bread stocked by bakeries, NPCs and loot.
     var garlic: StringName = &"garlic_bulb" # Selects a distinct ingredient with an independent timer.
     var bread_effect: Dictionary = IngredientStatBoosts.get_effect(bread) # Reads the first authored effect.
+    assert(not bread_effect.is_empty() and bread_effect == IngredientStatBoosts.get_effect(&"country_bread"))
     var garlic_effect: Dictionary = IngredientStatBoosts.get_effect(garlic) # Reads the second authored effect.
     var base_health: float = vitals.get_base_maximum_health() # Captures permanent health for comparison.
     var base_stamina: float = vitals.get_base_maximum_stamina() # Captures permanent stamina for comparison.

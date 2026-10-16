@@ -29,11 +29,31 @@ var _environment: Dictionary = {}
 var _recorder_us: int = 0
 var _stop_reason: String = ""
 var last_export_path: String = ""
+var _previous_frame_spans: Dictionary = {}
+var _process_started_us: int = 0
+var _process_ended_us: int = 0
+var _render_started_us: int = 0
+var _render_ended_us: int = 0
+var _render_phases: Dictionary = {}
+var _generation_baseline: Dictionary = {}
 func _ready():
 	instance = self
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_priority = 1000000 # Flush after gameplay process callbacks.
 	set_process(false)
+	get_tree().process_frame.connect(_on_process_frame)
+	RenderingServer.frame_pre_draw.connect(_on_render_pre)
+	RenderingServer.frame_post_draw.connect(_on_render_post)
+func _on_process_frame() -> void:
+	if recording: _process_started_us = Time.get_ticks_usec()
+func _on_render_pre() -> void:
+	if not recording: return
+	_render_started_us = Time.get_ticks_usec()
+func _on_render_post() -> void:
+	if not recording or _render_started_us == 0: return
+	var now: int = Time.get_ticks_usec()
+	_render_phases = {"process_callbacks_ms": maxf(0, _process_ended_us - _process_started_us) / 1000.0 if _process_started_us > 0 else null, "after_process_to_render_ms": maxf(0, _render_started_us - _process_ended_us) / 1000.0, "render_submission_ms": (now - _render_started_us) / 1000.0, "between_render_and_process_ms": maxf(0, _process_started_us - _render_ended_us) / 1000.0 if _render_ended_us > 0 else null}
+	_render_ended_us = now
 func _exit_tree():
 	if instance == self:
 		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),false)
@@ -77,6 +97,13 @@ func start() -> String:
 	_worst.clear()
 	_totals.clear()
 	_frame_spans.clear()
+	_previous_frame_spans.clear()
+	_render_phases.clear()
+	_process_started_us = 0
+	_process_ended_us = 0
+	_render_started_us = 0
+	_render_ended_us = 0
+	_generation_baseline = _context().get("generation", {}).duplicate()
 	_stack.clear()
 	_capture_first_scope_id = _next_scope_id
 	_recorder_us = 0
@@ -133,10 +160,12 @@ func _process(_delta):
 		_samples.append(sample)
 		_sample_at = elapsed+.5
 	if _worst.size() < 40 or ms > _worst[-1].wall_ms:
-		_worst.append({"frame":_frames.size()-1,"elapsed_s":elapsed,"wall_ms":ms,"systems":_frame_spans.duplicate(true),"context":_context()})
+		_worst.append({"frame":_frames.size()-1,"elapsed_s":elapsed,"wall_ms":ms,"systems":_frame_spans.duplicate(true),"previous_frame_systems":_previous_frame_spans.duplicate(true),"previous_render_phases":_render_phases.duplicate(),"render_cpu_ms":RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()),"render_gpu_ms":RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),"context":_context()})
 		_worst.sort_custom(func(a,b): return a.wall_ms > b.wall_ms)
 		if _worst.size() > 40: _worst.pop_back()
-	_frame_spans.clear()
+	_previous_frame_spans = _frame_spans
+	_frame_spans = {}
+	_process_ended_us = Time.get_ticks_usec()
 	_recorder_us += Time.get_ticks_usec()-begin_us
 	if _frames.size() >= MAX_FRAMES or _samples.size() >= MAX_SAMPLES:
 		stop("capture limit reached; export retained data")
@@ -183,7 +212,10 @@ func _context() -> Dictionary:
 	context["npcs"] = {"loaded":npcs.size(),"active":active,"in_combat":fighting}
 	var scheduler = GenerationScheduler.instance
 	if scheduler != null:
-		context["generation"] = {"workers":scheduler._workers.size(),"waiting_slices":scheduler._waiters.size(),"completed_jobs":scheduler.completed_jobs,"worker_task_total_ms":scheduler.worker_total_us/1000.0,"worker_task_max_ms":scheduler.worker_max_us/1000.0,"stale_jobs":scheduler.stale_jobs,"budget_ms":GenerationScheduler.FRAME_BUDGET_US/1000.0,"longest_slice_ms":scheduler.longest_slice_us/1000.0,"operation_max_ms":scheduler.operation_max_us/1000.0,"operation_overruns":scheduler.operation_overruns} # Report indivisible engine-call spikes alongside cooperative slices.
+		context["generation"] = {"workers":scheduler._workers.size(),"waiting_slices":scheduler._waiters.size(),"completed_jobs":scheduler.completed_jobs,"worker_task_total_ms":scheduler.worker_total_us/1000.0,"worker_task_max_ms":scheduler.worker_max_us/1000.0,"stale_jobs":scheduler.stale_jobs,"budget_ms":scheduler.get_frame_budget_us()/1000.0,"longest_slice_ms":scheduler.longest_slice_us/1000.0,"operation_max_ms":scheduler.operation_max_us/1000.0,"operation_overruns":scheduler.operation_overruns} # Report indivisible engine-call spikes alongside cooperative slices.
+	var decorations = game.get_node_or_null("WorldDecorations")
+	if decorations != null: context["decoration_generation"] = decorations.generation_statistics.duplicate()
+	if terrain != null: context["terrain_generation"] = {"cache_hits": terrain.terrain_cache_hits, "worker_total_us": terrain.terrain_generation_us, "shared_surfaces": terrain._surface_snapshots.size()}
 	context["streams"] = counts
 	return context
 func report() -> Dictionary:
@@ -202,10 +234,10 @@ func report() -> Dictionary:
 		var entry: Dictionary = _totals[label]
 		systems.append({"name":label,"calls":entry.calls,"inclusive_ms":entry.inclusive_us/1000.0,"self_ms":entry.self_us/1000.0,"maximum_call_ms":entry.max_us/1000.0,"average_call_ms":entry.inclusive_us/1000.0/entry.calls})
 	systems.sort_custom(func(a,b): return a.self_ms > b.self_ms)
-	return {"format":"UpperSky performance capture","schema_version":1,"created_utc":Time.get_datetime_string_from_system(true),"environment":_environment,
+	return {"format":"UpperSky performance capture","schema_version":2,"created_utc":Time.get_datetime_string_from_system(true),"environment":_environment,"generation_baseline":_generation_baseline,
 		"summary":{"frames":_frames.size(),"wall_duration_s":((_stopped if _stopped > 0 else Time.get_ticks_usec())-_started)/1000000.0,"average_frame_ms":total/maxi(1,_frames.size()),"average_fps":1000*_frames.size()/total if total > 0 else 0,"p50_ms":percentile(sorted,.50),"p95_ms":percentile(sorted,.95),"p99_ms":percentile(sorted,.99),"worst_frame_ms":sorted[-1] if not sorted.is_empty() else 0,"spikes":spikes,"recorder_callback_ms":_recorder_us/1000.0,"stop_reason":_stop_reason},
 		"systems":systems,"slowest_frames":_worst,"samples":_samples,"markers":_markers,"frame_times_ms":_frames,
-		"notes":["World generation uses background terrain workers plus cooperative main-thread slices. Worker task durations in generation context overlap frames and other workers; do not add them to CPU frame timings.","Wall frame times include rendering, waits, vsync and profiler overhead; CPU scope measurements are not GPU times.","System scopes measure main-thread callbacks only. Inclusive times overlap when nested. Self times exclude instrumented children; uninstrumented work remains in its parent. Worker durations are reported separately in generation context.","Frame scopes cover callbacks between recorder flushes. GPU/render timings are asynchronous backend measurements and null when unavailable.","Engine counters/context sampled every 0.5 seconds. Position is absolute overworld or local dungeon space. console_open also means another cursor menu may be open.","Only explicitly instrumented systems are timed. This is not a complete per-function or allocation profiler."]}
+		"notes":["Wall intervals end before current process callbacks. Slowest-frame records include previous callback scopes and previous render phases to distinguish delayed rendering, deferred work and between-frame waits. Render submission includes engine/driver CPU work and waits; it is not GPU execution time. Generation baseline identifies lifetime counters already accumulated before this capture.","World generation uses background terrain workers plus cooperative main-thread slices. Worker task durations in generation context overlap frames and other workers; do not add them to CPU frame timings.","Wall frame times include rendering, waits, vsync and profiler overhead; CPU scope measurements are not GPU times.","System scopes measure main-thread callbacks only. Inclusive times overlap when nested. Self times exclude instrumented children; uninstrumented work remains in its parent. Worker durations are reported separately in generation context.","Frame scopes cover callbacks between recorder flushes. GPU/render timings are asynchronous backend measurements and null when unavailable.","Engine counters/context sampled every 0.5 seconds. Position is absolute overworld or local dungeon space. console_open also means another cursor menu may be open.","Only explicitly instrumented systems are timed. This is not a complete per-function or allocation profiler."]}
 static func percentile(values: Array, fraction: float) -> float:
 	return 0 if values.is_empty() else values[mini(values.size()-1,int(ceil(fraction*values.size()))-1)]
 func export_report() -> String:

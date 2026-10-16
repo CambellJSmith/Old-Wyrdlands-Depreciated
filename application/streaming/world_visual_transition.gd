@@ -5,7 +5,9 @@ const DURATION: float = 0.65
 static var instance: WorldVisualTransition
 var _scope: Node
 var _active: Dictionary[int, Dictionary] = {}
-var _shaders: Dictionary[Shader, Shader] = {}
+var _shaders: Dictionary[String, Shader] = {}
+var _material_frame: int = -1
+var _material_cohorts: Dictionary[String, Material] = {}
 
 func initialize(scope: Node) -> void:
     instance = self
@@ -37,6 +39,11 @@ func reveal(reference: WeakRef) -> void:
     _fade(node, false)
 
 func _fade(node: GeometryInstance3D, outgoing: bool) -> void:
+    var token := RuntimeProfiler.begin("visual_transition.prepare")
+    _prepare_fade(node, outgoing)
+    RuntimeProfiler.end(token)
+
+func _prepare_fade(node: GeometryInstance3D, outgoing: bool) -> void:
     # A repeated reveal restores its originals before installing another transition.
     var identity: int = node.get_instance_id()
     if _active.has(identity):
@@ -55,7 +62,7 @@ func _fade(node: GeometryInstance3D, outgoing: bool) -> void:
             source = node.get_surface_override_material(surface) if node is MeshInstance3D else null
             originals.append(source)
             if source == null: source = mesh.surface_get_material(surface)
-        var material: Material = _transition_material(source)
+        var material: Material = _transition_material(source, outgoing)
         materials.append(material)
         if override != null: node.material_override = material
         elif node is MeshInstance3D: node.set_surface_override_material(surface, material)
@@ -74,7 +81,16 @@ func _fade(node: GeometryInstance3D, outgoing: bool) -> void:
     _active[identity] = record
     _apply(record, 1.0 if outgoing else 0.0)
 
-func _transition_material(source: Material) -> Material:
+func _transition_material(source: Material, outgoing: bool = false) -> Material:
+    var frame: int = Engine.get_process_frames()
+    if frame != _material_frame:
+        _material_frame = frame
+        _material_cohorts.clear()
+    var key := "%s:%s" % [source.get_instance_id() if source != null else 0, outgoing]
+    if not _material_cohorts.has(key): _material_cohorts[key] = _create_transition_material(source)
+    return _material_cohorts[key]
+
+func _create_transition_material(source: Material) -> Material:
     if source == null: source = StandardMaterial3D.new()
     if source is BaseMaterial3D:
         var copy: BaseMaterial3D = source.duplicate() as BaseMaterial3D
@@ -83,7 +99,8 @@ func _transition_material(source: Material) -> Material:
     if source is ShaderMaterial:
         var original: Shader = source.shader
         if original == null: return source
-        if not _shaders.has(original):
+        var shader_key: String = original.code.sha256_text()
+        if not _shaders.has(shader_key):
             var expression: RegEx = RegEx.new()
             expression.compile("void\\s+fragment\\s*\\(\\s*\\)\\s*\\{")
             if expression.search(original.code) == null: return source
@@ -91,9 +108,9 @@ func _transition_material(source: Material) -> Material:
             var code: String = expression.sub(original.code, "void fragment() {\nfloat stream_sample = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));\nif (stream_sample >= stream_reveal) { discard; }\n")
             var declaration_end: int = code.find(";") + 1
             shader.code = code.insert(declaration_end, "\nuniform float stream_reveal = 1.0;\n")
-            _shaders[original] = shader
+            _shaders[shader_key] = shader
         var copy: ShaderMaterial = source.duplicate() as ShaderMaterial
-        copy.shader = _shaders[original]
+        copy.shader = _shaders[shader_key]
         return copy
     return source
 
@@ -118,6 +135,13 @@ func _restore(record: Dictionary) -> void:
         else: node.multimesh.mesh = record.mesh
 
 func _process(delta: float) -> void:
+    var token := RuntimeProfiler.begin("visual_transition.update")
+    _update_fades(delta)
+    RuntimeProfiler.end(token)
+
+func _update_fades(delta: float) -> void:
+    # Reveals created before and after this update have different elapsed times.
+    _material_cohorts.clear()
     for record: Dictionary in _active.values():
         var node: GeometryInstance3D = record.node.get_ref() as GeometryInstance3D
         if not is_instance_valid(node):

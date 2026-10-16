@@ -31,6 +31,11 @@ func defer_path_filtering() -> void: # Separates road publication from expensive
 var _settlement_sampler: SettlementSampler
 var _camp_sampler: CampSampler
 
+var height_query: Callable
+var ground_query: Callable
+var water_query: Callable
+var exclusion_query: Callable
+
 var _terrain: InfiniteTerrain # Supplies exact terrain height and local water levels.
 var _forest_density_noise: FastNoiseLite # Creates kilometre-scale forest and open-land regions.
 var _forest_breakup_noise: FastNoiseLite # Breaks broad forests into natural clearings and denser stands.
@@ -40,9 +45,10 @@ var _boulder_density_noise: FastNoiseLite # Creates coherent rocky areas instead
 var _exclusion_centre: Vector2 = Vector2.ZERO # Stores the current protected spawn or gameplay position.
 var _exclusion_radius: float = 0.0 # Stores the radius in which no generated decoration may appear.
 
-func _init(terrain: InfiniteTerrain) -> void: # Connects the sampler to the authoritative streamed world and builds density fields.
-    _settlement_sampler = SettlementSampler.for_terrain(terrain)
-    _camp_sampler = CampSampler.new(terrain)
+func _init(terrain: InfiniteTerrain = null) -> void: # Connects the sampler to the authoritative streamed world and builds density fields.
+    if terrain != null:
+        _settlement_sampler = SettlementSampler.for_terrain(terrain)
+        _camp_sampler = CampSampler.for_terrain(terrain)
     _terrain = terrain # Stores the public terrain and water query service used by gameplay and rendering.
     _tree_species_noise = _create_noise(487,.0012,2,.5)
     _tree_moisture_noise = _create_noise(491,.0018,2,.5)
@@ -83,11 +89,11 @@ func _append_tree_placements(chunk_origin: Vector2, placements: Array[WorldDecor
             var acceptance_roll: float = _hash01(cell_x, cell_z, 31) # Reuses one stable probability before and after altitude weighting.
             if acceptance_roll > acceptance_probability: # Rejects most candidates before terrain and water sampling.
                 continue # Saves several procedural height samples for objects that will never be shown.
-            var terrain_height: float = _camp_sampler.ground_height(candidate) # Roots trees on the rendered terrain triangles.
+            var terrain_height: float = _ground_at(candidate) # Roots trees on the rendered terrain triangles.
             var altitude_weight: float = 1.0 - smoothstep(TREE_ALTITUDE_FADE_START, TREE_ALTITUDE_FADE_END, terrain_height) # Fades ordinary trees from exposed high mountains.
             if acceptance_roll > acceptance_probability * altitude_weight: # Applies altitude reduction without introducing a second random decision.
                 continue # Leaves extreme high terrain progressively clearer.
-            var water_level: float = _terrain.get_water_level_at(candidate) # Reads the deterministic local water band.
+            var water_level: float = _water_at(candidate) # Reads the deterministic local water band.
             if terrain_height <= water_level + TREE_MINIMUM_WATER_CLEARANCE: # Uses a conservative height clearance instead of the more expensive rendered-water interpolation query.
                 continue # Keeps every trunk visibly rooted on dry land.
             if _sample_slope_variation(candidate, terrain_height) > TREE_MAXIMUM_SLOPE_VARIATION: # Rejects steep local terrain using two diagonal samples rather than four cardinal samples.
@@ -121,8 +127,8 @@ func _append_boulder_placements(chunk_origin: Vector2, variant_count: int, place
             var acceptance_probability: float = BOULDER_BACKGROUND_PROBABILITY + field_weight * BOULDER_FIELD_PROBABILITY # Combines dense rocky belts with a visible background population.
             if _hash01(cell_x, cell_z, 113) > acceptance_probability: # Rejects candidates before terrain and water work.
                 continue # Saves procedural sampling for rocks that will not be rendered.
-            var terrain_height: float = _terrain.get_height_at(candidate) # Reads the exact visible ground elevation.
-            var water_level: float = _terrain.get_water_level_at(candidate) # Reads the local water band.
+            var terrain_height: float = _height_at(candidate) # Reads the exact visible ground elevation.
+            var water_level: float = _water_at(candidate) # Reads the local water band.
             if terrain_height <= water_level + BOULDER_MINIMUM_WATER_CLEARANCE: # Uses conservative clearance instead of the more expensive rendered-water interpolation query.
                 continue # Keeps generated boulders on visible land.
             if _sample_slope_variation(candidate, terrain_height) > BOULDER_MAXIMUM_SLOPE_VARIATION: # Rejects only the roughest local footprints.
@@ -145,6 +151,16 @@ func _append_boulder_placements(chunk_origin: Vector2, variant_count: int, place
             placements.append(WorldDecorationPlacement.new(WorldDecorationPlacement.Kind.BOULDER, mini(variant, variant_count - 1), Transform3D(basis, local_position))) # Adds the rounded boulder placement.
             _reserve_position(candidate, occupied_cells) # Adds the accepted rock to the local spatial index.
 
+func passes_density(cell_x: int, cell_z: int, point: Vector2, tree: bool) -> bool:
+    if tree:
+        if BiomeProfile.vegetation_weight(point) < 0.5: return false
+        var broad: float = _sample_normalized(_forest_density_noise, point)
+        var breakup: float = _sample_normalized(_forest_breakup_noise, point)
+        var weight: float = smoothstep(0.28, 0.70, broad) * lerpf(0.58, 1.0, breakup)
+        return _hash01(cell_x, cell_z, 31) <= TREE_BACKGROUND_PROBABILITY + weight * TREE_FOREST_PROBABILITY
+    var weight: float = smoothstep(0.34, 0.74, _sample_normalized(_boulder_density_noise, point))
+    return _hash01(cell_x, cell_z, 113) <= BOULDER_BACKGROUND_PROBABILITY + weight * BOULDER_FIELD_PROBABILITY
+
 func _get_jittered_candidate(cell_x: int, cell_z: int, cell_size: float, jitter_fraction: float, salt: int) -> Vector2: # Produces one stable candidate inside a global scatter cell.
     var centre: Vector2 = Vector2((float(cell_x) + 0.5) * cell_size, (float(cell_z) + 0.5) * cell_size) # Calculates the exact global cell centre.
     var half_jitter: float = cell_size * jitter_fraction * 0.5 # Calculates the maximum offset along either axis.
@@ -154,14 +170,15 @@ func _get_jittered_candidate(cell_x: int, cell_z: int, cell_size: float, jitter_
 
 func _sample_slope_variation(position: Vector2, centre_height: float) -> float: # Measures local terrain variation with two diagonal samples to halve height-query cost.
     var diagonal_offset: Vector2 = Vector2(SLOPE_SAMPLE_DISTANCE, SLOPE_SAMPLE_DISTANCE) # Covers both horizontal axes with one sample direction.
-    var variation: float = absf(_terrain.get_height_at(position + diagonal_offset) - centre_height) # Samples the north-east edge of the footprint.
-    variation = maxf(variation, absf(_terrain.get_height_at(position - diagonal_offset) - centre_height)) # Includes the opposing south-west edge.
+    var variation: float = absf(_height_at(position + diagonal_offset) - centre_height) # Samples the north-east edge of the footprint.
+    variation = maxf(variation, absf(_height_at(position - diagonal_offset) - centre_height)) # Includes the opposing south-west edge.
     return variation # Returns the steepest measured diagonal height change.
 
 func _is_inside_chunk(position: Vector2, chunk_origin: Vector2) -> bool: # Reports whether one absolute candidate belongs to the active chunk.
     return position.x >= chunk_origin.x and position.x < chunk_origin.x + TerrainConfiguration.CHUNK_SIZE and position.y >= chunk_origin.y and position.y < chunk_origin.y + TerrainConfiguration.CHUNK_SIZE # Uses half-open bounds to prevent duplicates at chunk edges.
 
 func _is_excluded(position: Vector2, settlement_padding: float = 5.0) -> bool: # Reports whether one candidate falls inside the protected gameplay area.
+    if exclusion_query.is_valid(): return bool(exclusion_query.call(position, settlement_padding))
     if GraveyardSampler.for_terrain(_terrain).is_clearing(position, settlement_padding): return true # Keeps trees and rocks clear of graves and their walking aisles.
     if _camp_sampler.is_clearing(position) or _settlement_sampler.is_clearing(position,settlement_padding) or WayshrineSampler.for_terrain(_terrain).is_clearing(position,3):
         return true
@@ -257,11 +274,11 @@ func _append_tree_incremental(chunk_origin: Vector2, placements: Array[WorldDeco
             var acceptance_roll: float = _hash01(cell_x, cell_z, 31) # Reuses one stable probability before and after altitude weighting.
             if acceptance_roll > acceptance_probability: # Rejects most candidates before terrain and water sampling.
                 continue # Saves several procedural height samples for objects that will never be shown.
-            var terrain_height: float = _camp_sampler.ground_height(candidate) # Roots trees on the rendered terrain triangles.
+            var terrain_height: float = _ground_at(candidate) # Roots trees on the rendered terrain triangles.
             var altitude_weight: float = 1.0 - smoothstep(TREE_ALTITUDE_FADE_START, TREE_ALTITUDE_FADE_END, terrain_height) # Fades ordinary trees from exposed high mountains.
             if acceptance_roll > acceptance_probability * altitude_weight: # Applies altitude reduction without introducing a second random decision.
                 continue # Leaves extreme high terrain progressively clearer.
-            var water_level: float = _terrain.get_water_level_at(candidate) # Reads the deterministic local water band.
+            var water_level: float = _water_at(candidate) # Reads the deterministic local water band.
             if terrain_height <= water_level + TREE_MINIMUM_WATER_CLEARANCE: # Uses a conservative height clearance instead of the more expensive rendered-water interpolation query.
                 continue # Keeps every trunk visibly rooted on dry land.
             if _sample_slope_variation(candidate, terrain_height) > TREE_MAXIMUM_SLOPE_VARIATION: # Rejects steep local terrain using two diagonal samples rather than four cardinal samples.
@@ -297,8 +314,8 @@ func _append_boulder_incremental(chunk_origin: Vector2, variant_count: int, plac
             var acceptance_probability: float = BOULDER_BACKGROUND_PROBABILITY + field_weight * BOULDER_FIELD_PROBABILITY # Combines dense rocky belts with a visible background population.
             if _hash01(cell_x, cell_z, 113) > acceptance_probability: # Rejects candidates before terrain and water work.
                 continue # Saves procedural sampling for rocks that will not be rendered.
-            var terrain_height: float = _terrain.get_height_at(candidate) # Reads the exact visible ground elevation.
-            var water_level: float = _terrain.get_water_level_at(candidate) # Reads the local water band.
+            var terrain_height: float = _height_at(candidate) # Reads the exact visible ground elevation.
+            var water_level: float = _water_at(candidate) # Reads the local water band.
             if terrain_height <= water_level + BOULDER_MINIMUM_WATER_CLEARANCE: # Uses conservative clearance instead of the more expensive rendered-water interpolation query.
                 continue # Keeps generated boulders on visible land.
             if _sample_slope_variation(candidate, terrain_height) > BOULDER_MAXIMUM_SLOPE_VARIATION: # Rejects only the roughest local footprints.
@@ -328,3 +345,10 @@ func sample_chunk_incremental(chunk_coordinate: Vector2i, boulder_variant_count:
     await _append_tree_incremental(chunk_origin, placements, occupied_cells, scheduler) # Generates forest candidates first so trunks retain their required spacing.
     await _append_boulder_incremental(chunk_origin, maxi(boulder_variant_count, 1), placements, occupied_cells, scheduler) # Adds rounded rocks around the accepted trees.
     return placements # Returns deterministic chunk-local transforms for rendering and collision.
+
+func _height_at(point: Vector2) -> float:
+    return float(height_query.call(point)) if height_query.is_valid() else _terrain.get_height_at(point)
+func _ground_at(point: Vector2) -> float:
+    return float(ground_query.call(point)) if ground_query.is_valid() else _camp_sampler.ground_height(point)
+func _water_at(point: Vector2) -> float:
+    return float(water_query.call(point)) if water_query.is_valid() else _terrain.get_water_level_at(point)
