@@ -231,6 +231,68 @@ func _inspect(a: Vector2, b: Vector2, scheduler: GenerationScheduler) -> Diction
     # Penalize accumulated climbing, including rises hidden between endpoints.
     return {"valid":true,"cost":length+rise*8.0,"bridge":false}
 
+# Validate the actual curved deck footprint, rather than its endpoint chord.
+func inspect_crossing(path: Array[Vector2], width: float, scheduler: GenerationScheduler = null) -> Dictionary:
+    var total := RoadBridgePath.length(path)
+    if total > MAX_BRIDGE or total < 1.0: return {}
+    var start_sample := sample(path[0]) if scheduler == null else await sample_incremental(path[0],scheduler)
+    var end_sample := sample(path[-1]) if scheduler == null else await sample_incremental(path[-1],scheduler)
+    if start_sample.wet or end_sample.wet or not start_sample.safe or not end_sample.safe: return {}
+    var water := -INF
+    var wet_length := 0.0
+    var runs := 0
+    var previous_wet := false
+    var samples_data: Array[Dictionary] = []
+    var along := 0.0
+    for i in range(1,path.size()):
+        if network.cancel_check.is_valid() and network.cancel_check.call(): return {}
+        var segment := path[i]-path[i-1]
+        var span := segment.length()
+        if span < 0.001: return {}
+        if i > 1:
+            var before := path[i-1]-path[i-2]
+            var angle := absf(before.angle_to(segment))
+            if angle > 0.001 and minf(before.length(),span)/angle < width*2.0: return {}
+        var side := Vector2(-segment.y,segment.x).normalized()*(width*0.5+0.35)
+        var count := maxi(1,ceili(span/4.0))
+        for j in range(0 if i == 1 else 1,count+1):
+            if scheduler != null and not await scheduler.checkpoint(): return {}
+            var p := path[i-1].lerp(path[i],float(j)/count)
+            var centre := sample(p) if scheduler == null else await sample_incremental(p,scheduler)
+            var wet := false
+            var maximum_ground: float = centre.height
+            for q in [p,p+side,p-side]:
+                var value := sample(q) if scheduler == null else await sample_incremental(q,scheduler)
+                if not value.safe: return {}
+                maximum_ground = maxf(maximum_ground,value.height)
+                if value.wet:
+                    if value.water-value.height > 90.0: return {}
+                    water = maxf(water,value.water)
+                    wet = true
+            if wet:
+                if not previous_wet: runs += 1
+                wet_length += span/count
+            if (i == 1 and j == 0) or (i == path.size()-1 and j == count):
+                if wet: return {}
+            previous_wet = wet
+            samples_data.append({"along":along+span*j/count,"ground":maximum_ground})
+        along += span
+    if runs > 1 or wet_length > 160.0: return {}
+    var deck_a: float = maxf(water+0.85,start_sample.height+0.6)
+    var deck_b: float = maxf(water+0.85,end_sample.height+0.6)
+    var ramp := minf(10.0,total*0.3)
+    if absf(deck_b-deck_a)/total > MAX_GRADE: return {}
+    if (lerpf(deck_a,deck_b,ramp/total)-start_sample.height-0.06)/ramp > MAX_GRADE: return {}
+    if (lerpf(deck_a,deck_b,1-ramp/total)-end_sample.height-0.06)/ramp > MAX_GRADE: return {}
+    var definition := {"height":maxf(deck_a,deck_b),"height_a":deck_a,"height_b":deck_b}
+    var gap := false
+    for value in samples_data:
+        var deck := RoadBridgePath.deck_height(definition,value.along,total,start_sample.height,end_sample.height)
+        if value.ground > deck+0.02: return {}
+        if deck-value.ground > 6.0: gap = true
+    if runs == 0 and not gap: return {}
+    return definition
+
 func _push(cell: Vector2i, score: float, cost: float):
     heap.append([cell,score,cost])
     var i := heap.size()-1

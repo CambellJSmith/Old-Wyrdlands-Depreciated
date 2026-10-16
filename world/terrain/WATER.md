@@ -6,6 +6,10 @@ The infinite-world boundary contract is deliberately closed regional watersheds.
 
 Each sampler or worker retains its own immutable provincial blueprint reference. Shared biome-cache locking happens when changing provinces, rather than for every planned terrain vertex. Body strings are allocated for metadata queries, while terrain shaping and mesh generation use lightweight elevation and footprint methods.
 
+Small closed ponds and lakes are scattered through eligible 1024-metre land cells, in addition to the regional watersheds. Their seeded, rotated elliptical footprints have broad shoreline lobes, shallow pond beds or deeper lake beds, and elevations sampled from the local land. Steep candidates, the spawn exclusion, the teaching lake, existing waterways and the local mountain belt are excluded. Footprints and their shore influence stay inside their cells, preserving dry regional borders and separate body identities. A sample of 289 cells contained 29 new ponds and 11 new lakes.
+
+Small-body plans (including rejected candidates) use a bounded shared cache; each sampler retains its current cell privately, so ordinary terrain vertices do not acquire the shared lock. A cheap radius check skips distant shore work. Generation revision 3 applies the existing safe exterior-save restoration rule, and road/ferry cache version 7 regenerates routes against the added basins.
+
 Water meshes use the final ground grid and diagonal. Workers pass their completed ground buffers into the water builder, avoiding duplicate terrain sampling. Each surface triangle is clipped against both the planned footprint and final ground clearance. Waterfall curtains are separate geometry and only span endpoints inside their connected upstream and downstream reaches.
 
 `SeamlessInfiniteTerrain.get_water_sample_at(absolute_xz)` returns:
@@ -27,3 +31,5 @@ Swimming, underwater effects and corpse water behaviour read the complete produc
 All query coordinates are absolute world coordinates. Origin rebasing only changes scene transforms. Generation revision is recorded in saves; older overworld player positions are raised above new terrain or water if necessary, while inventory, vitals and interior coordinates are retained. Road and ferry caches use new versions because containing shores change terrain.
 
 Regression checks cover explicit dry space below hypothetical water altitude, downhill body connections, flat water, exact mesh/query occupancy, wet chunk seams, worker buffer parity, load order, reloads, origin rebasing, and the reported overhead spawn-water bug.
+
+`tests/check_small_water_bodies.gd` additionally checks both new size classes, density, isolated footprints, cache eviction and worker determinism, containing banks, flat surfaces, and exact rendered/gameplay/worker agreement.

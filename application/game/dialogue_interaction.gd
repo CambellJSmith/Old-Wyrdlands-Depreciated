@@ -115,9 +115,10 @@ func open_dialogue(npc: Villager) -> bool: # Open a conversation only during act
     _picker = _reply_pickers[identity] # Resume unused replies for returning speakers.
     _path.clear() # Begin at the authored root subjects.
     _path_responses.clear() # Release previous conversation navigation text.
-    _opening_line = _line("greeting") # Select one contextual shuffled greeting for the new conversation.
+    _opening_line = npc.get_dialogue_opening()
+    if _opening_line.is_empty(): _opening_line = _line("greeting") # Ordinary actors retain their contextual shuffled greeting.
     _player.set_gameplay_input_enabled(false) # Give the conversation exclusive player input.
-    _menu.present((npc.get_relationship_species() + " " + npc.role.trim_prefix("radiant_").replace("_", " ")).capitalize(), _opening_line) # Present the actual speaker and contextual opening line.
+    _menu.present(npc.get_dialogue_title(), _opening_line) # Present the actual speaker and contextual opening line.
     _menu.present_choices(_choices_for(), false) # Add any speaker-specific root actions such as recruitment or paid wizard teaching after ordinary topics are prepared.
     _prompt.hide() # Remove the interaction hint immediately.
     return true # Confirm successful menu ownership.
