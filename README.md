@@ -431,3 +431,13 @@ See each subsystem README for the checks relevant to that system.
 Wyrdlands is licensed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE).
 
 Some bundled third-party assets have their own attribution/license information alongside the relevant source files; for example, NPC animation sources include the Quaternius license under `actors/npcs/villagers/animations/`.
+
+## Original soundtrack
+
+The game includes **Threads of Wyrd**: 24 original cues, approximately 116 minutes,
+with every track longer than three minutes and explicit verses, returning choruses,
+contrasting bridges and expanded final choruses. Location, interiors, time of day,
+stealth, combat, the royal siege, victory and death select the score automatically.
+The Music slider controls both title and gameplay music. See
+[the soundtrack catalogue and editing guide](media/music/README.md) for coverage,
+editable MIDI scores, composition sources and validation commands.

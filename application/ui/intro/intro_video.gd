@@ -11,6 +11,7 @@ var _aspect_ready: bool = false # Avoids recalculating source proportions after 
 var _transitioning: bool = false # Prevents duplicate world transitions from finish and skip arriving together.
 
 func _ready() -> void: # Loads and starts the introduction without altering the staged game-session request.
+    get_node("/root/Music").set_cinematic(true) # Let the cinematic retain its embedded soundtrack.
     get_tree().paused = false # Ensures playback advances even if the previous scene had paused the tree.
     Input.mouse_mode = Input.MOUSE_MODE_HIDDEN # Keeps the pointer off the cinematic presentation.
     _video.finished.connect(_finish) # Continues automatically when native playback reaches the end.
@@ -63,3 +64,6 @@ func _finish() -> void: # Ends playback exactly once and hands the staged New Ga
     _transitioning = false # Allows the title scene to resume normal input if it opens successfully.
     push_error("Could Not Open The Game Scene After Intro") # Records the failed world transition for diagnostics.
     get_tree().change_scene_to_file(MAIN_MENU_SCENE) # Returns to a known-safe authored screen instead of leaving a dead cinematic.
+
+func _exit_tree() -> void:
+    get_node("/root/Music").set_cinematic(false)

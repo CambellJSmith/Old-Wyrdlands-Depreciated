@@ -84,7 +84,7 @@ custom_minimum_size = Vector2(500, 18)
 
 [node name="MusicLabel" type="Label" parent="Layout"]
 theme_override_font_sizes/font_size = 16
-text = "Menu Music Volume"
+text = "Music Volume"
 layout_mode = 2
 
 [node name="Music" type="HSlider" parent="Layout"]
