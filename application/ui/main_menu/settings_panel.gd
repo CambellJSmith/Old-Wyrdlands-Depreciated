@@ -61,5 +61,5 @@ func _refresh_labels(_value: float = 0.0) -> void: # Shows exact native control 
     $Layout/ControllerDeadzoneLabel.text = "Controller Look Deadzone  %d%%" % roundi(float($Layout/ControllerDeadzone.value) * 100.0)
     $Layout/IntervalLabel.text = "Autosave Interval  %d Seconds" % int($Layout/Interval.value) # Identifies the selected periodic save cadence.
     $Layout/MasterLabel.text = "Master Volume  %d%%" % roundi(float($Layout/Master.value) * 100.0) # Shows the full application mix preference.
-    $Layout/MusicLabel.text = "Menu Music Volume  %d%%" % roundi(float($Layout/Music.value) * 100.0) # Shows the original menu ambience preference.
+    $Layout/MusicLabel.text = "Music Volume  %d%%" % roundi(float($Layout/Music.value) * 100.0) # Shows the original menu ambience preference.
     $Layout/InterfaceLabel.text = "Interface Volume  %d%%" % roundi(float($Layout/Interface.value) * 100.0) # Shows the native menu feedback preference.

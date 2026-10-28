@@ -1,0 +1,194 @@
+[
+  {
+    "id": "title",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "wilderness",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "night",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "ice",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "river",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "volcanic",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "mountains",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "water",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "village",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "city",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "home",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "tavern",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "shop",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "castle",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "wizard",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "temple",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "graveyard",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "dungeon",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "camp",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "stealth",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "combat",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "siege",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "victory",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  },
+  {
+    "id": "death",
+    "bars": 112,
+    "chorus_returns": 3,
+    "chorus_lead_notes": 40,
+    "distinct_verse_bridge_rhythms": true,
+    "expanded_final_chorus": true
+  }
+]

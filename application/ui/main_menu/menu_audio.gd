@@ -7,9 +7,7 @@ func _ready() -> void: # Builds small reusable wave resources once per menu inst
     MenuSettings.load_preferences() # Creates and applies mixer destinations before menu audio begins.
     _ambience.bus = &"Menu Music" # Routes ambience through its configured native mixer bus.
     _feedback.bus = &"Menu Interface" # Routes UI feedback through its separate configured mixer bus.
-    _ambience.stream = _wave(8.0, true) # Creates an original quiet tonal bed without copyrighted soundtrack assets.
     _feedback.stream = _wave(0.045, false) # Shares one short navigation sound across all controls.
-    _ambience.play() # Starts ambience only while the title scene is active.
 
 func feedback() -> void: # Plays bounded UI feedback without adding transient players.
     _feedback.play() # Restarts the shared click resource for deliberate actions.

@@ -1,0 +1,28 @@
+extends RefCounted
+## Explicit resource references keep every streaming cue in exported builds.
+const TRACKS = {
+    "title": preload("res://media/music/title.ogg"),
+    "wilderness": preload("res://media/music/wilderness.ogg"),
+    "night": preload("res://media/music/night.ogg"),
+    "ice": preload("res://media/music/ice.ogg"),
+    "river": preload("res://media/music/river.ogg"),
+    "volcanic": preload("res://media/music/volcanic.ogg"),
+    "mountains": preload("res://media/music/mountains.ogg"),
+    "water": preload("res://media/music/water.ogg"),
+    "village": preload("res://media/music/village.ogg"),
+    "city": preload("res://media/music/city.ogg"),
+    "home": preload("res://media/music/home.ogg"),
+    "tavern": preload("res://media/music/tavern.ogg"),
+    "shop": preload("res://media/music/shop.ogg"),
+    "castle": preload("res://media/music/castle.ogg"),
+    "wizard": preload("res://media/music/wizard.ogg"),
+    "temple": preload("res://media/music/temple.ogg"),
+    "graveyard": preload("res://media/music/graveyard.ogg"),
+    "dungeon": preload("res://media/music/dungeon.ogg"),
+    "camp": preload("res://media/music/camp.ogg"),
+    "stealth": preload("res://media/music/stealth.ogg"),
+    "combat": preload("res://media/music/combat.ogg"),
+    "siege": preload("res://media/music/siege.ogg"),
+    "victory": preload("res://media/music/victory.ogg"),
+    "death": preload("res://media/music/death.ogg"),
+}
