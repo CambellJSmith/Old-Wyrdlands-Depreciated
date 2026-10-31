@@ -28,6 +28,15 @@ static func load_preferences() -> void: # Reads and validates optional configura
         music_volume = _number(config.get_value("audio", "music", 0.5), 0.0, 1.0, 0.5) # Validates the background music preference.
         interface_volume = _number(config.get_value("audio", "interface", 0.6), 0.0, 1.0, 0.6) # Validates menu feedback volume.
     apply_audio() # Applies the resulting preferences immediately.
+    var shared: Dictionary = OddityManifest.settings
+    look_sensitivity = float(shared.get("mouse_sensitivity", look_sensitivity))
+    controller_sensitivity = float(shared.get("controller_sensitivity", controller_sensitivity))
+    controller_deadzone = float(shared.get("controller_deadzone", controller_deadzone))
+    invert_look = bool(shared.get("invert_y", invert_look))
+    master_volume = float(shared.get("master_volume", master_volume))
+    music_volume = float(shared.get("music_volume", music_volume))
+    interface_volume = float(shared.get("effects_volume", interface_volume))
+    apply_audio()
 
 static func _number(value: Variant, minimum: float, maximum: float, fallback: float) -> float: # Rejects malformed or non-finite configuration values.
     if not (value is float or value is int) or not is_finite(float(value)): return fallback # Retains a safe usable preference.
@@ -59,4 +68,14 @@ static func save_preferences() -> Error: # Persists only validated menu-owned pr
     config.set_value("audio", "music", music_volume) # Stores original ambience level.
     config.set_value("audio", "interface", interface_volume) # Stores UI feedback level.
     apply_audio() # Applies mix changes before persistence completes.
-    return config.save(FILE) # Returns actual disk success for visible error reporting.
+    var local_result: Error = config.save(FILE) # Keeps existing Wyrdlands-only save preferences intact.
+    var shared: Dictionary = OddityManifest.settings.duplicate(true)
+    shared["mouse_sensitivity"] = look_sensitivity
+    shared["controller_sensitivity"] = controller_sensitivity
+    shared["controller_deadzone"] = controller_deadzone
+    shared["invert_y"] = invert_look
+    shared["master_volume"] = master_volume
+    shared["music_volume"] = music_volume
+    shared["effects_volume"] = interface_volume
+    var shared_result: Error = OddityManifest.save_settings(shared)
+    return local_result if local_result != OK else shared_result

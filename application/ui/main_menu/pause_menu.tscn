@@ -85,7 +85,7 @@ alignment = 0
 [node name="Desktop" type="Button" parent="Root/Actions"]
 layout_mode = 2
 custom_minimum_size = Vector2(200, 42)
-text = "Quit To Desktop"
+text = "Quit To Launcher"
 alignment = 0
 
 [node name="SaveBrowser" parent="Root" instance=ExtResource("browser")]
@@ -159,4 +159,3 @@ theme_override_font_sizes/font_size = 16
 title = "Confirm"
 size = Vector2i(500, 180)
 ok_button_text = "Confirm"
-
