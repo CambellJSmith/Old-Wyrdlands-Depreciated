@@ -1,0 +1,7 @@
+# Oddity Launcher integration
+
+Wyrdlands loads and saves the launcher's canonical `OddityBox/settings.cfg` schema. The existing System menu remains styled with the game's Wyrdlands theme and opens its game-specific settings panel. The pause menu freezes solo simulation; focus loss opens that same menu when configured. Quit to Launcher saves the current run, starts `OddityLauncher.exe` from the running executable's grandparent folder, then exits the game. If the launcher cannot start, Wyrdlands stays open and shows the failure in its paused menu.
+
+The shared settings service applies window size, display mode, monitor, VSync and frame cap, standard audio buses, and language. The in-game settings panel also edits look/controller sensitivity, deadzone, vertical inversion, master/music/effects volume, and Wyrdlands autosave settings. The game has no online multiplayer, spoken dialogue, subtitle/caption presentation, authored haptics, or separate 3D render-scale/brightness controls; unsupported values remain preserved in the common settings file.
+
+Verification: `XDG_CONFIG_HOME=/tmp/wyrdlands-smoke-config xvfb-run -a godot --path . --quit-after 3` starts the title scene and creates the complete shared settings schema. `XDG_CONFIG_HOME=/tmp/wyrdlands-import-config godot --headless --editor --path . --quit` completes a Godot project import. Native Windows launcher process handoff still requires a Windows runtime to exercise.

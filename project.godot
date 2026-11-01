@@ -17,6 +17,7 @@ config/features=PackedStringArray("4.7")
 [autoload]
 
 Music="*res://application/audio/music_director.gd"
+OddityManifest="*res://application/ui/main_menu/oddity_manifest.gd"
 
 [display]
 

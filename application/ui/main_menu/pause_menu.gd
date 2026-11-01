@@ -21,7 +21,7 @@ func _ready() -> void: # Initializes editor-authored System menu controls.
     $Root/Actions/Settings.pressed.connect(_show_settings) # Opens supported persistent configuration.
     $Root/Actions/Help.pressed.connect(_show_help) # Opens concise control instructions.
     $Root/Actions/MainMenu.pressed.connect(_request_exit.bind("title")) # Confirms save-and-return to title.
-    $Root/Actions/Desktop.pressed.connect(_request_exit.bind("desktop")) # Confirms save-and-exit to the desktop.
+    $Root/Actions/Desktop.pressed.connect(_request_exit.bind("launcher")) # Confirms return to the Oddity launcher.
     _confirmation.confirmed.connect(_exit_confirmed) # Applies the exact displayed exit destination.
     _confirmation.canceled.connect(_back) # Restores focus after declining exit.
     _browser.closed.connect(_back) # Returns from the independent save browser.
@@ -133,8 +133,8 @@ func _show_help() -> void: # Opens concise controls and save guidance.
 
 func _request_exit(destination: String) -> void: # Presents the exact requested save-and-exit destination.
     _pending = destination # Retains whether consent refers to title or desktop.
-    _confirmation.title = "Main Menu" if destination == "title" else "Quit Game" # Names the actual selected destination.
-    _confirmation.dialog_text = "Save And Return To The Main Menu?" if destination == "title" else "Save And Quit Wyrdlands?" # Makes the save operation and exit destination explicit.
+    _confirmation.title = "Main Menu" if destination == "title" else "Quit To Launcher" # Names the actual selected destination.
+    _confirmation.dialog_text = "Save And Return To The Main Menu?" if destination == "title" else "Save, Open Oddity Launcher, And Quit Wyrdlands?" # Makes the save operation and exit destination explicit.
     _confirmation.popup_centered(Vector2i(460, 150)) # Shows native modal confirmation.
 
 func _exit_confirmed() -> void: # Applies the pending load or save-and-exit exactly once.
@@ -151,14 +151,23 @@ func _exit_confirmed() -> void: # Applies the pending load or save-and-exit exac
         get_tree().paused = false # Lets the deferred game reload and new startup proceed.
         _pending = "" # Consumes the staged load request.
         return # Avoids a separate save-and-exit transaction.
-    if _pending not in ["title", "desktop"]: return # Rejects stale confirmation without an exit destination.
+    if _pending not in ["title", "launcher"]: return # Rejects stale confirmation without an exit destination.
     if not _save.save_slot("current"): # Requires verified saving before leaving the running world.
         $Root/Status.text = "Could Not Save — " + _save.status # Keeps the recoverable running world available after disk failure.
         _pending = "" # Requires a fresh deliberate exit request after failure.
         return # Leaves gameplay progress intact instead of exiting silently.
     var destination: String = _pending # Retains the consented destination before clearing state.
     _pending = "" # Makes repeated consent harmless.
-    if destination == "desktop": get_tree().quit(); return # Exits only after durable saving succeeded.
+    if destination == "launcher":
+        var launcher_path: String = OS.get_executable_path().get_base_dir().get_base_dir().path_join("OddityLauncher.exe")
+        if not FileAccess.file_exists(launcher_path):
+            $Root/Status.text = "Oddity Launcher Not Found — Game Still Open"
+            return
+        if OS.create_process(launcher_path, [], false) <= 0:
+            $Root/Status.text = "Could Not Start Oddity Launcher — Game Still Open"
+            return
+        get_tree().quit()
+        return
     var tree: SceneTree = get_tree() # Retains tree ownership before scene replacement removes this controller.
     var result: Error = tree.change_scene_to_file(TITLE_SCENE) # Returns to the independent title scene.
     if result != OK: $Root/Status.text = "Game Saved But Could Not Open Main Menu" # Retains the paused current world when scene loading fails.
