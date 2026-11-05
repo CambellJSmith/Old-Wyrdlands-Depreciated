@@ -46,6 +46,14 @@ var _map_world_centre: Vector2 = Vector2(INF, INF)
 var _map_world_origin: Vector2 = Vector2.ZERO
 var _terrain_map_world_origin: Vector2 = Vector2.ZERO
 var _last_local_world_origin: Vector2 = Vector2(INF, INF)
+var _last_clipmap_cell: Vector2 = Vector2(INF, INF) # Skip region work while every nested grid retains its origin.
+var _last_player_position: Vector2 = Vector2(INF, INF) # Avoid resending unchanged grass distance uniforms.
+var _last_ground_material: ShaderMaterial # Detect replacement terrain materials that need complete grass state.
+var _last_ground_texture: ImageTexture # Bind a terrain map only when its resource changes.
+var _last_ground_map_origin: Vector2 = Vector2(INF, INF) # Retain the map origin already sent to terrain shading.
+var _last_ground_world_origin: Vector2 = Vector2(INF, INF) # Retain the floating origin already sent to terrain shading.
+var _last_grass_ready: bool = false # Track whether committed grass coverage can be drawn.
+var _render_state_initialized: bool = false # Force the first complete material and visibility synchronization.
 var _refresh_elapsed: float = 0.0
 var _clipmap_building = false
 var _map_building = false
@@ -85,7 +93,7 @@ func _profile__process(delta: float) -> void:
 	if _terrain == null or _player == null:
 		return
 	# Rebase and follow the player every frame, independently of map generation.
-	_update_clipmap()
+	_update_clipmap(false) # Synchronize only state changed by movement, rebasing or map publication.
 	_refresh_elapsed += delta
 	if _refresh_elapsed >= REFRESH_INTERVAL:
 		_refresh_elapsed = 0.0
@@ -186,6 +194,9 @@ func _position_regions() -> void:
 	var point: Vector2 = Vector2(world.x, world.z)
 	var rebase: Vector2 = -_terrain._world_origin_offset
 	var rebased: bool = rebase != _last_local_world_origin
+	var clipmap_cell: Vector2 = (point / PATCH_SPACING).floor() # The finest grid also identifies every coarser snap.
+	if clipmap_cell == _last_clipmap_cell and not rebased: return # Keep permanent regions untouched between grid crossings.
+	_last_clipmap_cell = clipmap_cell # Record the grid used by this complete position update.
 	for index: int in range(_regions.size()):
 		var level: int = _region_levels[index]
 		var stride: int = LEVEL_STRIDES[level]
@@ -235,6 +246,8 @@ func _add_region(level: int, quadrant: int, buffer: PackedFloat32Array) -> void:
 	_region_levels.append(level)
 	_region_materials.append(material)
 	_region_origins.append(Vector2(INF, INF))
+	_last_clipmap_cell = Vector2(INF, INF) # Position newly added regions even when the player has stayed still.
+	_render_state_initialized = false # Publish current uniforms and visibility to newly added materials.
 
 func _create_clipmap() -> void:
 	_prepare_clump_meshes()
@@ -249,27 +262,44 @@ func _set_shared_parameter(parameter: StringName, value: Variant) -> void:
 	for material: ShaderMaterial in _region_materials:
 		material.set_shader_parameter(parameter, value)
 
-func _update_clipmap() -> void:
-	if not RuntimeProfiler.recording:
-		_profile__update_clipmap()
-		return
-	var token: int = RuntimeProfiler.begin("grass.clipmap")
-	_profile__update_clipmap()
-	RuntimeProfiler.end(token)
+func _update_clipmap(force_refresh: bool = true) -> void: # Preserve explicit refreshes while allowing the frame loop to skip unchanged state.
+	if not RuntimeProfiler.recording: # Avoid profiler scopes outside a recording.
+		_profile__update_clipmap(force_refresh) # Synchronize the requested rendering state.
+		return # Finish the unprofiled update.
+	var token: int = RuntimeProfiler.begin("grass.clipmap") # Attribute grass synchronization to the existing profiler scope.
+	_profile__update_clipmap(force_refresh) # Synchronize the same state while recording.
+	RuntimeProfiler.end(token) # Finish the measured update.
 
-func _profile__update_clipmap() -> void:
-	_position_regions()
-	var world: Vector3 = _terrain.local_to_world_position(_player.global_position)
-	var point: Vector2 = Vector2(world.x, world.z)
-	_set_shared_parameter("player_world_position", point)
-	var ground_material: ShaderMaterial = _terrain._mesh_builder._terrain_material
-	ground_material.set_shader_parameter("grass_player_position", point)
-	ground_material.set_shader_parameter("grass_world_origin", _terrain._world_origin_offset)
-	ground_material.set_shader_parameter("grass_map_origin", _terrain_map_world_origin)
-	ground_material.set_shader_parameter("grass_map", _terrain_texture)
-	ground_material.set_shader_parameter("grass_detail_enabled", _applied_mask_revision >= 0)
-	for region: MultiMeshInstance3D in _regions:
-		region.visible = _applied_mask_revision >= 0
+func _profile__update_clipmap(force_refresh: bool = true) -> void: # Publish only changed uniforms during normal frame processing.
+	_position_regions() # Recycle region origins only when their grid or floating origin changes.
+	var world: Vector3 = _terrain.local_to_world_position(_player.global_position) # Resolve authoritative world coordinates after a rebase.
+	var point: Vector2 = Vector2(world.x, world.z) # Compare horizontal player movement independently of jumps.
+	var player_changed: bool = force_refresh or not _render_state_initialized or point != _last_player_position # Keep distance fades current without redundant writes.
+	if player_changed: # Update all grass materials only when their distance origin changes.
+		_set_shared_parameter("player_world_position", point) # Preserve the same distance fades and clipmap transitions.
+	var ground_material: ShaderMaterial = _terrain._mesh_builder._terrain_material # Resolve the currently active terrain material.
+	var material_changed: bool = force_refresh or not _render_state_initialized or ground_material != _last_ground_material # Initialize replacement terrain materials completely.
+	if material_changed or player_changed: # Keep distant terrain detail centered on the same player.
+		ground_material.set_shader_parameter("grass_player_position", point) # Publish the authoritative player position.
+	if material_changed or _terrain._world_origin_offset != _last_ground_world_origin: # Update absolute terrain coordinates after rebasing.
+		ground_material.set_shader_parameter("grass_world_origin", _terrain._world_origin_offset) # Preserve world-anchored terrain detail.
+	if material_changed or _terrain_map_world_origin != _last_ground_map_origin: # Move terrain coverage only when a complete map is published.
+		ground_material.set_shader_parameter("grass_map_origin", _terrain_map_world_origin) # Match the committed grass map origin.
+	if material_changed or _terrain_texture != _last_ground_texture: # Reuse in-place texture uploads without rebinding the resource.
+		ground_material.set_shader_parameter("grass_map", _terrain_texture) # Bind the current coverage texture.
+	var ready: bool = _applied_mask_revision >= 0 # Draw only committed coverage as before.
+	if material_changed or ready != _last_grass_ready: # Synchronize readiness only at initialization or a state change.
+		ground_material.set_shader_parameter("grass_detail_enabled", ready) # Match distant terrain detail to map readiness.
+	if force_refresh or not _render_state_initialized or ready != _last_grass_ready: # Avoid resending unchanged visibility to every region.
+		for region: MultiMeshInstance3D in _regions: # Update the permanent regions together.
+			region.visible = ready # Preserve the existing visibility rule.
+	_last_player_position = point # Retain the position sent to grass and terrain materials.
+	_last_ground_material = ground_material # Detect subsequent terrain material replacement.
+	_last_ground_world_origin = _terrain._world_origin_offset # Retain the committed floating origin.
+	_last_ground_map_origin = _terrain_map_world_origin # Retain the committed coverage origin.
+	_last_ground_texture = _terrain_texture # Retain the currently bound texture identity.
+	_last_grass_ready = ready # Retain the synchronized visibility state.
+	_render_state_initialized = true # Allow later frames to skip unchanged rendering state.
 
 func _refresh_terrain_map() -> void:
 	# Timing scopes are inactive until a console recording begins.
@@ -414,12 +444,13 @@ func _generate_map_incremental(origin: Vector2, scheduler: GenerationScheduler) 
 		if requested_centre != _requested_centre or requested_revision != _mask_revision: return {} # Cancel obsolete work before another sample.
 		var world_z: float = origin.y + float(sample_z) * TERRAIN_VERTEX_SPACING
 		for sample_x: int in range(TERRAIN_MAP_RESOLUTION):
-			if not await scheduler.checkpoint(self): return {} # Preserve scheduler ownership during sampling.
-			if requested_centre != _requested_centre or requested_revision != _mask_revision: return {} # Abandon stale requests before further sampling.
 			var world_x: float = origin.x + float(sample_x) * TERRAIN_VERTEX_SPACING
 			var index: int = sample_z * TERRAIN_MAP_RESOLUTION + sample_x
 			var position: Vector2 = Vector2(world_x, world_z)
 			var cached_index: int = _cached_sample_index(position) # Locate overlap in the last committed world grid.
+			if cached_index < 0: # Only new procedural samples need per-sample admission; cached copies remain bounded by the row checkpoint.
+				if not await scheduler.checkpoint(self): return {} # Preserve ownership before terrain or water sampling.
+				if requested_centre != _requested_centre or requested_revision != _mask_revision: return {} # Cancel requests invalidated during the yield.
 			var height: float = _cached_heights[cached_index] if cached_index >= 0 else _terrain.get_height_at(position) # Sample only newly exposed terrain.
 			var water_level: float = _cached_water[cached_index] if cached_index >= 0 else _sample_water_level_cached(position, water_cache) # Reuse water from the same world position.
 			heights[index] = height
@@ -433,13 +464,13 @@ func _generate_map_incremental(origin: Vector2, scheduler: GenerationScheduler) 
 		var previous_z: int = maxi(sample_z - 1, 0)
 		var next_z: int = mini(sample_z + 1, TERRAIN_MAP_RESOLUTION - 1)
 		for sample_x: int in range(TERRAIN_MAP_RESOLUTION):
-			if not await scheduler.checkpoint(self): return {} # Preserve scheduler ownership during sampling.
-			if requested_centre != _requested_centre or requested_revision != _mask_revision: return {} # Abandon stale requests before further sampling.
 			var position: Vector2 = origin + Vector2(sample_x, sample_z) * TERRAIN_VERTEX_SPACING # Identify this coverage sample in absolute space.
 			var cached_index: int = _cached_sample_index(position) # Find the matching committed pixel.
 			if _can_reuse_coverage(Vector2i(sample_x, sample_z), position, cached_index): # Preserve coverage only when its slope stencil and roads remain unchanged.
 				image.set_pixel(sample_x, sample_z, _terrain_image.get_pixel(cached_index % TERRAIN_MAP_RESOLUTION, floori(float(cached_index) / TERRAIN_MAP_RESOLUTION))) # Copy unchanged coverage without biome or clearing queries.
 				continue # Skip expensive unchanged coverage work.
+			if not await scheduler.checkpoint(self): return {} # Admit only regenerated coverage; retained pixel copies remain bounded by the row checkpoint.
+			if requested_centre != _requested_centre or requested_revision != _mask_revision: return {} # Preserve stale cancellation after a coverage yield.
 			var previous_x: int = maxi(sample_x - 1, 0)
 			var next_x: int = mini(sample_x + 1, TERRAIN_MAP_RESOLUTION - 1)
 			var index: int = sample_z * TERRAIN_MAP_RESOLUTION + sample_x
