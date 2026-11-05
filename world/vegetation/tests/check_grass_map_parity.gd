@@ -22,6 +22,12 @@ class RoadFixture extends WorldPathNetwork: # Supply a changing localized road w
     var mask: float = 0.0 # Control whether the fixture road has completed.
     func get_local_mask(point: Vector2, _grass: bool = false, _padding: float = 0.0) -> float: return mask if area.has_point(point) else 0.0 # Restrict suppression to the fixture corridor.
 
+class CountedScheduler extends GenerationScheduler: # Count admission work while preserving real cooperative scheduling.
+    var checkpoints: int = 0 # Record scheduler visits made by actual map generation.
+    func checkpoint(owner: Node = null) -> bool: # Observe both immediate admission and yielded resumption.
+        checkpoints += 1 # Count each requested checkpoint once.
+        return await super.checkpoint(owner) # Retain production pause, deadline and teardown behavior.
+
 var _cancelled: Array[Dictionary] = [] # Capture asynchronous cancellation without storing a coroutine state.
 func _initialize() -> void: run.call_deferred() # Start after scene ownership exists.
 
@@ -79,9 +85,13 @@ func run() -> void: # Exercise exact pixel parity across signed moves, road upda
     reference._profile__refresh_terrain_map() # Sample the authoritative current road state.
     assert(rolling._terrain_image.get_data() == reference._terrain_image.get_data()) # Match full regeneration after local road publication.
     reference.free() # Release the road reference.
-    var scheduler: GenerationScheduler = GenerationScheduler.new() # Use actual yielding generation ownership.
+    var scheduler: CountedScheduler = CountedScheduler.new() # Observe actual yielding generation ownership.
     root.add_child(scheduler) # Begin shared frame ticks.
     rolling._requested_centre = Vector2(168, 168) # Match the committed origin before asynchronous work.
+    scheduler.checkpoints = 0 # Isolate scheduling overhead for fully retained terrain and coverage.
+    var retained: Dictionary = await rolling._generate_map_incremental(Vector2.ZERO, scheduler) # Copy a complete unchanged map through the incremental path.
+    assert((retained.image as Image).get_data() == rolling._terrain_image.get_data()) # Preserve every committed height and coverage byte.
+    assert(scheduler.checkpoints == DenseGroundCoverStreamer.TERRAIN_MAP_RESOLUTION * 2, "Retained map samples still request individual scheduler admission") # Keep cached copy work bounded by row checkpoints.
     var generated: Dictionary = await rolling._generate_map_incremental(Vector2(32, 0), scheduler) # Exercise the same reuse path under cooperative yields.
     var fresh: DenseGroundCoverStreamer = make_streamer(terrain) # Build the full synchronous reference for the yielded result.
     fresh._terrain_map_world_origin = Vector2(32, 0) # Match the yielded destination grid.
