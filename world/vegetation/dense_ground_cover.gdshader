@@ -44,16 +44,16 @@ vec2 sample_rendered_terrain(vec2 world_position) {
     cell = clamp(cell, ivec2(0), map_size - ivec2(2));
     vec2 fraction = clamp(lattice_position - vec2(cell), vec2(0.0), vec2(1.0));
 
-    vec2 top_left = texelFetch(terrain_map, cell, 0).rg;
     vec2 top_right = texelFetch(terrain_map, cell + ivec2(1, 0), 0).rg;
     vec2 bottom_left = texelFetch(terrain_map, cell + ivec2(0, 1), 0).rg;
-    vec2 bottom_right = texelFetch(terrain_map, cell + ivec2(1, 1), 0).rg;
 
-    if (fraction.x + fraction.y <= 1.0) {
+    if (fraction.x + fraction.y <= 1.0) { // Fetch only the third corner belonging to the rendered triangle.
+        vec2 top_left = texelFetch(terrain_map, cell, 0).rg; // Complete the upper triangle without reading the unused corner.
         return top_left
             + fraction.x * (top_right - top_left)
             + fraction.y * (bottom_left - top_left);
     }
+    vec2 bottom_right = texelFetch(terrain_map, cell + ivec2(1, 1), 0).rg; // Complete the lower triangle with the original interpolation arithmetic.
     return bottom_right
         + (1.0 - fraction.y) * (top_right - bottom_right)
         + (1.0 - fraction.x) * (bottom_left - bottom_right);
@@ -67,13 +67,8 @@ void vertex() {
     vec2 local_patch_root = (vec2(slot) * float(region_stride) + vec2(0.5)) * patch_spacing;
     vec2 absolute_patch_root = (world_cell + vec2(0.5)) * patch_spacing;
     float density_random = hash_2d(world_cell + vec2(19.0, 47.0));
-    float rotation_random = hash_2d(world_cell + vec2(73.0, 11.0));
-    float colour_random = hash_2d(world_cell + vec2(31.0, 89.0));
     vec2 jitter = (vec2(hash_2d(world_cell + vec2(5.0, 13.0)), hash_2d(world_cell + vec2(17.0, 3.0))) - vec2(0.5)) * patch_spacing * 0.65; // Break up the lattice while retaining absolute-world placement.
     absolute_patch_root += jitter; // Sample terrain and wind at the actual jittered clump root.
-    vec2 patch_terrain_sample = sample_rendered_terrain(absolute_patch_root); // Read the authoritative shared height and coverage map.
-    float meadow_growth = smoothstep(0.35, 0.75, sin(absolute_patch_root.x * 0.07) * sin(absolute_patch_root.y * 0.065));
-    float height_scale = (1.0 + meadow_growth * 1.8) * mix(0.78, 1.18, hash_2d(world_cell + vec2(43.0, 7.0))); // Vary clump height without modifying CPU instance buffers.
 
     float player_distance = distance(absolute_patch_root, player_world_position);
     // Complementary pixel coverage blends nested meshes without transparent draws
@@ -89,23 +84,39 @@ void vertex() {
     vec2 map_point = (absolute_patch_root - terrain_map_world_origin) / terrain_vertex_spacing;
     vec2 map_end = vec2(textureSize(terrain_map, 0) - ivec2(1));
     bool map_valid = all(greaterThanEqual(map_point, vec2(0.25))) && all(lessThanEqual(map_point, map_end - vec2(0.25)));
-    float effective_coverage = clamp(patch_terrain_sample.g, 0.0, 1.0);
-    float density_threshold = mix(0.02, 0.98, density_random);
-    patch_visible = map_valid && detail_interval.y > detail_interval.x ? step(density_threshold, effective_coverage) * step(0.001, distance_weight) : 0.0;
-    grass_colour = mix(dry_colour, lush_colour, clamp(effective_coverage * 0.72 + colour_random * 0.28, 0.0, 1.0));
+    float effective_coverage = 0.0; // Leave rejected clipmap slots independent of terrain texture reads.
+    patch_visible = 0.0; // Reject invalid maps and fully faded levels before sampling coverage.
+    grass_colour = vec3(0.0); // Initialize the varying even for collapsed clumps.
+    if (map_valid && detail_interval.y > detail_interval.x && distance_weight >= 0.001) { // Preserve the original visibility conditions before any terrain lookup.
+        effective_coverage = clamp(sample_rendered_terrain(absolute_patch_root).g, 0.0, 1.0); // Read authoritative coverage only for potentially visible clumps.
+        float density_threshold = mix(0.02, 0.98, density_random); // Retain the same deterministic density decision.
+        patch_visible = step(density_threshold, effective_coverage); // Preserve every accepted clump.
+    }
 
     if (patch_visible < 0.5) {
         VERTEX = vec3(0.0); // Collapse rejected clumps before rasterization.
-    } else {
+    } else { // Calculate appearance only for accepted clumps.
+        float rotation_random = hash_2d(world_cell + vec2(73.0, 11.0)); // Preserve the existing world-anchored rotation.
+        float colour_random = hash_2d(world_cell + vec2(31.0, 89.0)); // Preserve the existing colour variation.
+        float meadow_growth = smoothstep(0.35, 0.75, sin(absolute_patch_root.x * 0.07) * sin(absolute_patch_root.y * 0.065)); // Preserve tall-grass regions and stealth correspondence.
+        float height_scale = (1.0 + meadow_growth * 1.8) * mix(0.78, 1.18, hash_2d(world_cell + vec2(43.0, 7.0))); // Preserve the original clump heights.
+        grass_colour = mix(dry_colour, lush_colour, clamp(effective_coverage * 0.72 + colour_random * 0.28, 0.0, 1.0)); // Preserve the original grass palette.
         mat2 patch_rotation = rotation_2d(rotation_random * TAU);
         vec2 rotated_blade_root = patch_rotation * UV2;
         vec2 blade_world_root = absolute_patch_root + rotated_blade_root;
-        float root_height = sample_rendered_terrain(blade_world_root).r;
         vec2 rotated_vertex_offset = patch_rotation * VERTEX.xz;
         vec2 projected_vertex_world = absolute_patch_root + rotated_vertex_offset;
-        float projected_surface_height = sample_rendered_terrain(projected_vertex_world).r;
         float base_grounding_weight = 1.0 - smoothstep(0.0, 0.24, UV.y);
-        float grounded_height = mix(root_height, projected_surface_height, base_grounding_weight);
+        float grounded_height; // Sample only the terrain position that affects this vertex.
+        if (base_grounding_weight <= 0.0) { // Upper stems use their fixed blade root.
+            grounded_height = sample_rendered_terrain(blade_world_root).r; // Preserve upright blades without sampling the unused projected point.
+        } else if (base_grounding_weight >= 1.0) { // Root edges lie directly on their terrain triangle.
+            grounded_height = sample_rendered_terrain(projected_vertex_world).r; // Preserve slope contact without sampling an unused blade center.
+        } else { // Retain exact blended grounding for future meshes with intermediate root vertices.
+            float root_height = sample_rendered_terrain(blade_world_root).r; // Sample the original blade-root endpoint.
+            float projected_surface_height = sample_rendered_terrain(projected_vertex_world).r; // Sample the original projected endpoint.
+            grounded_height = mix(root_height, projected_surface_height, base_grounding_weight); // Preserve the original interpolation rather than interpolating sample coordinates.
+        }
 
         VERTEX.xz = local_patch_root + rotated_vertex_offset + jitter; // Keep visible geometry aligned with its jittered terrain samples.
         NORMAL.xz = patch_rotation * NORMAL.xz; // Rotate lighting normals with the actual clump orientation.

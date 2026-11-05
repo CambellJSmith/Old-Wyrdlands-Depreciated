@@ -70,7 +70,7 @@ func _process(delta: float) -> void: # Run the same camera workload for each gra
     _camera.position = Vector3(sin(_elapsed * 0.8) * 12.0 if view == "moving" else 0.0, 0.25 if view == "grazing" else 1.7, 0.0) # Exercise horizontal overdraw and normal first-person movement at matching positions.
     _camera.rotation.x = -0.015 if view == "grazing" else -0.1 # Retain repeatable camera angles across styles.
     _player.position = _camera.position # Keep the production detail reference aligned with the current viewpoint.
-    _grass._update_clipmap() # Match production player tracking on every rendered frame.
+    _grass._update_clipmap(false) # Match production state reuse while tracking the player every rendered frame.
     if _elapsed >= WARMUP_SECONDS: # Exclude initial pipeline compilation and setup frames.
         var viewport: RID = get_viewport().get_viewport_rid() # Resolve the measured scene viewport.
         _cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(viewport)) # Record the renderer's CPU contribution for this workload.
