@@ -44,19 +44,20 @@ vec2 sample_rendered_terrain(vec2 world_position) {
     cell = clamp(cell, ivec2(0), map_size - ivec2(2));
     vec2 fraction = clamp(lattice_position - vec2(cell), vec2(0.0), vec2(1.0));
 
-    vec2 top_right = texelFetch(terrain_map, cell + ivec2(1, 0), 0).rg;
-    vec2 bottom_left = texelFetch(terrain_map, cell + ivec2(0, 1), 0).rg;
+    bool upper_triangle = fraction.x + fraction.y <= 1.0; // Select the same terrain triangle as the original surface.
+    ivec2 diagonal_offset = upper_triangle ? ivec2(0) : ivec2(1); // Address only the diagonal corner belonging to that triangle.
+    vec2 diagonal = texelFetch(terrain_map, cell + diagonal_offset, 0).rg; // Fetch the selected corner without divergent texture-read branches.
+    vec2 top_right = texelFetch(terrain_map, cell + ivec2(1, 0), 0).rg; // Read the first shared triangle corner.
+    vec2 bottom_left = texelFetch(terrain_map, cell + ivec2(0, 1), 0).rg; // Read the second shared triangle corner.
 
-    if (fraction.x + fraction.y <= 1.0) { // Fetch only the third corner belonging to the rendered triangle.
-        vec2 top_left = texelFetch(terrain_map, cell, 0).rg; // Complete the upper triangle without reading the unused corner.
-        return top_left
-            + fraction.x * (top_right - top_left)
-            + fraction.y * (bottom_left - top_left);
+    if (upper_triangle) { // Preserve the original upper-triangle interpolation arithmetic.
+        return diagonal
+            + fraction.x * (top_right - diagonal)
+            + fraction.y * (bottom_left - diagonal);
     }
-    vec2 bottom_right = texelFetch(terrain_map, cell + ivec2(1, 1), 0).rg; // Complete the lower triangle with the original interpolation arithmetic.
-    return bottom_right
-        + (1.0 - fraction.y) * (top_right - bottom_right)
-        + (1.0 - fraction.x) * (bottom_left - bottom_right);
+    return diagonal
+        + (1.0 - fraction.y) * (top_right - diagonal)
+        + (1.0 - fraction.x) * (bottom_left - diagonal);
 }
 
 void vertex() {
@@ -107,15 +108,11 @@ void vertex() {
         vec2 rotated_vertex_offset = patch_rotation * VERTEX.xz;
         vec2 projected_vertex_world = absolute_patch_root + rotated_vertex_offset;
         float base_grounding_weight = 1.0 - smoothstep(0.0, 0.24, UV.y);
-        float grounded_height; // Sample only the terrain position that affects this vertex.
-        if (base_grounding_weight <= 0.0) { // Upper stems use their fixed blade root.
-            grounded_height = sample_rendered_terrain(blade_world_root).r; // Preserve upright blades without sampling the unused projected point.
-        } else if (base_grounding_weight >= 1.0) { // Root edges lie directly on their terrain triangle.
-            grounded_height = sample_rendered_terrain(projected_vertex_world).r; // Preserve slope contact without sampling an unused blade center.
-        } else { // Retain exact blended grounding for future meshes with intermediate root vertices.
-            float root_height = sample_rendered_terrain(blade_world_root).r; // Sample the original blade-root endpoint.
-            float projected_surface_height = sample_rendered_terrain(projected_vertex_world).r; // Sample the original projected endpoint.
-            grounded_height = mix(root_height, projected_surface_height, base_grounding_weight); // Preserve the original interpolation rather than interpolating sample coordinates.
+        vec2 grounding_point = base_grounding_weight >= 1.0 ? projected_vertex_world : blade_world_root; // Select the exact endpoint used by the current vertex.
+        float grounded_height = sample_rendered_terrain(grounding_point).r; // Share one grounding lookup across roots and stems without divergent sampling branches.
+        if (base_grounding_weight > 0.0 && base_grounding_weight < 1.0) { // Retain the original blend for future meshes with intermediate root vertices.
+            float projected_surface_height = sample_rendered_terrain(projected_vertex_world).r; // Add only the second endpoint needed by a partially grounded vertex.
+            grounded_height = mix(grounded_height, projected_surface_height, base_grounding_weight); // Preserve height interpolation rather than interpolating terrain sample coordinates.
         }
 
         VERTEX.xz = local_patch_root + rotated_vertex_offset + jitter; // Keep visible geometry aligned with its jittered terrain samples.
