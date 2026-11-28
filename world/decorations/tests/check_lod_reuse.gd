@@ -29,10 +29,15 @@ func run() -> void: # Exercise first visits, repeated visits and scheduled retai
             var node: MultiMeshInstance3D = child as MultiMeshInstance3D # Read each batched draw node.
             if not node.visible: continue # Exclude cached inactive alternatives from submitted membership.
             if str(node.name).begins_with("SmoothBoulders"): rocks += node.multimesh.instance_count # Count visible authored rock instances.
-            assert(node.cast_shadow == (GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if lod == WorldDecorationMeshLibrary.LOD_FAR else GeometryInstance3D.SHADOW_CASTING_SETTING_ON)) # Preserve distant shadow policy.
+            assert(node.cast_shadow == (GeometryInstance3D.SHADOW_CASTING_SETTING_ON if lod == WorldDecorationMeshLibrary.LOD_NEAR else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)) # Only near scenery casts shadows.
         assert(rocks == (6 if lod == WorldDecorationMeshLibrary.LOD_FAR else 12)) # Preserve deterministic far thinning and full near membership.
         var expected: AABB = placements[0].transform * library.get_tree_mesh(lod, 0).get_aabb() # Resolve this tier's real transformed silhouette.
         assert(first_tree.multimesh.custom_aabb.grow(0.001).encloses(expected)) # Prevent mesh swaps from escaping retained bounds.
+    chunk.set_lod_level(WorldDecorationMeshLibrary.LOD_HIDDEN) # Fully fogged rings keep their buffers but draw nothing.
+    for child: Node in chunk.get_children(): assert(not (child as MultiMeshInstance3D).visible, "Hidden tier still submitted scenery")
+    assert(first_tree.multimesh.buffer == tree_buffer) # Hiding keeps retained transforms.
+    chunk.set_lod_level(WorldDecorationMeshLibrary.LOD_NEAR) # Returning restores the near batches.
+    assert(first_tree.visible)
     var identities: Array[int] = [] # Capture the bounded complete retained alternative set.
     for child: Node in chunk.get_children(): identities.append(child.get_instance_id()) # Track stable cached draw nodes.
     for lod: int in [0, 2, 1, 0, 2]: chunk.set_lod_level(lod) # Revisit every tier after caches are populated.
@@ -53,7 +58,9 @@ func run() -> void: # Exercise first visits, repeated visits and scheduled retai
     first.configure(placements, library, 0) # Begin with detail requiring a real change.
     second.configure(placements, library, 0) # Begin with another detail requiring a change.
     streamer._chunks[Vector2i(2, 0)] = first # Request authored middle detail.
-    streamer._chunks[Vector2i(4, 0)] = second # Request authored far detail.
+    streamer._chunks[Vector2i(3, 0)] = second # Request authored far detail.
+    assert(streamer._get_lod_level(4) == WorldDecorationMeshLibrary.LOD_HIDDEN) # Rings wholly beyond the 640 m fog are not drawn.
+    assert(float(WorldDecorationStreamer.FAR_LOD_RADIUS) * TerrainConfiguration.CHUNK_SIZE >= LoadingFogFrontier.MAX_END) # Ring FAR_LOD_RADIUS + 1 starts beyond the maximum fog depth.
     streamer._queue_lod_updates() # Queue only actual changed tiers.
     assert(streamer._pending_lod_updates.size() == 2) # Avoid no-op queue slots.
     await scheduler.operation_checkpoint(streamer) # Consume this frame's admission as another generation owner would.

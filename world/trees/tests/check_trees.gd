@@ -21,13 +21,18 @@ func run():
                 assert(vertices == rebuilt.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX])
                 assert(vertices.size() == normals.size())
                 assert(arrays[Mesh.ARRAY_COLOR].size() == vertices.size())
-                for i in range(0,vertices.size(),3):
-                    assert(vertices[i].is_finite())
-                    var cross = (vertices[i+1]-vertices[i]).cross(vertices[i+2]-vertices[i])
+                var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+                assert(indices.size() % 3 == 0 and indices.size() > vertices.size(), "Tree surfaces should be indexed with shared vertices")
+                for i in range(0,indices.size(),3):
+                    var a: int = indices[i]
+                    var b: int = indices[i+1]
+                    var c: int = indices[i+2]
+                    assert(vertices[a].is_finite())
+                    var cross = (vertices[b]-vertices[a]).cross(vertices[c]-vertices[a])
                     assert(cross.length_squared() > 0.00000001)
-                    assert(cross.normalized().dot(normals[i]) < -.99)
-                    assert(normals[i].is_equal_approx(normals[i+1]))
-                triangles += vertices.size()/3
+                    # Godot's clockwise front faces: smooth vertex normals still point out of the face.
+                    assert(cross.normalized().dot(normals[a]+normals[b]+normals[c]) < 0.0)
+                triangles += indices.size()/3
             assert(triangles < previous)
             previous = triangles
             budget.append(triangles)
@@ -72,5 +77,5 @@ func run():
     chunk.set_collision_active(false)
     assert(chunk.get_shape_owners().is_empty())
     chunk.free()
-    print("PASS: 16 unique deterministic forms, all 48 flat-shaded LOD meshes, winding, bounds, bent/scaled trunk ray collisions and unloading. Triangle counts: ",counts)
+    print("PASS: 16 unique deterministic forms, all 48 indexed soft-shaded LOD meshes, winding, bounds, bent/scaled trunk ray collisions and unloading. Triangle counts: ",counts)
     quit()

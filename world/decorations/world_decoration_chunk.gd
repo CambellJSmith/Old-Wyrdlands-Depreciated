@@ -31,7 +31,7 @@ func configure(placements: Array[WorldDecorationPlacement], mesh_library: WorldD
     _placements = _visible_placements() # Select the initial visible and physical membership.
     _paths_changed = false # Mark initial filtering as consumed before creating visuals.
     _mesh_library = mesh_library # Retains shared resource access without duplicating geometry or primitive shapes per chunk.
-    _lod_level = clampi(lod_level, WorldDecorationMeshLibrary.LOD_NEAR, WorldDecorationMeshLibrary.LOD_FAR) # Stores a valid initial distance tier.
+    _lod_level = clampi(lod_level, WorldDecorationMeshLibrary.LOD_NEAR, WorldDecorationMeshLibrary.LOD_HIDDEN) # Stores a valid initial distance tier.
     _visual_batches = DecorationVisualBatches.new(self, _mesh_library) # Compose retained rendering separately from chunk physics.
     _visual_batches.set_placements(_placements, _lod_level) # Install initial grouped membership once.
 
@@ -39,7 +39,7 @@ func get_lod_level() -> int: # Reports installed detail without exposing mutable
     return _lod_level # Let the streamer skip unchanged queued tiers.
 
 func set_lod_level(lod_level: int) -> void: # Reuses stable draw batches when this chunk enters another distance tier.
-    var next_lod: int = clampi(lod_level, WorldDecorationMeshLibrary.LOD_NEAR, WorldDecorationMeshLibrary.LOD_FAR) # Restricts the requested level to authored shared meshes.
+    var next_lod: int = clampi(lod_level, WorldDecorationMeshLibrary.LOD_NEAR, WorldDecorationMeshLibrary.LOD_HIDDEN) # Restricts the requested level to authored tiers or hidden.
     if next_lod == _lod_level: # Detects a chunk that remains inside the same distance band.
         return # Avoids reallocating MultiMesh buffers unnecessarily.
     if WorldVisualTransition.instance != null: WorldVisualTransition.instance.retain_lod_visuals(self)

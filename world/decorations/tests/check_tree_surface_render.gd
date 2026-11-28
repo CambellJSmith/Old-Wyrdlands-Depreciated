@@ -20,6 +20,9 @@ func run() -> void:
     root.add_child(visual)
     var original := Reference.TwoSurfaceReference.new()
     var updated := TreeGeometry.new()
+    # Freeze wind so captures taken at different times compare exactly.
+    original._wood.set_shader_parameter("wind_strength", 0.0)
+    updated._wood.set_shader_parameter("wind_strength", 0.0)
     var original_draws := 0
     var merged_draws := 0
     for variant: int in range(TreeGeometry.VARIANT_COUNT):
