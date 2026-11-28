@@ -6,17 +6,36 @@ const GRASS_SHADER: Shader = preload("res://world/vegetation/dense_ground_cover.
 const MAP_SIZE: float = 192.0
 const HALF_MAP_SIZE: float = MAP_SIZE * 0.5
 const PATCH_SPACING: float = 2.0
-# Four independently culled quadrants per level. Coarse cells are subsets of
-# the same absolute 2 m lattice, so surviving clumps never slide at an LOD seam.
+# Coarse cells are subsets of the same absolute 2 m lattice, so surviving
+# clumps never slide at an LOD seam. Each level holds only the cells whose roots
+# can fall inside its distance band (a disc, then two rings) and splits them into
+# angular sectors, so frustum culling discards most of the field behind and
+# beside the camera. Square grids spent ~45% of their vertices on cells that
+# could never draw.
 const LEVEL_STRIDES: Array[int] = [1, 2, 4]
-const REGION_GRID_SIZES: Array[int] = [14, 13, 10]
+const NEAR_BLEND_BAND: Vector2 = Vector2(12.0, 18.0) # Near blades hand over to middle blades.
+const FAR_BLEND_BAND: Vector2 = Vector2(28.0, 38.0) # Middle blades hand over to far blades.
+const FADE_BAND: Vector2 = Vector2(48.0, 60.0) # Far blades shrink away into terrain shading.
+const LEVEL_BAND_STARTS: Array[float] = [-1.0, NEAR_BLEND_BAND.x, FAR_BLEND_BAND.x]
+const LEVEL_BAND_ENDS: Array[float] = [NEAR_BLEND_BAND.y, FAR_BLEND_BAND.y, FADE_BAND.y]
+const SECTOR_COUNT: int = 8
+const REGION_COUNT: int = 24 # LEVEL_STRIDES.size() * SECTOR_COUNT
+const ROOT_JITTER_REACH: float = PATCH_SPACING * 0.47 # Diagonal reach of the shader's root jitter.
 const TERRAIN_VERTEX_SPACING: float = 8.0
 const TERRAIN_MAP_BORDER_CELLS: int = 1
 const TERRAIN_MAP_BORDER: float = TERRAIN_VERTEX_SPACING * float(TERRAIN_MAP_BORDER_CELLS)
 const TERRAIN_MAP_RESOLUTION: int = 27
 const RECENTER_STEP: float = 32.0
 const REFRESH_INTERVAL: float = 0.12
-const PATCH_BLADE_COUNT: int = 12
+# Per level: tufts per clump, blades per tuft, clump radius (m), blade width
+# scale and the share of (tallest) blades that are curved. Coarser levels spread
+# fewer, wider straight blades over their larger cells so the meadow keeps its
+# apparent density with distance.
+const LEVEL_TUFT_COUNTS: Array[int] = [14, 10, 7]
+const LEVEL_BLADES_PER_TUFT: Array[int] = [4, 4, 3]
+const LEVEL_CLUMP_RADII: Array[float] = [1.3, 2.5, 4.8]
+const LEVEL_BLADE_WIDTHS: Array[float] = [1.0, 2.0, 3.2]
+const LEVEL_CURVED_SHARES: Array[float] = [0.15, 0.0, 0.0]
 const PATCH_SPREAD_RADIUS: float = 0.85
 const ROOT_EMBED_DEPTH: float = 0.035
 const WATER_SHORE_START: float = 3.0
@@ -38,7 +57,9 @@ var _terrain_texture: ImageTexture
 var _regions: Array[MultiMeshInstance3D] = []
 var _lod_meshes: Array[ArrayMesh] = []
 var _region_levels: Array[int] = []
-var _region_materials: Array[ShaderMaterial] = []
+var _region_materials: Array[ShaderMaterial] = [] # Per region; sectors of one level share their level's material.
+var _level_materials: Array[ShaderMaterial] = [] # One material per level, so uniforms are published once per level.
+var _region_offset_bounds: Array[Rect2] = [] # Static per-region root bounds, in metres from the level origin.
 var _region_origins: Array[Vector2] = []
 var _minimum_height: float = -600.0
 var _maximum_height: float = 5800.0
@@ -200,10 +221,7 @@ func _position_regions() -> void:
 	for index: int in range(_regions.size()):
 		var level: int = _region_levels[index]
 		var stride: int = LEVEL_STRIDES[level]
-		var width: int = REGION_GRID_SIZES[level]
-		var quadrant: Vector2 = Vector2(index % 2, (index % 4) / 2)
-		var centre_cell: Vector2 = (point / (PATCH_SPACING * stride)).floor() * stride
-		var cell_origin: Vector2 = centre_cell + (quadrant - Vector2.ONE) * width * stride
+		var cell_origin: Vector2 = (point / (PATCH_SPACING * stride)).floor() * stride # Every sector of a level shares the cell containing the player.
 		if cell_origin == _region_origins[index] and not rebased: continue
 		if cell_origin != _region_origins[index]:
 			_region_origins[index] = cell_origin
@@ -213,53 +231,101 @@ func _position_regions() -> void:
 	var local_world_origin: Vector3 = _terrain.world_to_local_position(Vector3.ZERO)
 	_last_local_world_origin = Vector2(local_world_origin.x, local_world_origin.z)
 
-static func _identity_buffer(count: int) -> PackedFloat32Array:
-	# Godot 4.x row-major 3x4 transforms, uploaded once per permanent region.
+# Cell offsets (in fine 2 m cells, multiples of the level stride) relative to the
+# level's origin cell, grouped by sector. The player may stand anywhere inside the
+# origin cell, so a cell is kept if any such position can place its jittered
+# root inside the level's band.
+static func level_sector_offsets(level: int) -> Array[PackedVector2Array]:
+	var stride: int = LEVEL_STRIDES[level]
+	var cell_size: float = PATCH_SPACING * float(stride)
+	var outer: float = LEVEL_BAND_ENDS[level] + ROOT_JITTER_REACH
+	var inner: float = LEVEL_BAND_STARTS[level] - ROOT_JITTER_REACH
+	var reach: int = ceili(outer / cell_size) + 1
+	var sectors: Array[PackedVector2Array] = []
+	for _sector: int in range(SECTOR_COUNT):
+		sectors.append(PackedVector2Array())
+	for z: int in range(-reach, reach + 1):
+		for x: int in range(-reach, reach + 1):
+			var offset: Vector2 = Vector2(x, z) * float(stride)
+			var root: Vector2 = (offset + Vector2(0.5, 0.5)) * PATCH_SPACING
+			var nearest: Vector2 = root.clamp(Vector2.ZERO, Vector2.ONE * cell_size)
+			var farthest: Vector2 = Vector2(0.0 if root.x > cell_size * 0.5 else cell_size, 0.0 if root.y > cell_size * 0.5 else cell_size)
+			if root.distance_to(nearest) > outer or root.distance_to(farthest) < inner: continue
+			var direction: Vector2 = root - Vector2.ONE * cell_size * 0.5
+			var sector: int = posmod(floori((direction.angle() + PI) / TAU * SECTOR_COUNT), SECTOR_COUNT)
+			sectors[sector].append(offset)
+	# Draw nearest clumps first. The Compatibility renderer has no depth prepass,
+	# so front-to-back order lets early depth testing reject hidden grass pixels.
+	for sector: int in range(SECTOR_COUNT):
+		var ordered: Array[Vector2] = []
+		ordered.assign(Array(sectors[sector]))
+		ordered.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.length_squared() < b.length_squared())
+		sectors[sector] = PackedVector2Array(ordered)
+	return sectors
+
+static func _instance_buffer(offsets: PackedVector2Array) -> PackedFloat32Array:
+	# Godot 4.x row-major 3x4 identity transforms followed by custom data holding
+	# each instance's static cell offset. Uploaded once per permanent region.
 	var buffer: PackedFloat32Array = PackedFloat32Array()
-	buffer.resize(count * 12)
-	for index: int in range(count):
-		buffer[index * 12] = 1.0
-		buffer[index * 12 + 5] = 1.0
-		buffer[index * 12 + 10] = 1.0
+	buffer.resize(offsets.size() * 16)
+	for index: int in range(offsets.size()):
+		buffer[index * 16] = 1.0
+		buffer[index * 16 + 5] = 1.0
+		buffer[index * 16 + 10] = 1.0
+		buffer[index * 16 + 12] = offsets[index].x
+		buffer[index * 16 + 13] = offsets[index].y
 	return buffer
 
-func _add_region(level: int, quadrant: int, buffer: PackedFloat32Array) -> void:
-	var width: int = REGION_GRID_SIZES[level]
+func _add_region(level: int, sector: int, offsets: PackedVector2Array) -> void:
 	var multimesh: MultiMesh = MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_custom_data = true
 	multimesh.mesh = _lod_meshes[level]
-	multimesh.instance_count = width * width
-	multimesh.buffer = buffer
+	multimesh.instance_count = offsets.size()
+	multimesh.buffer = _instance_buffer(offsets)
 	var region: MultiMeshInstance3D = MultiMeshInstance3D.new()
-	region.name = "GrassClipmap_%d_%d" % [level, quadrant]
+	region.name = "GrassClipmap_%d_%d" % [level, sector]
 	region.multimesh = multimesh
 	region.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Ordinary material uniforms also work with Compatibility rendering.
-	var material: ShaderMaterial = _material.duplicate() as ShaderMaterial
-	material.set_shader_parameter("region_grid_width", width)
-	material.set_shader_parameter("region_stride", LEVEL_STRIDES[level])
-	material.set_shader_parameter("clipmap_level", level)
-	region.material_override = material
+	while _level_materials.size() <= level:
+		var material: ShaderMaterial = _material.duplicate() as ShaderMaterial
+		material.set_shader_parameter("region_stride", LEVEL_STRIDES[_level_materials.size()])
+		material.set_shader_parameter("clipmap_level", _level_materials.size())
+		material.set_shader_parameter("level_band", Vector2(LEVEL_BAND_STARTS[_level_materials.size()], LEVEL_BAND_ENDS[_level_materials.size()]))
+		material.set_shader_parameter("near_blend_band", NEAR_BLEND_BAND)
+		material.set_shader_parameter("far_blend_band", FAR_BLEND_BAND)
+		material.set_shader_parameter("fade_band", FADE_BAND)
+		# Opaque draws are grouped by material, not depth. Draw near grass first,
+		# then coarser levels, all ahead of the terrain they cover.
+		material.render_priority = LEVEL_STRIDES.size() - _level_materials.size()
+		_level_materials.append(material)
+	region.material_override = _level_materials[level]
 	region.visible = false
 	add_child(region)
+	var bounds: Rect2 = Rect2()
+	for index: int in range(offsets.size()):
+		var cell: Rect2 = Rect2(offsets[index] * PATCH_SPACING, Vector2.ONE * PATCH_SPACING)
+		bounds = cell if index == 0 else bounds.merge(cell)
 	_regions.append(region)
 	_region_levels.append(level)
-	_region_materials.append(material)
+	_region_materials.append(_level_materials[level])
 	_region_origins.append(Vector2(INF, INF))
+	_region_offset_bounds.append(bounds)
 	_last_clipmap_cell = Vector2(INF, INF) # Position newly added regions even when the player has stayed still.
 	_render_state_initialized = false # Publish current uniforms and visibility to newly added materials.
 
 func _create_clipmap() -> void:
 	_prepare_clump_meshes()
 	for level: int in range(LEVEL_STRIDES.size()):
-		var buffer: PackedFloat32Array = _identity_buffer(REGION_GRID_SIZES[level] * REGION_GRID_SIZES[level])
-		for quadrant: int in range(4):
-			_add_region(level, quadrant, buffer)
+		var sectors: Array[PackedVector2Array] = level_sector_offsets(level)
+		for sector: int in range(SECTOR_COUNT):
+			_add_region(level, sector, sectors[sector])
 	_update_region_bounds(_minimum_height, _maximum_height)
 
 func _set_shared_parameter(parameter: StringName, value: Variant) -> void:
 	_material.set_shader_parameter(parameter, value)
-	for material: ShaderMaterial in _region_materials:
+	for material: ShaderMaterial in _level_materials:
 		material.set_shader_parameter(parameter, value)
 
 func _update_clipmap(force_refresh: bool = true) -> void: # Preserve explicit refreshes while allowing the frame loop to skip unchanged state.
@@ -384,10 +450,11 @@ func _update_region_bounds(minimum_height: float, maximum_height: float) -> void
 	_maximum_height = maximum_height
 	for index: int in range(_regions.size()):
 		var level: int = _region_levels[index]
-		var extent: float = REGION_GRID_SIZES[level] * LEVEL_STRIDES[level] * PATCH_SPACING
-		# Includes jitter, blade spread, maximum tall-grass growth and wind.
-		# Heights cover the committed map, the only area the shader can draw.
-		_regions[index].multimesh.custom_aabb = AABB(Vector3(-3.0, minimum_height - 3.0, -3.0), Vector3(extent + 6.0, maxf(maximum_height - minimum_height + 8.0, 16.0), extent + 6.0))
+		# Includes jitter, this level's clump spread, maximum tall-grass growth,
+		# wind and player bending. Heights cover the committed map, the only area
+		# the shader can draw.
+		var bounds: Rect2 = _region_offset_bounds[index].grow(3.0 + LEVEL_CLUMP_RADII[level])
+		_regions[index].multimesh.custom_aabb = AABB(Vector3(bounds.position.x, minimum_height - 3.0, bounds.position.y), Vector3(bounds.size.x, maxf(maximum_height - minimum_height + 8.0, 16.0), bounds.size.y))
 
 func _sample_water_level_cached(position: Vector2, cache: Dictionary[Vector2i, float]) -> float:
 	var water_cell_size: float = TerrainConfiguration.CHUNK_SIZE / float(TerrainConfiguration.WATER_RESOLUTION - 1)
@@ -400,8 +467,8 @@ func _sample_water_level_cached(position: Vector2, cache: Dictionary[Vector2i, f
 	cache[water_cell] = water_level
 	return water_level
 
-func _create_patch_mesh(blade_count: int = PATCH_BLADE_COUNT) -> ArrayMesh: # Retain the existing mesh entry point for streaming and regression fixtures.
-	return GrassClumpGeometry.blades(_material, blade_count) # Delegate geometry to the shared clump factory.
+func _create_patch_mesh(level: int = 0) -> ArrayMesh: # Build one level's shared clump geometry.
+	return GrassClumpGeometry.blades(_material, LEVEL_TUFT_COUNTS[level], LEVEL_BLADES_PER_TUFT[level], LEVEL_CLUMP_RADII[level], LEVEL_BLADE_WIDTHS[level], LEVEL_CURVED_SHARES[level])
 
 func _sample_noise(noise: FastNoiseLite, position: Vector2) -> float:
 	return clampf((noise.get_noise_2d(position.x, position.y) + 1.0) * 0.5, 0.0, 1.0)
@@ -508,12 +575,12 @@ func _initialize_clipmap_incremental(scheduler: GenerationScheduler) -> void:
 	scheduler.active_priority = 1
 	_prepare_clump_meshes()
 	for level: int in range(LEVEL_STRIDES.size()):
-		var buffer: PackedFloat32Array = _identity_buffer(REGION_GRID_SIZES[level] * REGION_GRID_SIZES[level])
-		for quadrant: int in range(4):
+		var sectors: Array[PackedVector2Array] = level_sector_offsets(level)
+		for sector: int in range(SECTOR_COUNT):
 			if not await scheduler.operation_checkpoint(self): return
 			if not is_inside_tree(): return
 			var started: int = Time.get_ticks_usec()
-			_add_region(level, quadrant, buffer)
+			_add_region(level, sector, sectors[sector])
 			scheduler.record_operation(started)
 	_update_region_bounds(_minimum_height, _maximum_height)
 	_initialized = true
@@ -551,7 +618,8 @@ var _tuft_texture: ImageTexture # Retain the shared silhouette texture across co
 
 func _prepare_clump_meshes() -> void:
 	if _blade_meshes.is_empty():
-		_blade_meshes = [GrassClumpGeometry.blades(_material, 12), GrassClumpGeometry.blades(_material, 6), GrassClumpGeometry.blades(_material, 3)]
+		for level: int in range(LEVEL_STRIDES.size()):
+			_blade_meshes.append(_create_patch_mesh(level))
 	# The optional comparison atlas is not part of normal startup.
 	if _grass_style == "tufts" and _tuft_meshes.is_empty():
 		_tuft_meshes = [GrassClumpGeometry.tufts(_material, 3), GrassClumpGeometry.tufts(_material, 2), GrassClumpGeometry.tufts(_material, 1)]
@@ -560,7 +628,7 @@ func _prepare_clump_meshes() -> void:
 		_tuft_texture = GrassTuftAtlas.create_texture()
 	_lod_meshes = _tuft_meshes if _grass_style == "tufts" else _blade_meshes
 	_material.shader = _tuft_shader if _grass_style == "tufts" else GRASS_SHADER
-	for material: ShaderMaterial in _region_materials:
+	for material: ShaderMaterial in _level_materials:
 		material.shader = _material.shader
 	_set_shared_parameter("grass_atlas", _tuft_texture)
 

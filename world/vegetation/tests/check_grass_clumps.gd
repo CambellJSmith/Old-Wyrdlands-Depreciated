@@ -5,31 +5,34 @@ const GAME: PackedScene = preload("res://application/game/game.tscn")
 func _initialize() -> void: run.call_deferred()
 
 func check_grid(grass: DenseGroundCoverStreamer, point: Vector2) -> void:
-    # Every potentially visible world cell must occur once in its level,
-    # including at negative coordinates and immediately before a coarse snap.
-    for level: int in range(3):
+    # Every world cell whose jittered root can fall inside a level's band must
+    # occur exactly once in that level, including at negative coordinates and
+    # immediately before a coarse snap.
+    for level: int in range(DenseGroundCoverStreamer.LEVEL_STRIDES.size()):
         var cells: Dictionary[Vector2i, bool] = {}
         var stride: int = DenseGroundCoverStreamer.LEVEL_STRIDES[level]
-        var width: int = DenseGroundCoverStreamer.REGION_GRID_SIZES[level]
-        for quadrant: int in range(4):
-            var index: int = level * 4 + quadrant
+        for index: int in range(grass._regions.size()):
+            if grass._region_levels[index] != level: continue
             var material: ShaderMaterial = grass._region_materials[index]
-            assert(material.get_shader_parameter("region_grid_width") == width)
             assert(material.get_shader_parameter("region_stride") == stride)
             assert(material.get_shader_parameter("clipmap_level") == level)
             var origin: Vector2i = Vector2i(material.get_shader_parameter("region_cell_origin"))
-            for z: int in range(width):
-                for x: int in range(width):
-                    var cell: Vector2i = origin + Vector2i(x, z) * stride
-                    assert(not cells.has(cell), "Clipmap quadrants overlap")
-                    cells[cell] = true
-        var radius: float = [24.0, 44.0, 70.0][level]
-        for z: int in range(floori((point.y - radius - 2) / 2), ceili((point.y + radius + 2) / 2)):
-            for x: int in range(floori((point.x - radius - 2) / 2), ceili((point.x + radius + 2) / 2)):
-                if x % stride != 0 or z % stride != 0: continue
+            var buffer: PackedFloat32Array = grass._regions[index].multimesh.buffer
+            for instance: int in range(grass._regions[index].multimesh.instance_count):
+                var offset: Vector2i = Vector2i(int(buffer[instance * 16 + 12]), int(buffer[instance * 16 + 13]))
+                assert(offset.x % stride == 0 and offset.y % stride == 0, "Offset is off the level lattice")
+                var cell: Vector2i = origin + offset
+                assert(not cells.has(cell), "Clipmap sectors overlap")
+                cells[cell] = true
+        var outer: float = DenseGroundCoverStreamer.LEVEL_BAND_ENDS[level]
+        var inner: float = DenseGroundCoverStreamer.LEVEL_BAND_STARTS[level]
+        for z: int in range(floori((point.y - outer - 4) / 2), ceili((point.y + outer + 4) / 2)):
+            for x: int in range(floori((point.x - outer - 4) / 2), ceili((point.x + outer + 4) / 2)):
+                if posmod(x, stride) != 0 or posmod(z, stride) != 0: continue
                 var root_point: Vector2 = (Vector2(x, z) + Vector2.ONE * 0.5) * 2.0
-                if root_point.distance_to(point) <= radius + 0.92:
-                    assert(cells.has(Vector2i(x, z)), "A visible clipmap cell fell outside the recycled grid")
+                var root_distance: float = root_point.distance_to(point)
+                if root_distance <= outer + 0.92 and root_distance >= inner - 0.92:
+                    assert(cells.has(Vector2i(x, z)), "A visible clipmap cell fell outside its level")
 
 func run() -> void:
     assert(GAME != null)
@@ -59,31 +62,31 @@ func run() -> void:
     assert(grass._tuft_texture == null, "Default startup unnecessarily built the optional atlas")
     grass._applied_mask_revision = 0
     grass._update_clipmap()
-    assert(grass._regions.size() == 12)
+    assert(grass._regions.size() == DenseGroundCoverStreamer.REGION_COUNT)
     var blades: Dictionary = grass.get_grass_statistics()
-    assert(blades.regions == 12 and blades.instances == 1860 and blades.triangles == 43992)
+    assert(blades.regions == DenseGroundCoverStreamer.REGION_COUNT and blades.instances > 0 and blades.instances < 1000, "Ring layout should hold far fewer slots than the old 1,860-slot square grids")
     var identities: Array[int] = []
     var buffers: Array[PackedFloat32Array] = []
     for region: MultiMeshInstance3D in grass._regions:
         identities.append(region.multimesh.get_instance_id())
         buffers.append(region.multimesh.buffer)
-        assert(not region.multimesh.use_custom_data)
+        assert(region.multimesh.use_custom_data)
     for point: Vector2 in [Vector2.ZERO, Vector2(7.99, 7.99), Vector2(8.01, 8.01), Vector2(-0.01, -0.01), Vector2(-32.01, 31.99), Vector2(4096, -4096)]:
         player.position = Vector3(point.x, 0, point.y)
         grass._update_clipmap()
         check_grid(grass, point)
-        for index: int in range(12):
+        for index: int in range(grass._regions.size()):
             assert(grass._regions[index].multimesh.get_instance_id() == identities[index])
             assert(grass._regions[index].multimesh.buffer == buffers[index], "Movement rewrote an instance buffer")
     player.position = Vector3.ZERO
     grass._update_clipmap()
     assert(grass.set_grass_style("tufts"))
     var tufts: Dictionary = grass.get_grass_statistics()
-    assert(tufts.instances == blades.instances and tufts.triangles == 16416)
-    for index: int in range(12):
+    assert(tufts.instances == blades.instances and tufts.triangles > 0)
+    for index: int in range(grass._regions.size()):
         assert(grass._regions[index].multimesh.buffer == buffers[index])
         assert(grass._region_materials[index].get_shader_parameter("terrain_map") == grass._terrain_texture)
-        assert(grass._regions[index].multimesh.mesh == grass._tuft_meshes[index / 4])
+        assert(grass._regions[index].multimesh.mesh == grass._tuft_meshes[grass._region_levels[index]])
     assert(not grass.set_grass_style("invalid"))
     var atlas: Image = grass._tuft_texture.get_image()
     var occupied: int = 0

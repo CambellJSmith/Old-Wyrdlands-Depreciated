@@ -46,7 +46,7 @@ void fragment() {
         float green = smoothstep(0.025,0.12,base.g-max(base.r,base.b));
         float fallback = green*(1.0-terrain_vertex_colour.a);
         float coverage = grass_coverage(grass_world_position,fallback);
-        float far_weight = smoothstep(25.0,70.0,distance(grass_world_position,grass_player_position));
+        float far_weight = smoothstep(20.0,60.0,distance(grass_world_position,grass_player_position)); // Matches where grass blades thin out and end.
         // Broad, stable low-poly patches, with fine detail filtered out before
         // it can shimmer in the distance. No extra geometry or render pass.
         vec2 patch = floor(grass_world_position/12.0);
@@ -54,9 +54,13 @@ void fragment() {
         float tuft = grass_hash(floor(grass_world_position/0.7));
         float footprint = max(length(dFdx(grass_world_position)),length(dFdy(grass_world_position)));
         float detail = (tuft-0.5)*(1.0-smoothstep(0.2,0.8,footprint));
-        vec3 grass_tone = mix(vec3(0.36,0.36,0.12),vec3(0.18,0.32,0.08),clamp(coverage*0.72+variation*0.28,0.0,1.0));
+        vec3 grass_tone = mix(vec3(0.40,0.40,0.16),vec3(0.23,0.37,0.11),clamp(coverage*0.72+variation*0.28,0.0,1.0)); // Matches the grass blade palette.
         grass_tone *= 0.94+variation*0.12+detail*0.12;
-        ALBEDO = mix(base,grass_tone,clamp(coverage*far_weight*0.32,0.0,0.32));
+        // Under the near blades the soil takes the shaded colour of grass roots,
+        // so gaps between clumps read as depth in a dense sward instead of bare
+        // ground. Farther out, where blades thin, it blends to the lit meadow tone.
+        vec3 sward = grass_tone*mix(0.72,1.0,far_weight);
+        ALBEDO = mix(base,sward,clamp(coverage*mix(0.8,0.32,far_weight),0.0,0.8));
     }
     ROUGHNESS = 0.94;
     METALLIC = 0.0;

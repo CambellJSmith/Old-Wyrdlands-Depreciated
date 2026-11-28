@@ -77,7 +77,7 @@ func run() -> void: # Verify omitted work never leaves stale shader or visibilit
     assert(terrain._mesh_builder._terrain_material.get_shader_parameter("grass_detail_enabled") == false) # Disable terrain grass detail with coverage.
     grass._applied_mask_revision = 1 # Publish usable coverage again.
     grass._update_clipmap(false) # Restore all permanent regions.
-    assert(grass.get_grass_statistics().regions == 12) # Retain the original visible region count.
+    assert(grass.get_grass_statistics().regions == DenseGroundCoverStreamer.REGION_COUNT) # Retain the original visible region count.
     assert(grass.set_grass_style("tufts") and grass.set_grass_style("blades")) # Keep comparison styles compatible with state caching.
     assert(grass._region_materials[0].get_shader_parameter("player_world_position") == world_point) # Preserve uniforms across shader changes.
     grass.free() # Release the fixture's rendering resources.
