@@ -7,7 +7,14 @@ const SPECIES_COUNT: int = 8
 const FORMS_PER_SPECIES: int = 2
 const VARIANT_COUNT: int = SPECIES_COUNT*FORMS_PER_SPECIES
 const NAMES = ["Oak","Birch","Beech","Scots pine","Spruce","Willow","Wind-bent oak","Dead snag"]
-var _wood: StandardMaterial3D
+const TREE_SHADER: Shader = preload("res://world/trees/tree.gdshader")
+var _wood: ShaderMaterial
+# While a crown is being built, its vertices take ellipsoid normals around this
+# centre so canopies shade softly instead of as flat facets, and darken towards
+# their undersides. Vertex attributes then depend only on position, so shared
+# corners merge when the surface is indexed.
+var _soft_centre: Vector3 = Vector3.ZERO
+var _soft_size: Vector3 = Vector3.ZERO
 
 func _init():
     _wood = _material()
@@ -40,13 +47,14 @@ func build(variant: int, lod: int) -> ArrayMesh:
     var bark: Color = Color("594334")
     var foliage: Color = Color("416643")
     match species:
-        Species.BIRCH: bark = Color("cdc9b2"); foliage = Color("668048")
+        Species.BIRCH: bark = Color("b9b5a2"); foliage = Color("668048")
         Species.BEECH: bark = Color("797568"); foliage = Color("726849") if form==1 else Color("4f7046")
         Species.PINE: bark = Color("83513b"); foliage = Color("3e6150")
         Species.SPRUCE: bark = Color("564639"); foliage = Color("36564c")
         Species.WILLOW: bark = Color("686046"); foliage = Color("7a8957")
         Species.WIND_BENT: bark = Color("615043"); foliage = Color("536747")
         Species.SNAG: bark = Color("8c8473")
+    foliage.a = 0.0 # Alpha marks foliage for the tree shader's flutter and colour variation.
     if species in [Species.PINE,Species.SPRUCE]:
         _conifer(wood,leaves,rng,species,form,lod,segments,bark,foliage)
     elif species == Species.SNAG:
@@ -55,38 +63,61 @@ func build(variant: int, lod: int) -> ArrayMesh:
         _broadleaf(wood,leaves,rng,species,form,lod,segments,bark,foliage)
     var mesh = ArrayMesh.new()
     mesh.resource_name = "%s_Form%d_LOD%d"%[NAMES[species],form,lod]
-    # Bark and foliage share the same opaque vertex-colour material. Preserve
-    # every triangle, normal and colour while submitting one surface per tree.
+    # Bark and foliage share one material and one indexed surface per tree.
+    # Smooth normals let neighbouring triangles share vertices, so indexing
+    # roughly halves the vertices the GPU has to transform.
+    wood.index()
     var arrays: Array = wood.commit_to_arrays()
     if species != Species.SNAG:
+        leaves.index()
         var leaf_arrays: Array = leaves.commit_to_arrays()
-        for channel: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR]:
+        var offset: int = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+        var leaf_indices: PackedInt32Array = leaf_arrays[Mesh.ARRAY_INDEX]
+        for i in range(leaf_indices.size()): leaf_indices[i] += offset
+        for channel: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_INDEX]:
             var values = arrays[channel]
-            values.append_array(leaf_arrays[channel])
+            values.append_array(leaf_indices if channel == Mesh.ARRAY_INDEX else leaf_arrays[channel])
             arrays[channel] = values
     mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
     mesh.surface_set_material(0, _wood)
     return mesh
 
-func _material() -> StandardMaterial3D:
-    var material = StandardMaterial3D.new()
-    material.vertex_color_use_as_albedo = true
-    material.albedo_color = Color.WHITE
-    material.roughness = 1.0
-    material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+func _material() -> ShaderMaterial:
+    var material = ShaderMaterial.new()
+    material.shader = TREE_SHADER
     return material
 
-func _triangle(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, colour: Color, outward: Vector3):
+## Adds one outward-facing triangle. Without explicit normals, a crown in
+## progress supplies soft ellipsoid normals and canopy shading; otherwise the
+## face is flat (caps and snag ends).
+func _triangle(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, colour: Color, outward: Vector3, normals: Array = [], colours: Array = []):
     var cross = (b-a).cross(c-a)
     if cross.length_squared() < .0000001: return
+    var vertices: Array = [a,b,c]
     if cross.dot(outward) > 0:
-        var swap = b
-        b = c
-        c = swap
+        vertices = [a,c,b]
+        if not normals.is_empty(): normals = [normals[0],normals[2],normals[1]]
+        if not colours.is_empty(): colours = [colours[0],colours[2],colours[1]]
         cross = -cross
-    var normal = -cross.normalized()
-    st.set_color(colour)
-    for v in [a,b,c]:
+    var face_normal = -cross.normalized()
+    for i in range(3):
+        var v: Vector3 = vertices[i]
+        var normal: Vector3 = face_normal
+        var shade: Color = colour
+        if not normals.is_empty():
+            normal = normals[i]
+            if not colours.is_empty(): shade = colours[i]
+        elif _soft_size != Vector3.ZERO:
+            var local: Vector3 = (v-_soft_centre)/_soft_size
+            normal = (local/_soft_size).normalized()
+            # Darker, cooler undersides and brighter sunlit tops, with a little
+            # positional mottling so repeated crowns don't read as flat colour.
+            var height: float = clampf(local.y*.5+.5,0.0,1.0)
+            var mottle: float = fposmod(sin(v.dot(Vector3(12.9898,78.233,37.719)))*43758.5453,1.0)
+            shade = colour.darkened(lerpf(.30,0.0,height)).lightened(lerpf(0.0,.07,height)+(mottle-.5)*.06)
+            shade.a = colour.a
+        if normal.dot(face_normal) < .1: normal = face_normal # Never shade a face from behind where a soft normal disagrees with it.
+        st.set_color(shade)
         st.set_normal(normal)
         st.add_vertex(v)
 
@@ -100,17 +131,33 @@ func _limb(st: SurfaceTool, path: Array, radii: Array, colour: Color, sides: int
             var angle: float = TAU*j/sides+.19
             ring.append(path[i]+basis*Vector3(cos(angle)*radii[i],0,sin(angle)*radii[i]))
         rings.append(ring)
+    var normal_rings: Array = []
+    for i in range(path.size()):
+        var ring_normals: Array[Vector3] = []
+        for j in range(sides): ring_normals.append((rings[i][j]-path[i]).normalized())
+        normal_rings.append(ring_normals)
     for i in range(path.size()-1):
         for j in range(sides):
             var k: int = (j+1)%sides
             var outward: Vector3 = (rings[i][j]+rings[i][k])*.5-path[i]
+            # Rounded bark with a smooth ground-shaded gradient at the base; colours
+            # depend only on ring and side so vertices stay shareable along the limb.
             var shade = colour.lightened((float(j%3)-1)*.035)
-            _triangle(st,rings[i][j],rings[i+1][j],rings[i+1][k],shade,outward)
-            _triangle(st,rings[i][j],rings[i+1][k],rings[i][k],shade,outward)
+            var c00: Color = _bark_shade(shade, rings[i][j])
+            var c10: Color = _bark_shade(shade, rings[i+1][j])
+            var c11: Color = _bark_shade(shade, rings[i+1][k])
+            var c01: Color = _bark_shade(shade, rings[i][k])
+            _triangle(st,rings[i][j],rings[i+1][j],rings[i+1][k],shade,outward,[normal_rings[i][j],normal_rings[i+1][j],normal_rings[i+1][k]],[c00,c10,c11])
+            _triangle(st,rings[i][j],rings[i+1][k],rings[i][k],shade,outward,[normal_rings[i][j],normal_rings[i+1][k],normal_rings[i][k]],[c00,c11,c01])
     for i in [0,path.size()-1]:
         var normal: Vector3 = (path[0]-path[1]).normalized() if i==0 else (path[-1]-path[-2]).normalized()
         for j in range(sides):
             _triangle(st,path[i],rings[i][j],rings[i][(j+1)%sides],colour.lightened(.09),normal)
+
+func _bark_shade(colour: Color, point: Vector3) -> Color: # Darkens bark within about a metre of the ground.
+    var shaded: Color = colour.darkened(clampf(1.0-point.y,0.0,1.2)*.22)
+    shaded.a = colour.a
+    return shaded
 
 func _roots(wood: SurfaceTool, radius: float, colour: Color, rng: RandomNumberGenerator, lod: int):
     for i in range(4):
@@ -132,6 +179,8 @@ func _crown(st: SurfaceTool, centre: Vector3, size: Vector3, colour: Color, seed
         var radius: float = rng.randf_range(.85,1.12)
         lower.append(centre+Vector3(cos(angle)*size.x*.65*radius,-size.y*.32,sin(angle)*size.z*.65*radius))
         shoulder.append(centre+Vector3(cos(angle)*size.x*radius,size.y*rng.randf_range(.15,.35),sin(angle)*size.z*radius))
+    _soft_centre = centre
+    _soft_size = size
     var bottom = centre+Vector3(.08,-size.y*.75,.05)
     var top = centre+Vector3(size.x*.09,size.y*.94,.03)
     var cap: Array[Vector3] = []
@@ -141,16 +190,18 @@ func _crown(st: SurfaceTool, centre: Vector3, size: Vector3, colour: Color, seed
             cap.append(centre+Vector3(cos(angle)*size.x*.43,size.y*rng.randf_range(.68,.80),sin(angle)*size.z*.43))
     for i in range(sides):
         var j: int = (i+1)%sides
-        var tone = colour.lightened(rng.randf_range(-.025,.035))
-        _triangle(st,bottom,lower[i],lower[j],tone.darkened(.10),bottom-centre)
+        rng.randf_range(-.025,.035) # Retain the seeded sequence; mottling is now per vertex.
+        var tone = colour
+        _triangle(st,bottom,lower[i],lower[j],tone,bottom-centre)
         _triangle(st,lower[i],shoulder[i],shoulder[j],tone,lower[i]-centre)
         _triangle(st,lower[i],shoulder[j],lower[j],tone,lower[i]-centre)
         if lod < 2:
             _triangle(st,shoulder[i],cap[i],cap[j],tone,shoulder[i]-centre)
             _triangle(st,shoulder[i],cap[j],shoulder[j],tone,shoulder[i]-centre)
-            _triangle(st,cap[i],top,cap[j],tone.lightened(.015),Vector3.UP)
+            _triangle(st,cap[i],top,cap[j],tone,Vector3.UP)
         else:
-            _triangle(st,shoulder[i],top,shoulder[j],tone.lightened(.015),top-centre)
+            _triangle(st,shoulder[i],top,shoulder[j],tone,top-centre)
+    _soft_size = Vector3.ZERO
 
 func _broadleaf(wood: SurfaceTool, leaves: SurfaceTool, rng: RandomNumberGenerator, species: int, form: int, lod: int, sides: int, bark: Color, foliage: Color):
     var dimensions = trunk_dimensions(species*2+form)
@@ -228,6 +279,8 @@ func _needle_skirt(st: SurfaceTool, centre: Vector3, radius: float, height: floa
     var count: int = 7 if lod==0 else 6 if lod==1 else 5
     var rng = RandomNumberGenerator.new()
     rng.seed = seed_value
+    _soft_centre = centre+Vector3(0,height*.15,0)
+    _soft_size = Vector3(radius,height*.6,radius)
     var tip = centre+Vector3(.08,height*.68,0)
     var underside = centre+Vector3(0,-height*.30,0)
     var ring: Array[Vector3] = []
@@ -238,8 +291,10 @@ func _needle_skirt(st: SurfaceTool, centre: Vector3, radius: float, height: floa
         var angle: float = TAU*(i+.5)/count
         var va: Vector3 = ring[i]
         var vb: Vector3 = ring[(i+1)%count]
-        _triangle(st,tip,va,vb,colour.lightened(rng.randf_range(-.025,.025)),Vector3(cos(angle),.5,sin(angle)))
-        _triangle(st,underside,vb,va,colour.darkened(.13),Vector3.DOWN)
+        rng.randf_range(-.025,.025) # Retain the seeded sequence; shading is now per vertex.
+        _triangle(st,tip,va,vb,colour,Vector3(cos(angle),.5,sin(angle)))
+        _triangle(st,underside,vb,va,colour,Vector3.DOWN)
+    _soft_size = Vector3.ZERO
 
 func _snag(wood: SurfaceTool, rng: RandomNumberGenerator, form: int, lod: int, sides: int, bark: Color):
     var top = Vector3(.55+form*.45,7.9+form*.8,-.25)

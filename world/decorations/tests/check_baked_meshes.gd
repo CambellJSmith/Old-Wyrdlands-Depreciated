@@ -6,8 +6,8 @@ func compare_mesh(a: ArrayMesh, b: ArrayMesh) -> void:
     assert(a.get_surface_count() == b.get_surface_count())
     for surface: int in range(a.get_surface_count()):
         assert(a.surface_get_arrays(surface) == b.surface_get_arrays(surface), "Baked geometry differs from procedural source; regenerate the asset")
-        var actual: BaseMaterial3D = a.surface_get_material(surface)
-        var expected: BaseMaterial3D = b.surface_get_material(surface)
+        var actual: Material = a.surface_get_material(surface)
+        var expected: Material = b.surface_get_material(surface)
         for property: Dictionary in expected.get_property_list():
             if property.usage & PROPERTY_USAGE_STORAGE and not property.name in ["resource_path", "resource_name", "resource_local_to_scene"]:
                 assert(actual.get(property.name) == expected.get(property.name), "Baked material differs from procedural source")

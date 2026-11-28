@@ -5,6 +5,7 @@ const LOD_NEAR: int = 0 # Uses the fullest procedural silhouette in the immediat
 const LOD_MEDIUM: int = 1 # Uses substantially simpler geometry across middle-distance chunks.
 const LOD_FAR: int = 2 # Uses minimal faceted silhouettes for the largest visible area.
 const LOD_COUNT: int = 3 # Defines the complete supported decoration detail range.
+const LOD_HIDDEN: int = 3 # Loaded but not drawn: chunks wholly beyond the loading fog's maximum depth are pure fog colour.
 const BOULDER_VARIANT_COUNT: int = 3 # Provides several distinct silhouettes near the player without unique geometry per object.
 const ASSET_PATH: String = "res://world/decorations/assets/decoration_meshes.res"
 

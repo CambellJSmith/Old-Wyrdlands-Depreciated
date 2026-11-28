@@ -4,7 +4,11 @@ class_name WorldDecorationStreamer # Makes the optimized decoration system avail
 const VISUAL_RADIUS: int = 5 # Keeps a broad 2.8-kilometre decoration field while reducing loaded decoration chunks from 169 to 121.
 const COLLISION_RADIUS: int = 1 # Keeps physical shapes in a three-by-three chunk area instead of the original five-by-five area.
 const NEAR_LOD_RADIUS: int = 1 # Uses full decoration geometry only in chunks immediately surrounding the player.
-const MEDIUM_LOD_RADIUS: int = 3 # Uses the middle detail tier before switching the outer visible rings to minimal silhouettes.
+const MEDIUM_LOD_RADIUS: int = 2 # Uses the middle detail tier before switching to minimal silhouettes.
+# LoadingFogFrontier caps radial depth fog at 640 m with full density, so chunk
+# rings starting farther away (ring 4 starts at 768 m) are pure fog colour. They
+# stay loaded for collision, roads and the fog frontier, but are not drawn.
+const FAR_LOD_RADIUS: int = 3
 const INITIAL_BUILD_RADIUS: int = 0 # Builds only the current decoration chunk synchronously to reduce startup stalls.
 const CHUNKS_BUILT_PER_FRAME: int = 1 # Limits dense placement and MultiMesh creation to one missing chunk per rendered frame.
 const LOD_UPDATES_PER_FRAME: int = 4 # Spreads retained-chunk LOD buffer rebuilds across frames after crossing a chunk boundary.
@@ -246,7 +250,9 @@ func _get_lod_level(chunk_distance: int) -> int: # Selects the shared decoration
         return WorldDecorationMeshLibrary.LOD_NEAR # Uses the fullest optimized smooth geometry.
     if chunk_distance <= MEDIUM_LOD_RADIUS: # Detects the middle visible distance band.
         return WorldDecorationMeshLibrary.LOD_MEDIUM # Uses substantially reduced shared geometry.
-    return WorldDecorationMeshLibrary.LOD_FAR # Uses minimal smooth silhouettes and disables their shadows.
+    if chunk_distance <= FAR_LOD_RADIUS: # Detects the last ring that can reach inside the fog.
+        return WorldDecorationMeshLibrary.LOD_FAR # Uses minimal smooth silhouettes without shadows.
+    return WorldDecorationMeshLibrary.LOD_HIDDEN # Skips drawing chunks that are entirely fogged.
 
 func _refresh_collision_states() -> void:
     for cell: Vector2i in _chunks:

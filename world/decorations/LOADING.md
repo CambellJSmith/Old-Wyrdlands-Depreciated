@@ -14,6 +14,10 @@ Nearby decoration chunks and initial mesh-library setup use priority zero alongs
 
 Tree exclusion no longer resolves a whole Cambell temple province when none of its seeded candidate positions can touch the requested scenery area. The spatial prefilter uses a conservative superset of every possible accepted site, with extra scenery padding. Actual candidate order, suitability, RNG consumption, accepted sites, and clearing distances are unchanged. Concurrent consumers also share in-flight wayshrine, graveyard and temple planning instead of duplicating identical searches. Completed results remain in their existing bounded caches.
 
+## Distance tiers
+
+Chunks within one ring of the player use near meshes and cast shadows; ring 2 uses medium meshes and ring 3 far meshes, both without shadows. `LoadingFogFrontier` caps radial depth fog at 640 m with full density, so rings 4 and 5 (starting at 768 m) are pure fog colour. They stay loaded for collision, roads and the fog frontier, but their batches are hidden (`LOD_HIDDEN`). In a 1080p Compatibility benchmark on Iris Xe (6,610 trees in the original layout, real terrain shader, sun shadows), tree rendering dropped from about 5.0 ms to about 1.5 ms per frame. That combines these tiers with indexed tree meshes; distant views are pixel-identical because those trees were already fully fogged.
+
 Checks:
 
 ```sh

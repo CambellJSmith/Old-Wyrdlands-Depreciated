@@ -14,13 +14,14 @@ class TwoSurfaceReference extends TreeGeometry:
         var bark: Color = Color("594334")
         var foliage: Color = Color("416643")
         match species:
-            Species.BIRCH: bark = Color("cdc9b2"); foliage = Color("668048")
+            Species.BIRCH: bark = Color("b9b5a2"); foliage = Color("668048")
             Species.BEECH: bark = Color("797568"); foliage = Color("726849") if form==1 else Color("4f7046")
             Species.PINE: bark = Color("83513b"); foliage = Color("3e6150")
             Species.SPRUCE: bark = Color("564639"); foliage = Color("36564c")
             Species.WILLOW: bark = Color("686046"); foliage = Color("7a8957")
             Species.WIND_BENT: bark = Color("615043"); foliage = Color("536747")
             Species.SNAG: bark = Color("8c8473")
+        foliage.a = 0.0
         if species in [Species.PINE,Species.SPRUCE]:
             _conifer(wood,leaves,rng,species,form,lod,segments,bark,foliage)
         elif species == Species.SNAG:
@@ -55,7 +56,12 @@ func run() -> void:
                     values.append_array(extra[channel])
                     arrays[channel] = values
             var actual: Array = updated.surface_get_arrays(0)
-            for channel: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR]: assert(arrays[channel] == actual[channel])
+            var indices: PackedInt32Array = actual[Mesh.ARRAY_INDEX]
+            for channel: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR]:
+                var expanded = (actual[channel] as Variant).duplicate()
+                expanded.resize(indices.size())
+                for i: int in range(indices.size()): expanded[i] = actual[channel][indices[i]]
+                assert(arrays[channel] == expanded, "Merged indexed surface differs from the two-surface reference")
             original_surfaces += old.get_surface_count()
     assert(original_surfaces == 90)
     print("PASS tree surfaces 90 -> 48 with exact legacy triangle order, positions, normals and colours across every variant and LOD")

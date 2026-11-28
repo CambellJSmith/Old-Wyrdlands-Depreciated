@@ -51,11 +51,17 @@ func set_placements(placements: Array[WorldDecorationPlacement], lod: int) -> vo
 
 func set_lod(lod: int) -> void: # Changes distance detail without regrouping placements or replacing existing tree buffers.
     if lod == _lod: return # Skip unchanged detail requests entirely.
+    if lod == WorldDecorationMeshLibrary.LOD_HIDDEN: # Keep every retained buffer but submit nothing beyond the fog.
+        for node: MultiMeshInstance3D in _trees.values(): node.visible = false
+        for nodes: Dictionary in _rocks.values():
+            for node: MultiMeshInstance3D in nodes.values(): node.visible = false
+        _lod = lod
+        return
     for variant: int in _trees.keys(): # Update the shared geometry and shadow policy for retained tree batches.
         var node: MultiMeshInstance3D = _trees[variant] # Retrieve the stable variant draw node.
         node.multimesh.mesh = _library.get_tree_mesh(lod, variant) # Swap only shared geometry while preserving instance data and conservative bounds.
         node.visible = not _tree_groups.get(variant, []).is_empty() # Submit only variants with visible road-safe members.
-        node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if lod == WorldDecorationMeshLibrary.LOD_FAR else GeometryInstance3D.SHADOW_CASTING_SETTING_ON # Preserve the authored distant-shadow policy.
+        node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if lod == WorldDecorationMeshLibrary.LOD_NEAR else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # Beyond the near rings shadows are small, fogged and cost about a third of tree rendering.
     if not _rocks.has(lod): # Allocate an authored rock alternative only on its first visit.
         var nodes: Dictionary[int, MultiMeshInstance3D] = {} # Retain this tier's small draw-group set.
         var groups: Dictionary = _rock_groups.get(lod, {}) # Reuse pregrouped transforms without another placement traversal.
@@ -70,7 +76,7 @@ func set_lod(lod: int) -> void: # Changes distance detail without regrouping pla
         for variant: int in nodes.keys(): # Update only the small draw-group visibility state.
             var node: MultiMeshInstance3D = nodes[variant] # Retrieve the retained silhouette batch.
             node.visible = tier == lod and node.multimesh.instance_count > 0 # Draw exactly one authored rock alternative.
-            node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if tier == WorldDecorationMeshLibrary.LOD_FAR else GeometryInstance3D.SHADOW_CASTING_SETTING_ON # Preserve near and middle grounding.
+            node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier == WorldDecorationMeshLibrary.LOD_NEAR else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # Match the tree shadow policy.
     _lod = lod # Record the installed visible tier.
 
 func _append_transform(groups: Dictionary, variant: int, transform: Transform3D) -> void: # Adds one stable transform to a shared silhouette group.
