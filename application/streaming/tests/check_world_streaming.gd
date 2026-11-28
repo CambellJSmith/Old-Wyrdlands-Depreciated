@@ -73,8 +73,8 @@ func run():
         return grass._map_world_centre == Vector2(roundf(world.x / grass.RECENTER_STEP), roundf(world.z / grass.RECENTER_STEP)) * grass.RECENTER_STEP
     , 30)
     assert(grass_arrived, "Grass map did not catch up after travel")
-    assert(grass._regions.size() == 12)
-    for index: int in range(12): assert(grass._regions[index].multimesh.get_instance_id() == grass_ids[index])
+    assert(grass._regions.size() == DenseGroundCoverStreamer.REGION_COUNT)
+    for index: int in range(grass._regions.size()): assert(grass._regions[index].multimesh.get_instance_id() == grass_ids[index])
     grass._profile__update_clipmap()
     var ground_material: ShaderMaterial = terrain._mesh_builder._terrain_material
     assert(ground_material.get_shader_parameter("grass_detail_enabled"))

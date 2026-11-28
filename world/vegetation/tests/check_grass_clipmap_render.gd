@@ -79,6 +79,7 @@ func run() -> void:
     grass._terrain_texture = ImageTexture.create_from_image(grass._terrain_image)
     grass._material.set_shader_parameter("terrain_map", grass._terrain_texture)
     grass._material.set_shader_parameter("wind_strength", 0.0)
+    grass._material.set_shader_parameter("interaction_strength", 0.0) # Keep player bending out of pixel-stability comparisons.
     grass._create_clipmap()
     grass._apply_map_origin(Vector2.ZERO)
     grass._update_region_bounds(0, 0)
