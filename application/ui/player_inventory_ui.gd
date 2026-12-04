@@ -24,6 +24,8 @@ var _displayed_maximum_weight: float = -1.0 # Tracks the carrying limit represen
 var _displayed_category: int = -1 # Tracks the category currently represented by the item table.
 
 func _ready() -> void: # Configures controls and resolves the active player-owned inventory dependencies.
+    add_to_group(OddityManifest.PROMPT_GROUP) # Refreshes visible prompts when the prompt choice changes.
+    refresh_prompts() # Shows the selected prompt family before first use.
     layer = INVENTORY_LAYER # Applies the dedicated inventory draw layer.
     process_mode = Node.PROCESS_MODE_ALWAYS # Keeps inventory interaction responsive while gameplay is paused or input-disabled.
     _configure_category_tabs() # Builds the stable tabs from the shared category model and display order.
@@ -140,6 +142,7 @@ func _on_item_activated() -> void: # Handles the action associated with the acti
     if IngredientStatBoosts.get_effect(item_id).size() > 0: # Activates one owned food or ingredient with a timed stat effect.
         if _vitals != null and _inventory.remove_item(item_id, 1) == 1: # Consumes exactly one unit only when the player can receive its effect.
             _vitals.apply_ingredient(item_id) # Adds a new distinct bonus or refreshes this item's timer.
+            OddityHaptics.pattern([[0.15, 0.3, 0.07], [0.0, 0.0, 0.08], [0.12, 0.22, 0.08], [0.25, 0.0, 0.12]], -1, true) # Two bites and a warm glow.
             _refresh_inventory() # Updates quantity, capacity, and status immediately.
         return # Keeps consumables separate from books and equipment.
     if not SpellCatalogue.spell_from_tome(item_id).is_empty(): # Let functional books teach actual spells through normal inventory activation.
@@ -192,7 +195,7 @@ func _refresh_inventory() -> void: # Rebuilds category counts, filtered rows, eq
         row_item.set_text(3, "%.2f kg" % stack.get_stack_weight()) # Shows the complete weight contributed by this stack.
         if EquipmentCatalog.is_equippable(item_id): # Detects registered weapons and tools that support direct inventory equipping.
             row_item.set_text(4, "EQUIPPED" if item_id == equipped_item_id else "READY") # Shows whether the equipment is active or available.
-            row_item.set_tooltip_text(0, "Double-click or press Enter to equip/unequip.") # Documents the existing activation interaction on equippable rows.
+            row_item.set_tooltip_text(0, OddityManifest.prompt("Press A to equip/unequip.", "Double-click or press Enter to equip/unequip.")) # Documents the existing activation interaction on equippable rows.
         elif _vitals != null and not IngredientStatBoosts.get_effect(item_id).is_empty(): # Presents consumable food or ingredient status.
             var remaining: float = _vitals.get_ingredient_remaining(item_id) # Reads this item's independent timer.
             row_item.set_text(4, "%d:%02d" % [int(ceili(remaining) / 60), ceili(remaining) % 60] if remaining > 0.0 else "EAT") # Marks active effects and available consumption.
@@ -239,7 +242,7 @@ func _consumable_effect_text(effect: Dictionary, is_active: bool) -> String: # D
     var health_text: String = _consumable_stat_text("Health", _vitals.get_maximum_health(), float(effect["health"]), is_active) # Include other active food and ingredient bonuses in the health preview.
     var stamina_text: String = _consumable_stat_text("Stamina", _vitals.get_maximum_stamina(), float(effect["stamina"]), is_active) # Preview the effective stamina maximum used by movement and carrying capacity.
     var mana_text: String = _consumable_stat_text("Mana", _vitals.get_maximum_mana(), float(effect["mana"]), is_active) # Preview the effective mana maximum available after this item's bonus.
-    var instruction: String = "Already Active. Another Serving Refreshes The Duration Without Adding Another Boost." if is_active else "Double-Click Or Press Enter To Eat." # Distinguish timer refresh from adding a new distinct bonus.
+    var instruction: String = "Already Active. Another Serving Refreshes The Duration Without Adding Another Boost." if is_active else OddityManifest.prompt("Press A To Eat.", "Double-Click Or Press Enter To Eat.") # Distinguish timer refresh from adding a new distinct bonus.
     return "%s\n%s\n%s\nDuration: %d Minutes.\n%s" % [health_text, stamina_text, mana_text, int(float(effect["duration"]) / 60.0), instruction] # Keep each actual stat change and its temporary duration readable on separate lines.
 
 func _consumable_stat_text(title: String, current_maximum: float, bonus: float, is_active: bool) -> String: # Format an item bonus without implying that repeat servings stack.
@@ -250,3 +253,7 @@ func _input(event: InputEvent) -> void:
     if _is_open and event.is_action_pressed("Button_A") and get_viewport().gui_get_focus_owner() == _item_tree:
         _on_item_activated()
         get_viewport().set_input_as_handled()
+
+func refresh_prompts() -> void: # Rewrites the close hint and row instructions in the selected prompt family.
+    $InventoryPanel/ContentMargin/Layout/Header/CloseHint.text = OddityManifest.prompt("Y / B TO CLOSE", "F / ESC TO CLOSE")
+    if _inventory != null: _refresh_inventory()

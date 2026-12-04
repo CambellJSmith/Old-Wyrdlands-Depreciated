@@ -67,8 +67,8 @@ func run() -> void:
     var settings: Control = load("res://application/ui/main_menu/settings_panel.tscn").instantiate()
     root.add_child(settings)
     settings.present()
-    assert(settings.get_node("Layout/ControllerSensitivity").value == MenuSettings.controller_sensitivity)
-    assert(settings.get_node("Layout/ControllerDeadzone").value == MenuSettings.controller_deadzone)
+    assert(settings.get_node("Layout/Scroll/Rows/ControllerSensitivity").value == MenuSettings.controller_sensitivity)
+    assert(settings.get_node("Layout/Scroll/Rows/ControllerDeadzone").value == MenuSettings.controller_deadzone)
     await process_frame
     assert(settings.get_combined_minimum_size().y <= 600)
     settings.queue_free()

@@ -35,6 +35,7 @@ func apply(id: StringName, power: float, duration: float, source: Node3D) -> boo
     effect.remaining = maxf(effect.remaining, minf(duration, 60.0)) # Refresh lifetime without shortening a stronger existing status.
     _effects[id] = effect # Store only one active instance of this kind.
     _revision += 1 # Notify status UI and persistence of a changed application.
+    if _actor is FirstPersonPlayer and id in MagicEffectRules.HARMFUL: OddityHaptics.pattern([[0.6, 0.2, 0.08], [0.0, 0.0, 0.05], [0.45, 0.15, 0.08], [0.0, 0.0, 0.05], [0.25, 0.1, 0.1]]) # A curse takes hold.
     _wake() # Enable actor-local simulation only while needed.
     return true # Report a valid refreshed or new status.
 

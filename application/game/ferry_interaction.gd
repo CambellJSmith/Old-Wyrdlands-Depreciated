@@ -30,7 +30,7 @@ func _process(_delta: float):
         return
     var target := _target()
     if target.is_empty(): return
-    prompt.text = "[E / X] Board boat"
+    prompt.text = OddityManifest.interact_prompt("Board boat")
     prompt.show()
 
 func _unhandled_input(event: InputEvent):

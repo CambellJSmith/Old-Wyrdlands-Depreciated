@@ -22,7 +22,9 @@ func _process(delta: float) -> void:
     if _cooldown > 0: return
     if active != null:
         var point := active.to_local(_player.global_position)
-        if point.z > 109 and absf(point.x) < 4.5: leave()
+        if point.z > 109 and absf(point.x) < 4.5:
+            _gate_rumble()
+            leave()
         return
     if get_parent().get_node("BuildingInteriors").get("_active_room") != null: return
     if get_parent().get_node("DungeonSystem").get("_active_dungeon") != null: return
@@ -34,8 +36,12 @@ func _process(delta: float) -> void:
             var gate: Vector3 = child.get_meta("city_gate")
             var point: Vector3 = child.to_local(_player.global_position)
             if absf(point.x) < 3.8 and absf(point.z-gate.z) < 4.5 and absf(point.y-gate.y) < 3:
+                _gate_rumble()
                 enter(root.get_meta("definition"),key,child.to_global(gate+Vector3(0,.5,13)))
                 return
+
+func _gate_rumble() -> void:
+    OddityHaptics.pattern([[0.2, 0.6, 0.18], [0.1, 0.3, 0.2], [0.25, 0.75, 0.16]]) # Passing the great gate.
 
 func enter(definition: Dictionary, city_cell: Vector2i, exterior_exit: Vector3, saved: Dictionary = {}) -> void:
     if busy or active != null: return

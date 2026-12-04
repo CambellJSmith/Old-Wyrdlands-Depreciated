@@ -116,9 +116,11 @@ func _try_interact_with_door() -> bool: # Casts a short ray from the active came
     if loading != null: await loading.begin("Entering cave…" if door.is_exterior() else "Leaving cave…")
     if door.is_exterior(): # Detects an overworld endpoint that should enter its shared deterministic interior.
         var entered = _enter_dungeon(door.get_pair_id(), door.get_endpoint()) # Generates or reconstructs the pair's interior and places the player at the matching inside door.
+        if entered: OddityHaptics.pattern([[0.2, 0.7, 0.16], [0.05, 0.25, 0.2], [0.35, 0.85, 0.14]]) # Heavy cave door.
         if loading != null: loading.finish()
         return entered
     var exited = _exit_dungeon(door.get_pair_id(), door.get_endpoint()) # Returns through the matching side of the currently active pair to its exact exterior endpoint.
+    if exited: OddityHaptics.pattern([[0.2, 0.7, 0.16], [0.05, 0.25, 0.2], [0.35, 0.85, 0.14]])
     if loading != null: loading.finish()
     return exited
 

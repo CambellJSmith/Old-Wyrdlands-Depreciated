@@ -3,6 +3,7 @@ class_name WayshrineInteraction
 @onready var player: FirstPersonPlayer = $"../DynamicEntities/Player"
 @onready var terrain: InfiniteTerrain = $"../World/Terrain"
 @onready var streamer: WayshrineStreamer = $"../World/Wayshrines"
+var _close_button: Button
 var _source: Wayshrine
 var _shade: ColorRect
 var _panel: PanelContainer
@@ -68,10 +69,12 @@ func _ready():
     _travel_button.pressed.connect(_travel_selected)
     buttons.add_child(_travel_button)
     var close = Button.new()
-    close.text = "Close [Esc / E]"
+    _close_button = close
     close.pressed.connect(close_menu)
     buttons.add_child(close)
     _shade.hide()
+    add_to_group(OddityManifest.PROMPT_GROUP)
+    refresh_prompts()
 func _process(_delta):
     # Timing scopes are inactive until a console recording begins.
     if not RuntimeProfiler.recording:
@@ -87,16 +90,19 @@ func _profile__process(_delta):
         _panel.size = Vector2(minf(680,viewport.x-32),minf(480,viewport.y-32))
         _panel.position = (viewport-_panel.size)*.5
         _prompt.hide()
-        if _travelling: return
+        if _travelling:
+            var shimmer: float = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012)
+            OddityHaptics.texture(&"shrine", 0.15 + 0.25 * shimmer, 0.1 + 0.15 * (1.0 - shimmer))
+            return
         if not _source_valid(): close_menu()
         return
     var shrine = _ray_target() if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and player.is_physics_processing() and not player.get_health_state().is_dead() else null
     _prompt.visible = shrine != null
     if shrine != null:
-        _prompt.text = "[E / X] "+("Travel · " if WayshrineRegistry.is_activated(shrine.definition.id) else "Activate · ")+shrine.definition.title
+        _prompt.text = OddityManifest.interact_prompt(("Travel · " if WayshrineRegistry.is_activated(shrine.definition.id) else "Activate · ")+shrine.definition.title)
 func _input(event: InputEvent):
     if event is InputEventKey and event.echo: return
-    if _shade.visible and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("Interact") or event.is_action_pressed("Inventory")):
+    if _shade.visible and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("Button_Start") or event.is_action_pressed("Interact") or event.is_action_pressed("Inventory")):
         if not _travelling: close_menu()
         get_viewport().set_input_as_handled()
 func _unhandled_input(event: InputEvent):
@@ -140,6 +146,8 @@ func open_shrine(shrine: Wayshrine) -> bool:
     if _list.item_count > 0:
         _list.select(0)
         _travel_button.disabled = false
+    if discovered: OddityHaptics.pattern([[0.15, 0.1, 0.15], [0.3, 0.25, 0.15], [0.5, 0.45, 0.18], [0.85, 0.7, 0.3], [0.25, 0.15, 0.25]]) # The shrine wakes.
+    else: OddityHaptics.pulse(0.3, 0.2, 0.12)
     _shade.show()
     player.set_gameplay_input_enabled(false)
     _list.grab_focus()
@@ -196,4 +204,7 @@ func travel_to(id: Vector2i) -> bool:
     await get_tree().physics_frame
     player.set_physics_process(true)
     _travelling = false
+    if safe: OddityHaptics.pulse(0.6, 0.8, 0.22) # Arrival.
     return safe
+func refresh_prompts() -> void:
+    _close_button.text = OddityManifest.prompt("Close [B]", "Close [Esc / E]")

@@ -1,6 +1,7 @@
 extends CharacterBody3D
 class_name FirstPersonPlayer
 
+const PLAYER_HAPTICS: GDScript = preload("res://actors/player/player_haptics.gd")
 const WALK_SPEED: float = 7.5
 const SPRINT_SPEED: float = 12.0
 const GROUND_ACCELERATION: float = 38.0
@@ -67,6 +68,9 @@ func _ready() -> void:
     _initial_collision_mask = collision_mask
     _initial_motion_mode = motion_mode
     Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+    var haptics: Node = PLAYER_HAPTICS.new() # Composes body vibration beside the other player services.
+    haptics.name = "Haptics"
+    add_child(haptics)
 
 func initialize_environment(terrain: InfiniteTerrain) -> void:
     _terrain = terrain
@@ -269,6 +273,7 @@ func _apply_vertical_movement(delta: float) -> void:
             velocity.y = 0.0
         if _gameplay_input_enabled and (sneaking == null or not sneaking.crouched) and Input.is_action_just_pressed("Button_A") and _consume_stamina_amount(JUMP_STAMINA_COST):
             velocity.y = JUMP_VELOCITY
+            OddityHaptics.pulse(0.35, 0.2, 0.07)
             if stealth != null: stealth.emit_noise(10.0)
         return
     velocity.y -= _gravity * delta
@@ -409,3 +414,4 @@ func receive_equipment_hit(hit: EquipmentHit) -> void: # Route weapon and spell 
     if hit == null: return
     var applied: float = _vitals.apply_damage(hit.damage) # Preserve shared health modifiers and ordinary regeneration delay.
     if applied > 0.0: NpcRelationships.damage_received(self,hit.source,applied)
+    elif hit.damage > 0.0 and not get_health_state().is_dead() and not get_health_state().is_infinite_health_enabled(): OddityHaptics.pulse(0.7, 0.1, 0.07) # A ward soaked the blow.

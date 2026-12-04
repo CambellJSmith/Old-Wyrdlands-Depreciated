@@ -94,6 +94,7 @@ func _assign_shadow() -> void:
 
 func _begin_defense() -> bool:
     if not state().defend(): return false
+    OddityHaptics.pattern([[0.2, 0.8, 0.2], [0.0, 0.0, 0.15], [0.2, 0.8, 0.2]], -1, true) # War drums.
     if is_instance_valid(_interiors._household_residents):
         for saved: Dictionary in _interiors._household_residents._residents:
             var guard: Villager = saved.actor as Villager
@@ -236,7 +237,9 @@ func _spawn_fighter(key: String, model: int, role_value: String, seed_value: int
     return fighter
 
 func _zombie_died(index: int) -> void:
-    if state().mark_dead(index): _sync_marker()
+    if state().mark_dead(index):
+        if state().stage == RoyalPermissionState.Stage.VICTORY: OddityHaptics.pattern([[0.4, 0.4, 0.12], [0.0, 0.0, 0.07], [0.5, 0.5, 0.12], [0.0, 0.0, 0.07], [0.9, 0.9, 0.45]]) # The city is saved.
+        _sync_marker()
 
 func _victory_report() -> void:
     if is_instance_valid(_reporter) and _reporter.health.is_dead():

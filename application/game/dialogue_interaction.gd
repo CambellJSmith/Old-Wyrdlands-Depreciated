@@ -35,6 +35,8 @@ var _opening_line: String = "" # Restore the opening reply when returning to roo
 var _cycle: DayNightCycle # Read the clock without repeatedly searching groups.
 
 func _ready() -> void: # Connect presentation to conversation state once.
+    add_to_group(OddityManifest.PROMPT_GROUP) # Refreshes visible prompts when the prompt choice changes.
+    refresh_prompts() # Shows the selected prompt family before first use.
     _cycle = get_tree().get_first_node_in_group(DayNightCycle.GROUP_NAME) as DayNightCycle # Resolve the optional world clock.
     _menu.topic_selected.connect(_speak) # Handle player-authored topic choices.
     _menu.branch_back_requested.connect(_back_subject) # Restore a previous casual subject without closing dialogue.
@@ -70,7 +72,7 @@ func _unhandled_input(event: InputEvent) -> void: # Open dialogue only when earl
 func _input(event: InputEvent) -> void: # Handle conversation-only controls before gameplay input dispatch.
     if _context.is_empty() or (event is InputEventKey and event.echo): # Ignore input outside an active conversation or from repetition.
         return # Leave ordinary gameplay input routing unchanged.
-    if event.is_action_pressed("ui_cancel") or event.is_action_pressed("Button_B") or event.is_action_pressed("Interact") or event.is_action_pressed("Inventory"): # Support the mapped conversation exit controls.
+    if event.is_action_pressed("ui_cancel") or event.is_action_pressed("Button_B") or event.is_action_pressed("Button_Start") or event.is_action_pressed("Interact") or event.is_action_pressed("Inventory"): # Support the mapped conversation exit controls.
         if (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and not _housing_quote.is_empty():
             _leave_housing()
         elif (event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel")) and _shopping:
@@ -410,6 +412,7 @@ func _resolve_bounty(accepted: bool) -> void: # Accept or collect against the ac
         _menu.show_response(str(outcome.message)) # Explain the unchanged outcome while retaining refusal controls.
         return # Pay no unsafe or duplicate reward.
     _bounty_definition.clear() # Consume temporary consent ownership after a successful action.
+    _deal_rumble()
     _menu.present_encounter_result(str(outcome.message)) # Confirm the marked hunt or exact reward before goodbye.
 
 func _open_wizard_lesson() -> void: # Present one stable paid lesson while retaining ordinary conversation ownership.
@@ -446,6 +449,7 @@ func _resolve_wizard_lesson(accepted: bool) -> void: # Settle wizard teaching se
         return # Keep the player in control of the pending decision.
     var success_text: String = str(_wizard_lesson_definition.get("success", outcome.message)) # Preserve the authored teaching completion line before clearing temporary state.
     _wizard_lesson_definition.clear() # Make stale acceptance impossible after irreversible learning succeeds.
+    OddityHaptics.pattern([[0.2, 0.0, 0.1], [0.35, 0.1, 0.1], [0.55, 0.2, 0.12], [0.8, 0.45, 0.22]], -1, true) # A lesson takes.
     _menu.present_encounter_result(success_text) # Confirm permanent learning before the player dismisses the conversation.
 
 func _housing_city() -> CitySpace:
@@ -478,6 +482,7 @@ func _resolve_housing(accepted: bool) -> void:
         _menu.show_response(String(result.message))
         return
     _housing_quote.clear()
+    OddityHaptics.pattern([[0.4, 0.5, 0.12], [0.0, 0.0, 0.06], [0.5, 0.6, 0.12], [0.0, 0.0, 0.06], [0.8, 0.9, 0.3]], -1, true) # A home changes hands.
     _menu.present_encounter_result(String(result.message))
 
 func _show_shop(message: String = "Choose Something From My Wares.") -> void:
@@ -501,8 +506,13 @@ func _resolve_shop(accepted: bool) -> void:
         _show_shop()
         return
     var outcome: Dictionary = ShopService.buy(_speaker, _player.get_node("PlayerInventory") as PlayerInventory, _shop_quote)
-    if outcome.success: _show_shop(String(outcome.message))
+    if outcome.success:
+        _deal_rumble()
+        _show_shop(String(outcome.message))
     else: _menu.show_response(String(outcome.message))
+
+func _deal_rumble() -> void: # Coins and goods landing in the pack.
+    OddityHaptics.pattern([[0.6, 0.0, 0.04], [0.0, 0.0, 0.04], [0.45, 0.0, 0.04], [0.0, 0.0, 0.04], [0.55, 0.3, 0.09]], -1, true)
 
 func _resolve_encounter(accepted: bool) -> void: # Apply explicit consent exactly once before releasing or continuing the conversation.
     if not _housing_quote.is_empty():
@@ -535,9 +545,14 @@ func _resolve_encounter(accepted: bool) -> void: # Apply explicit consent exactl
         _menu.show_response(outcome.message) # Explain missing payment, stock or carrying capacity in the actual menu.
         return # Allow a peaceful refusal or a later valid retry.
     if outcome.get("hostile", false): # Resume accepted battle challenges immediately.
+        OddityHaptics.pulse(0.5, 0.8, 0.3, -1, true)
         _encounter_definition.clear() # Suppress the ordinary-close refusal callback during explicit battle resolution.
         close_dialogue() # Restore gameplay before the hostile actor's next combat update.
         encounter_resolved.emit(npc, true) # Report the accepted battle once to the director.
         return # Avoid holding an already hostile actor behind a confirmation screen.
     _encounter_accepted = true # Keep a successful friendly transaction immune to repeated button presses.
+    _deal_rumble()
     _menu.present_encounter_result(str(_encounter_definition.get("success", outcome.message))) # Show the authored result or factual local information before goodbye.
+
+func refresh_prompts() -> void: # Rewrites the talk hint in the selected prompt family.
+    _prompt.text = OddityManifest.interact_prompt("Talk")

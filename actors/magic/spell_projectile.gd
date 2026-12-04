@@ -58,9 +58,26 @@ func _impact(source: Node3D) -> void: # Resolve the closest physical blocker and
     var position: Vector3 = _sweep.get_collision_point(index) # Preserve physical impact coordinates.
     var target: Node3D = MagicImpact.actor_from(_sweep.get_collider(index)) # Resolve a living actor only if the blocker belongs to one.
     if target == null and _spell.get_effect() == &"blast": MagicArea.burst(_spell, source, position - _direction * 0.15) # Burst on scenery from the exposed side of the actual contact surface.
+    _impact_rumble(source, target, position)
     if target != null and target != source: MagicImpact.apply(_spell, target, source, position) # Attribute interception and effects to the actor actually struck.
     if get_parent() is MagicProjectileWorld: (get_parent() as MagicProjectileWorld).pulse(position, _spell.get_colour()) # Display bounded impact feedback in the same coordinate space.
     _expire() # Consume delivery even when the blocker is ordinary scenery.
+
+func _impact_rumble(source: Node3D, target: Node3D, point: Vector3) -> void: # Only the player's own hits and nearby explosions are felt.
+    var player: Node3D = get_tree().get_first_node_in_group("player") as Node3D
+    if player == null: return
+    var distance: float = player.global_position.distance_to(point)
+    if _spell.get_effect() == &"blast":
+        var reach: float = maxf(_spell.get_power() * 3.0, 14.0)
+        if distance < reach:
+            var near: float = 1.0 - distance / reach
+            OddityHaptics.pattern([[0.4 + 0.6 * near, 0.4 + 0.6 * near, 0.14], [0.2 + 0.3 * near, 0.2 + 0.6 * near, 0.2], [0.1 * near, 0.35 * near, 0.2]])
+    elif source != player: return
+    elif target != null and target != player:
+        var health: HealthState = MagicImpact.health_of(target)
+        if health != null and not health.is_dead(): OddityHaptics.pulse(0.55, 0.2 + clampf(_spell.get_damage() / 50.0, 0.0, 0.6), 0.11)
+    elif distance < 30.0:
+        OddityHaptics.pulse(0.22 * (1.0 - distance / 30.0) + 0.05, 0.1 * (1.0 - distance / 30.0), 0.06)
 
 func _expire() -> void: # End collision work immediately before deferred node removal.
     _spent = true # Make duplicate callback attempts inert.

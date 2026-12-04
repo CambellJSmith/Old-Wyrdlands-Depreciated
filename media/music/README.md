@@ -66,8 +66,8 @@ landmarks and eligible nearby hostiles participate.
 Priority: death, siege, combat, victory, suspicion, dungeon, building interior, city,
 water travel, landmarks, biome/elevation, temperate night, temperate day. Every cue
 is referenced by `music_library.gd` so exported builds retain the assets. The existing
-Music slider and mute preference control the entire score. The bus keeps its existing
-`Menu Music` identifier to preserve settings compatibility.
+Music slider and mute preference control the entire score. The score plays on the
+shared Oddity `Music` bus.
 
 See the [arrangement listening guide](ARRANGEMENTS.md) for chorus and bridge timestamps
 for all 24 tracks.

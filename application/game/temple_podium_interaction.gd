@@ -11,7 +11,7 @@ var _elapsed: float = 0.0
 func _ready() -> void:
     layer = 12
     _prompt = Label.new()
-    _prompt.text = "[E / X] Awaken Temple Podium"
+    _prompt.text = "Awaken Temple Podium"
     _prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     _prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
     _prompt.add_theme_font_size_override("font_size", 20)
@@ -36,7 +36,7 @@ func _process(delta: float) -> void:
     _elapsed = 0.0
     var podium: TemplePodium = _target()
     _prompt.visible = podium != null
-    if podium != null: _prompt.text = "[E / X] Listen To Cambell" if _awakening.can_commune(podium) else "[E / X] Awaken Temple Podium"
+    if podium != null: _prompt.text = OddityManifest.interact_prompt("Listen To Cambell" if _awakening.can_commune(podium) else "Awaken Temple Podium")
 
 func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventKey and (event as InputEventKey).echo: return
@@ -44,6 +44,7 @@ func _unhandled_input(event: InputEvent) -> void:
     var podium: TemplePodium = _target()
     if podium == null: return
     if _beacons.activate(podium) or _awakening.commune(podium):
+        OddityHaptics.pattern([[0.1, 0.3, 0.2], [0.2, 0.5, 0.2], [0.4, 0.75, 0.2], [0.9, 1.0, 0.45], [0.3, 0.4, 0.35]], -1, true) # The beam erupts.
         _prompt.hide()
         get_viewport().set_input_as_handled()
 

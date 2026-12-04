@@ -127,12 +127,14 @@ func request_cast(id: StringName, target: Node3D = null) -> bool: # Begin one sh
     _cast_space = get_space() # Remember the original physical coordinate space.
     _message = "Casting %s" % spell.get_title() # Explain the visible preparation state.
     wake() # Enable actor-local simulation only for this active preparation.
+    if _vitals != null: OddityHaptics.pulse(0.22, 0.0, 0.045)
     return true # Report accepted preparation rather than pretending impact already occurred.
 
 func cancel_cast() -> void: # Interrupt preparation without spending mana for an undelivered spell.
     if _channel.is_active(): # End held growth without deleting the already accepted physical stone.
         _cooldown = maxf(_cooldown, _channel.get_spell().get_cooldown()) # Begin normal casting recovery only after channel completion.
         _channel.stop() # Retain completed stone while releasing active growth ownership.
+        if _vitals != null and _actor.is_inside_tree() and _actor.is_physics_processing(): OddityHaptics.pulse(0.25, 0.6, 0.16) # The raised stone settles.
         wake() # Advance accepted cast recovery after the channel releases.
     _clear_preparation() # Discard any undelivered preparation without spending its mana.
 
@@ -172,6 +174,9 @@ func _physics_process(delta: float) -> void: # Advance only active casting, reso
             cancel_cast() # Clear the unfinished shared cast.
         else: # Continue preparation only while its actor and space remain valid.
             _cast_remaining -= delta # Advance the current preparation duration.
+            if _vitals != null: # Gathering power rises under the player's hands.
+                var charge: float = 1.0 - clampf(_cast_remaining / maxf(_pending.get_cast_time(), 0.01), 0.0, 1.0)
+                OddityHaptics.texture(&"cast", 0.1 + 0.45 * charge, 0.03 + 0.22 * charge)
             if _cast_remaining <= 0.0: _release() # Deliver through the shared effect or projectile pipeline.
     _persist_elapsed += delta # Bound refreshed NPC primitive snapshots while active work is occurring.
     if _persist_elapsed >= 0.5: # Refresh persistence without allocating a full snapshot each physics frame.
@@ -193,6 +198,7 @@ func _advance_channel(delta: float) -> void: # Revalidate a held cast and charge
         return # Spend no mana for denied growth.
     if not protected_mana: _set_mana(get_mana() - grown * BoulderSpellChannel.MANA_PER_SECOND) # Charge only accepted additional height through actual player vitals.
     _regen_delay = MANA_REGEN_DELAY # Prevent ordinary mana recovery from offsetting sustained casting costs.
+    OddityHaptics.texture(&"boulder", 0.2, 0.3 + 0.4 * clampf(_channel._boulder.get_height() / SpellBoulder.MAXIMUM_HEIGHT, 0.0, 1.0)) # Grinding stone grows heavier.
     _message = "Raising Boulder" # Keep the player's compact cast feedback accurate during held growth.
     if not protected_mana and get_mana() <= 0.000001: cancel_cast() # End the channel immediately after consuming its final affordable fraction.
 
@@ -226,7 +232,10 @@ func _release() -> void: # Deliver a prepared spell atomically after final avail
         _cooldown = 0.0 if spell.is_channelled() else spell.get_cooldown() # Keep the held channel exclusive and start its recovery when growth ends.
         _regen_delay = MANA_REGEN_DELAY # Delay resource recovery after the completed cast.
         _message = spell.get_title() # Confirm the ability that was actually delivered.
-    else: _message = "Spell Could Not Be Released" # Explain obstruction, changed targets or a full projectile budget.
+        if _vitals != null: _cast_rumble(spell)
+    else:
+        _message = "Spell Could Not Be Released" # Explain obstruction, changed targets or a full projectile budget.
+        if _vitals != null: _fizzle_rumble()
     _clear_preparation() # Release windup references while retaining an accepted held construct channel.
     _persist() # Preserve the completed cast's resources and effects immediately.
 
@@ -309,7 +318,18 @@ func _update_processing() -> void: # Remove idle full-resource actors from per-f
 
 func _reject(message: String) -> bool: # Provide concrete cast failure feedback without resource mutations.
     _message = message # Retain actor-local failure details for the player's HUD.
+    if _vitals != null: _fizzle_rumble()
     return false # Report rejected preparation consistently.
+
+func _cast_rumble(spell: SpellDefinition) -> void: # Release kick scaled by the spell's mana weight.
+    var power: float = clampf(spell.get_cost() / 50.0, 0.0, 1.0)
+    if spell.is_channelled(): OddityHaptics.pulse(0.4, 0.8, 0.2)
+    elif spell.get_effect() == &"nova": OddityHaptics.pattern([[1.0, 0.7, 0.1], [0.7, 1.0, 0.2], [0.35, 0.5, 0.2]])
+    elif spell.get_delivery() == SpellDefinition.Delivery.PROJECTILE: OddityHaptics.pulse(0.45 + 0.35 * power, 0.25 + 0.55 * power, 0.09 + 0.13 * power)
+    else: OddityHaptics.pattern([[0.2, 0.05, 0.08], [0.4 + 0.2 * power, 0.15, 0.1], [0.6, 0.2 + 0.2 * power, 0.1], [0.2, 0.0, 0.12]])
+
+func _fizzle_rumble() -> void:
+    OddityHaptics.pattern([[0.4, 0.0, 0.04], [0.0, 0.0, 0.05], [0.4, 0.0, 0.04]])
 
 func _on_death() -> void: # Interrupt shared casting immediately when authoritative health dies.
     cancel_cast() # Discard an unfinished spell without charging its resource cost.

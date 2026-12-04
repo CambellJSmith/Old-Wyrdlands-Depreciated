@@ -24,13 +24,19 @@ func _unhandled_input(event: InputEvent) -> void:
         var camera: Camera3D = _player.get_view_camera() # Resolve the actual first-person interaction direction.
         var facing_exit: bool = camera != null and (-camera.global_basis.z).dot((exit + Vector3.UP * 0.45 - camera.global_position).normalized()) > 0.6 # Require looking toward the exit instead of intercepting container interactions from the doorway.
         if facing_exit and _active_room.to_local(_player.global_position).y < 0.75 and _player.global_position.distance_to(exit) <= 2.0: # Leave only at the exit so room containers can use the same interaction action.
+            _door_rumble()
             _leave_room() # Restore the correct exterior through existing travel ownership.
             get_viewport().set_input_as_handled() # Keep exit activation away from loot and other interactions.
         return # Leave ordinary room interactions available away from the exit.
     var building := _nearest_building()
     if building != null:
+        if CityHousing.locked(building): OddityHaptics.pattern([[0.5, 0.2, 0.05], [0.0, 0.0, 0.06], [0.5, 0.2, 0.05]]) # Rattling a locked handle.
+        elif not _busy: _door_rumble()
         _enter_room(building)
         get_viewport().set_input_as_handled()
+
+func _door_rumble() -> void:
+    OddityHaptics.pattern([[0.45, 0.15, 0.05], [0.08, 0.15, 0.12], [0.2, 0.55, 0.09]]) # Latch, swing and thud.
 
 func _nearest_building() -> Node3D:
     var best: Node3D

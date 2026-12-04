@@ -51,5 +51,6 @@ func _process(_delta: float) -> void: # Updates underwater visibility, refractio
         return # Avoids parameter updates while the effect is invisible.
     var camera_depth: float = maxf(water_level - camera_world_position.y, 0.0) # Measures current depth below the local water surface in world metres.
     var depth_factor: float = clampf(camera_depth / FULL_DISTORTION_DEPTH_DISTANCE, 0.0, 1.0) # Converts shallow depth into the bounded refraction-strength range.
+    _material.set_shader_parameter("motion", 0.0 if bool(OddityManifest.settings.get("reduce_motion", false)) else 1.0) # Applies reduced motion live.
     _material.set_shader_parameter("camera_depth", camera_depth) # Drives wavelength-dependent light extinction and the final fade to black.
     _material.set_shader_parameter("depth_factor", depth_factor) # Strengthens wobble and peripheral darkening before they saturate at moderate depth.

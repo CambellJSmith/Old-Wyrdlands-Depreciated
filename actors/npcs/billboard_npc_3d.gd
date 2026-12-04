@@ -31,7 +31,9 @@ var health: DamageableHealth
 func get_health_component() -> DamageableHealth: return health
 func receive_equipment_hit(hit: EquipmentHit):
     if hit == null or health == null: return
-    NpcRelationships.damage_received(self,hit.source,health.apply_damage(hit.damage))
+    var applied: float = health.apply_damage(hit.damage)
+    NpcRelationships.damage_received(self,hit.source,applied)
+    if applied > 0.0 and health.is_dead() and hit.source is FirstPersonPlayer: OddityHaptics.pattern([[0.8, 0.8, 0.12], [0.0, 0.0, 0.06], [0.2, 0.55, 0.18]])
 
 func _ready() -> void: # Registers the NPC and validates that its scene obeys the billboard-only character presentation contract.
     var key := social_id if not social_id.is_empty() else "billboard:%s:%s"%[scene_file_path,get_path()]

@@ -18,6 +18,9 @@ var _credits_scroll: float = 0.0 # Retains fractional scroll progress independen
 var _transitioning: bool = false # Prevents duplicate scene changes from repeated activation.
 
 func _ready() -> void: # Initializes local menu ownership and scans saves without starting the world.
+    add_to_group(OddityManifest.PROMPT_GROUP) # Refreshes visible prompts when the prompt choice changes.
+    refresh_prompts() # Shows the selected prompt family before first use.
+    _confirmation.window_input.connect(_dialog_input) # Lets a controller accept the suggested playthrough name.
     get_tree().paused = false # Recovers from returning out of a paused game.
     get_tree().auto_accept_quit = false # Routes window closure through the menu confirmation.
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE # Gives mouse users immediate access to native controls.
@@ -54,7 +57,7 @@ func _process(delta: float) -> void: # Polls only pending work and active credit
         WorkerThreadPool.wait_for_task_completion(_task) # Joins the task before consuming its buffers.
         _task = -1 # Releases the completed worker identity.
         _catalogue_ready() # Publishes actual saved-game availability.
-    if _credits.visible: # Limits attribution animation to its visible child screen.
+    if _credits.visible and not bool(OddityManifest.settings.get("reduce_motion", false)): # Limits attribution animation to its visible child screen.
         var scroll: ScrollContainer = $Credits/Panel/Layout/Scroll # Resolves the native credits scrolling container.
         _credits_scroll += delta * 32.0 # Advances attribution at a stable rate across display refresh rates.
         if _credits_scroll >= 1.0: # Applies only completed pixel increments to the native scroll container.
@@ -192,3 +195,13 @@ func _notification(what: int) -> void: # Confirms window closure while no world 
 
 func _exit_tree() -> void: # Joins private catalogue work before releasing the menu owner.
     if _task >= 0: WorkerThreadPool.wait_for_task_completion(_task) # Prevents a detached job from outliving its owner.
+
+func refresh_prompts() -> void: # Applies the prompt family and motion preference to the title screen.
+    $Hints.text = OddityManifest.prompt("Left Stick  Navigate     A  Select     B  Back", "W / S Or Arrows  Navigate     Enter / Space  Select     Esc  Back")
+    ($Background.material as ShaderMaterial).set_shader_parameter("motion", 0.0 if bool(OddityManifest.settings.get("reduce_motion", false)) else 1.0)
+
+func _dialog_input(event: InputEvent) -> void: # Confirms new-playthrough setup while the name field holds controller focus.
+    if _pending == "new" and _name_field.has_focus() and event is InputEventJoypadButton and event.is_action_pressed("Button_A"):
+        _confirmation.set_input_as_handled()
+        _confirmation.hide()
+        _confirmed()

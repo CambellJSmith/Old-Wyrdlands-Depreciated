@@ -3,119 +3,354 @@
 [ext_resource type="Script" path="res://application/ui/main_menu/settings_panel.gd" id="script"]
 
 [node name="Settings" type="PanelContainer"]
-script = ExtResource("script")
 custom_minimum_size = Vector2(600, 590)
+script = ExtResource("script")
 
 [node name="Layout" type="VBoxContainer" parent="."]
 layout_mode = 2
 theme_override_constants/separation = 4
 
 [node name="Title" type="Label" parent="Layout"]
-text = "Settings"
 layout_mode = 2
 theme_override_font_sizes/font_size = 30
+text = "Settings"
 
-[node name="SensitivityLabel" type="Label" parent="Layout"]
-theme_override_font_sizes/font_size = 16
-text = "Look Sensitivity"
+[node name="Scroll" type="ScrollContainer" parent="Layout"]
 layout_mode = 2
+custom_minimum_size = Vector2(540, 390)
+size_flags_vertical = 3
+follow_focus = true
+horizontal_scroll_mode = 0
 
-[node name="Sensitivity" type="HSlider" parent="Layout"]
+[node name="Rows" type="VBoxContainer" parent="Layout/Scroll"]
 layout_mode = 2
-min_value = 0.2
-max_value = 3
-step = 0.1
-custom_minimum_size = Vector2(500, 18)
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
 
-
-[node name="ControllerSensitivityLabel" type="Label" parent="Layout"]
+[node name="DisplayHeading" type="Label" parent="Layout/Scroll/Rows"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+text = "Display"
 
-[node name="ControllerSensitivity" type="HSlider" parent="Layout"]
-layout_mode = 2
-min_value = 0.2
-max_value = 3
-step = 0.1
-
-[node name="ControllerDeadzoneLabel" type="Label" parent="Layout"]
+[node name="DisplayModeLabel" type="Label" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
+text = "Display Mode"
 
-[node name="ControllerDeadzone" type="HSlider" parent="Layout"]
+[node name="DisplayMode" type="OptionButton" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
 layout_mode = 2
-min_value = 0.05
-max_value = 0.4
-step = 0.01
-
-[node name="Invert" type="CheckButton" parent="Layout"]
 theme_override_font_sizes/font_size = 16
-layout_mode = 2
-text = "Invert Vertical Look"
 
-[node name="Autosave" type="CheckButton" parent="Layout"]
+[node name="ResolutionLabel" type="Label" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
 theme_override_font_sizes/font_size = 16
-layout_mode = 2
-text = "Enable Autosaves"
+text = "Window Resolution"
 
-[node name="IntervalLabel" type="Label" parent="Layout"]
+[node name="Resolution" type="OptionButton" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
 theme_override_font_sizes/font_size = 16
-text = "Autosave Interval In Seconds"
-layout_mode = 2
 
-[node name="Interval" type="HSlider" parent="Layout"]
+[node name="MonitorLabel" type="Label" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
 layout_mode = 2
-min_value = 30
-max_value = 300
-step = 30
-custom_minimum_size = Vector2(500, 18)
+theme_override_font_sizes/font_size = 16
+text = "Monitor"
 
-[node name="MasterLabel" type="Label" parent="Layout"]
+[node name="Monitor" type="OptionButton" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+
+[node name="VSync" type="CheckButton" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "VSync"
+
+[node name="FrameLimitLabel" type="Label" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Frame Rate Limit"
+
+[node name="FrameLimit" type="OptionButton" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+
+[node name="ResolutionScaleLabel" type="Label" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "3D Resolution Scale"
+
+[node name="ResolutionScale" type="HSlider" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(500, 22)
+min_value = 0.5
+max_value = 2.0
+step = 0.05
+value = 0.5
+
+[node name="BrightnessLabel" type="Label" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Brightness"
+
+[node name="Brightness" type="HSlider" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(500, 22)
+min_value = 0.5
+max_value = 1.5
+step = 0.05
+value = 0.5
+
+[node name="AudioHeading" type="Label" parent="Layout/Scroll/Rows"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+text = "Audio"
+
+[node name="MasterLabel" type="Label" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
 theme_override_font_sizes/font_size = 16
 text = "Master Volume"
-layout_mode = 2
 
-[node name="Master" type="HSlider" parent="Layout"]
+[node name="Master" type="HSlider" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
 layout_mode = 2
-min_value = 0
-max_value = 1
+custom_minimum_size = Vector2(500, 22)
+min_value = 0.0
+max_value = 1.0
 step = 0.05
-custom_minimum_size = Vector2(500, 18)
+value = 0.0
 
-[node name="MusicLabel" type="Label" parent="Layout"]
+[node name="MusicLabel" type="Label" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
 theme_override_font_sizes/font_size = 16
 text = "Music Volume"
-layout_mode = 2
 
-[node name="Music" type="HSlider" parent="Layout"]
+[node name="Music" type="HSlider" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
 layout_mode = 2
-min_value = 0
-max_value = 1
+custom_minimum_size = Vector2(500, 22)
+min_value = 0.0
+max_value = 1.0
 step = 0.05
-custom_minimum_size = Vector2(500, 18)
+value = 0.0
 
-[node name="InterfaceLabel" type="Label" parent="Layout"]
+[node name="EffectsLabel" type="Label" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
 theme_override_font_sizes/font_size = 16
-text = "Interface Volume"
-layout_mode = 2
+text = "Effects Volume"
 
-[node name="Interface" type="HSlider" parent="Layout"]
+[node name="Effects" type="HSlider" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
 layout_mode = 2
-min_value = 0
-max_value = 1
+custom_minimum_size = Vector2(500, 22)
+min_value = 0.0
+max_value = 1.0
 step = 0.05
-custom_minimum_size = Vector2(500, 18)
+value = 0.0
+
+[node name="SpeechLabel" type="Label" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Speech Volume"
+
+[node name="Speech" type="HSlider" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(500, 22)
+min_value = 0.0
+max_value = 1.0
+step = 0.05
+value = 0.0
+
+[node name="MuteUnfocused" type="CheckButton" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Mute When Unfocused"
+
+[node name="ControlsHeading" type="Label" parent="Layout/Scroll/Rows"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+text = "Controls"
+
+[node name="SensitivityLabel" type="Label" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Mouse Look"
+
+[node name="Sensitivity" type="HSlider" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(500, 22)
+min_value = 0.1
+max_value = 3.0
+step = 0.1
+value = 0.1
+
+[node name="ControllerSensitivityLabel" type="Label" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Controller Look"
+
+[node name="ControllerSensitivity" type="HSlider" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(500, 22)
+min_value = 0.1
+max_value = 3.0
+step = 0.1
+value = 0.1
+
+[node name="ControllerDeadzoneLabel" type="Label" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Controller Deadzone"
+
+[node name="ControllerDeadzone" type="HSlider" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(500, 22)
+min_value = 0.0
+max_value = 0.9
+step = 0.01
+value = 0.0
+
+[node name="Invert" type="CheckButton" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Invert Vertical Look"
+
+[node name="Vibration" type="CheckButton" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Controller Vibration"
+
+[node name="VibrationStrengthLabel" type="Label" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Vibration Strength"
+
+[node name="VibrationStrength" type="HSlider" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(500, 22)
+min_value = 0.0
+max_value = 1.0
+step = 0.05
+value = 0.0
+
+[node name="PromptsLabel" type="Label" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Button Prompts"
+
+[node name="Prompts" type="OptionButton" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+
+[node name="AccessibilityHeading" type="Label" parent="Layout/Scroll/Rows"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+text = "Accessibility"
+
+[node name="Subtitles" type="CheckButton" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Speech Subtitles"
+
+[node name="SubtitleSizeLabel" type="Label" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Subtitle Size"
+
+[node name="SubtitleSize" type="OptionButton" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+
+[node name="SoundCaptions" type="CheckButton" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Sound Captions"
+
+[node name="ReduceMotion" type="CheckButton" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Reduce Motion"
+
+[node name="FlashReduction" type="CheckButton" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Flash Reduction"
+
+[node name="PauseUnfocused" type="CheckButton" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Pause When Unfocused"
+
+[node name="GameHeading" type="Label" parent="Layout/Scroll/Rows"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+text = "Wyrdlands"
+
+[node name="Autosave" type="CheckButton" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Enable Autosaves"
+
+[node name="IntervalLabel" type="Label" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Autosave Interval"
+
+[node name="Interval" type="HSlider" parent="Layout/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(500, 22)
+min_value = 30.0
+max_value = 300.0
+step = 30.0
+value = 30.0
 
 [node name="Status" type="Label" parent="Layout"]
+layout_mode = 2
 theme_override_font_sizes/font_size = 16
-text = ""
-layout_mode = 2
-
-[node name="Apply" type="Button" parent="Layout"]
-layout_mode = 2
-custom_minimum_size = Vector2(200, 36)
-text = "Apply"
-alignment = 0
 
 [node name="Back" type="Button" parent="Layout"]
 layout_mode = 2
@@ -123,11 +358,10 @@ custom_minimum_size = Vector2(200, 36)
 text = "Back"
 alignment = 0
 
-
 [node name="ControllerGuide" type="Button" parent="Layout"]
 layout_mode = 2
-text = "Controller Bindings"
+text = "Control Bindings"
+alignment = 0
 
 [node name="Bindings" type="AcceptDialog" parent="."]
-title = "Controller Bindings"
-dialog_text = "Left stick: Move · Right stick: Look · L3: Hold Sprint\nA: Jump / Confirm · B: Crouch / Back / Swim Down · X: Interact · Y: Inventory\nC: Crouch (Keyboard) · RT: Attack · LT: Defend · D-pad Left/Right: Cycle Equipment\nD-pad Up: Spells · Down: Wait · R3: Skills · View: Map · Start: Pause\nInventory: LB/RB Categories · Map: LB/RB Zoom, R3 Center\nSkill Web: Right stick Pan · LB/RB Zoom · A Select · B Continue"
+title = "Control Bindings"

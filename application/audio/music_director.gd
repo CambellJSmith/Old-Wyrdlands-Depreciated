@@ -24,7 +24,7 @@ func _ready() -> void:
     for index in range(2):
         var deck := AudioStreamPlayer.new()
         deck.name = "ScoreDeck%d" % index
-        deck.bus = &"Menu Music"
+        deck.bus = &"Music"
         deck.volume_db = -60.0
         add_child(deck)
         _decks.append(deck)

@@ -59,6 +59,7 @@ func _spawn_attack(point: Vector3) -> bool:
         _zombies.append(actor)
         created += 1
     if created == 0: return false
+    OddityHaptics.pattern([[0.05, 0.4, 0.25], [0.15, 0.65, 0.25], [0.05, 0.3, 0.3]]) # The ground stirs as the dead rise.
     progress.wave += 1
     progress.unrest_remaining = progress.attack_interval()
     while _zombies.size() > 9:

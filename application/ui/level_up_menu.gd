@@ -86,6 +86,7 @@ func _on_stamina_pressed() -> void: # Attempts to spend one current level cost o
 func _apply_upgrade(stat: PlayerLevelingVitals.UpgradeStat) -> void: # Complete one stat choice, then hand the earned point to the constellation screen.
     if not _is_open or not _upgrade_panel.visible or _skill_screen.visible or _vitals == null or not _vitals.try_level_up(stat): # Rejects stale or invalid transactions without closing the choice unexpectedly.
         return # Leaves the panel open when no XP was spent and no resource changed.
+    OddityHaptics.pattern([[0.3, 0.3, 0.1], [0.0, 0.0, 0.05], [0.6, 0.55, 0.12], [0.0, 0.0, 0.05], [0.8, 0.8, 0.25]], -1, true)
     _upgrade_panel.hide()
     _skill_screen.present(_vitals)
 

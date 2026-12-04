@@ -34,7 +34,7 @@ func _process(_delta: float) -> void:
     var bedroll: CampBedroll = _target_bedroll()
     _prompt.visible = bedroll != null and _wait_menu != null
     if _prompt.visible:
-        _prompt.text = "[E / X] Rest"
+        _prompt.text = OddityManifest.interact_prompt("Rest")
 
 func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventKey and (event as InputEventKey).echo:

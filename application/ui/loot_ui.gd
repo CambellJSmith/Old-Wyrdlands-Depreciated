@@ -2,6 +2,7 @@ extends CanvasLayer
 class_name LootUI
 @onready var _player: FirstPersonPlayer = $"../DynamicEntities/Player"
 @onready var _inventory: PlayerInventory = $"../DynamicEntities/Player/PlayerInventory"
+var _close_button: Button
 var _target: Node3D
 var _storage: LootStorage
 var _panel: PanelContainer
@@ -51,10 +52,12 @@ func _ready():
     _message = Label.new()
     column.add_child(_message)
     var close = Button.new()
-    close.text = "Close [Esc / E]"
+    _close_button = close
     close.pressed.connect(close_loot)
     column.add_child(close)
     _panel.hide()
+    add_to_group(OddityManifest.PROMPT_GROUP)
+    refresh_prompts()
 func _input(event: InputEvent):
     if event is InputEventKey and event.echo: return
     if _panel.visible and (event.is_action_pressed("Button_L1") or event.is_action_pressed("Button_R1")):
@@ -86,6 +89,8 @@ func _collect_weapon(pickup: WeaponPickup) -> void: # Apply direct collection an
     var title: String = pickup.get_loot_title() # Retain the item title before disabling the collected world target.
     _pickup_notice = "Taken " + title if pickup.try_take(_inventory) else "Cannot Take " + title + ". Check Your Carry Weight." # Report actual collection success or preserved stock after rejection.
     _pickup_notice_until = Time.get_ticks_msec() + 2000 # Retain brief feedback after the weapon disappears.
+    if _pickup_notice.begins_with("Taken"): OddityHaptics.pattern([[0.35, 0.3, 0.07], [0.0, 0.0, 0.04], [0.55, 0.2, 0.08]])
+    else: OddityHaptics.pattern([[0.4, 0.0, 0.04], [0.0, 0.0, 0.05], [0.4, 0.0, 0.04]])
     _prompt.text = _pickup_notice # Present immediate collection feedback through the existing native control.
     _prompt.show() # Show feedback without opening a container menu.
 
@@ -115,9 +120,9 @@ func _profile__process(_delta):
         if notice_active: # Prioritize collection feedback until its short expiry.
             _prompt.text = _pickup_notice # Display the last pickup result through the existing prompt control.
         elif target is WeaponPickup: # Distinguish loose weapons from containers in interaction wording.
-            _prompt.text = "[E / X] Take " + target.get_loot_title() # Describe the direct collection action for the existing interaction binding.
+            _prompt.text = OddityManifest.interact_prompt("Take " + target.get_loot_title()) # Describe the direct collection action for the existing interaction binding.
         elif target != null: # Retain the ordinary container interaction prompt.
-            _prompt.text = "[E / X] Search " + target.get_loot_title() # Describe the unchanged container search action.
+            _prompt.text = OddityManifest.interact_prompt("Search " + target.get_loot_title()) # Describe the unchanged container search action.
 func _ray_target() -> Node3D:
     if not _player.is_physics_processing(): return null
     var camera = _player.get_view_camera()
@@ -143,10 +148,12 @@ func open_loot(target: Node3D):
     _target = target
     _storage = storage
     _panel.show()
-    _message.text = "A / Double-click: Move one · LB / RB: Contents / Inventory · Buttons: Move stack · B: Close"
+    _message.text = _controls_hint()
     _player.set_gameplay_input_enabled(false)
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     if target.has_method("set_loot_open"): target.set_loot_open(true)
+    if target is LootChest: OddityHaptics.pattern([[0.3, 0.15, 0.08], [0.08, 0.2, 0.12], [0.35, 0.55, 0.09]]) # Creaking lid and its stop.
+    else: OddityHaptics.pulse(0.25, 0.3, 0.09)
     _refresh()
     _lists[0].grab_focus()
 func close_loot():
@@ -193,4 +200,11 @@ func _move(side: int,index: int,amount: int):
         if player_vitals != null and moved_stack != null and moved_stack.get_unit_weight() >= 1.0:
             player_vitals.add_experience(minf(15.0, moved_stack.get_unit_weight() * 2.0))
     _message.text = "Items moved." if moved else "Cannot move that quantity. Check your carrying capacity."
+    if moved: OddityHaptics.pulse(0.3, 0.1 if amount == 1 else 0.3, 0.05 if amount == 1 else 0.09)
+    else: OddityHaptics.pattern([[0.4, 0.0, 0.04], [0.0, 0.0, 0.05], [0.4, 0.0, 0.04]])
     _refresh()
+func _controls_hint() -> String:
+    return OddityManifest.prompt("A: Move one · LB / RB: Contents / Inventory · Buttons: Move stack · B: Close", "Space / Double-click: Move one · R / Q: Contents / Inventory · Buttons: Move stack · Esc / E: Close")
+func refresh_prompts() -> void:
+    _close_button.text = OddityManifest.prompt("Close [B]", "Close [Esc / E]")
+    if _panel.visible: _message.text = _controls_hint()

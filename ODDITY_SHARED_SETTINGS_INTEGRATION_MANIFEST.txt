@@ -1,0 +1,771 @@
+ODDITY SHARED SETTINGS + INPUT INTEGRATION MANIFEST
+Manifest Version: 5
+Canonical Project: CambellJSmith/Oddity-Launcher
+Canonical Settings Service: src/services/shared_settings.gd
+
+PURPOSE
+=======
+This document is intended to be uploaded directly into a ChatGPT conversation while building another Oddity game.
+
+WHEN THIS FILE IS PROVIDED TO YOU AS THE IMPLEMENTING ASSISTANT:
+1. Treat this document as the authoritative Oddity shared-settings and standard-input contract.
+2. Inspect the target Godot project before changing it.
+3. Implement ALL applicable settings and input conventions described here.
+4. Do not create a separate per-game settings file for values already owned by the Oddity shared settings file.
+5. Integrate with the target project's existing architecture rather than duplicating systems that already exist.
+6. Use composition and strong typing. Do not introduce custom signals merely to distribute settings.
+7. Use current Godot 4 APIs and current Godot documentation.
+8. Preserve existing exported variables. Do not add @export unless editor exposure is genuinely required.
+9. Use the project's existing UI nodes and systems where practical. For new settings UI, author appropriate Control nodes in scenes rather than building the UI entirely in code.
+10. Do not merely load settings. Wire each applicable preference into the real game system that it controls.
+11. If a setting is genuinely not applicable to the game, leave the shared value intact and document why that game does not consume it.
+12. Follow the standard Oddity action semantics and keyboard equivalents defined below.
+13. Settings changed through a settings UI must save immediately and take effect immediately whenever the game can apply them at runtime.
+14. Before finishing, verify the implementation against the checklist at the end of this document.
+
+The goal is that all Oddity games behave like parts of one platform: changing a shared preference in Oddity Launcher changes the same preference for compatible games, the same physical controls have the same broad meaning across games, and ordinary settings changes do not require a restart or separate Apply action.
+
+
+SHARED FILE LOCATION
+====================
+Never replace this with Godot's normal project-specific user:// settings file. Every Oddity application must read the SAME per-user file.
+
+Windows:
+%APPDATA%\OddityBox\settings.cfg
+
+Windows fallback:
+%USERPROFILE%\AppData\Roaming\OddityBox\settings.cfg
+
+macOS:
+~/Library/Application Support/OddityBox/settings.cfg
+
+Linux, when XDG_CONFIG_HOME is defined:
+$XDG_CONFIG_HOME/OddityBox/settings.cfg
+
+Linux fallback:
+~/.config/OddityBox/settings.cfg
+
+Unusual-platform final fallback:
+Godot user://OddityBox/settings.cfg
+
+Use Godot ConfigFile format.
+
+
+CURRENT SHARED SCHEMA
+=====================
+[display]
+width=1280
+height=720
+display_mode="windowed"
+monitor=0
+vsync=true
+frame_limit=60
+resolution_scale=1.0
+brightness=1.0
+
+[audio]
+master_volume=1.0
+music_volume=1.0
+effects_volume=1.0
+speech_volume=1.0
+mute_when_unfocused=false
+
+[input]
+controller_vibration=true
+controller_vibration_strength=1.0
+controller_deadzone=0.2
+mouse_sensitivity=1.0
+controller_sensitivity=1.0
+invert_y=false
+button_prompts="controller"
+
+[accessibility]
+subtitles=true
+subtitle_size="medium"
+sound_captions=false
+reduce_motion=false
+screen_shake=1.0
+flash_reduction=false
+
+[general]
+language="en"
+pause_when_unfocused=true
+
+[launcher]
+menu_style="carousel"
+
+Older files may contain [display] fullscreen=true/false. The canonical service automatically migrates that old value into display_mode.
+
+
+VALUE CONTRACT
+==============
+width: integer, minimum 640. Window width used in normal windowed mode.
+height: integer, minimum 360. Window height used in normal windowed mode.
+display_mode: "windowed", "borderless", or "fullscreen".
+monitor: zero-based monitor index. Clamp against DisplayServer.get_screen_count().
+vsync: boolean.
+frame_limit: integer >= 0. Zero means unlimited. The saved value is preserved while VSync is enabled but is ignored until VSync is disabled.
+resolution_scale: float from 0.5 to 2.0. Game-specific render-resolution multiplier.
+brightness: float from 0.5 to 1.5. 1.0 is neutral.
+
+master_volume: linear float from 0.0 to 1.0.
+music_volume: linear float from 0.0 to 1.0.
+effects_volume: linear float from 0.0 to 1.0.
+speech_volume: linear float from 0.0 to 1.0.
+mute_when_unfocused: boolean.
+
+controller_vibration: boolean master permission for gamepad vibration.
+controller_vibration_strength: float from 0.0 to 1.0. Multiply requested vibration amplitudes by this value.
+controller_deadzone: float from 0.0 to 0.9.
+mouse_sensitivity: float from 0.1 to 3.0. 1.0 is the game's authored baseline.
+controller_sensitivity: float from 0.1 to 3.0. 1.0 is the game's authored baseline.
+invert_y: boolean. Invert only vertical look/camera intent unless the game explicitly has another suitable interpretation.
+button_prompts: "controller" or "mouse_keyboard" only. This is an explicit player preference. There is deliberately NO automatic mode.
+
+subtitles: boolean for spoken dialogue subtitles.
+subtitle_size: "small", "medium", or "large".
+sound_captions: boolean for useful non-speech audio captions.
+reduce_motion: boolean accessibility preference. Reduce non-essential camera/UI/world motion.
+screen_shake: float from 0.0 to 1.0. Multiply authored shake strength by this value.
+flash_reduction: boolean accessibility preference. Suppress or soften rapid/high-intensity flashing effects.
+
+language: locale string such as "en". TranslationServer should use this locale.
+pause_when_unfocused: boolean.
+
+menu_style: string naming the menu design the player last chose in Oddity Launcher, such as "carousel" or "grid". Only the launcher acts on it. A game must never change it, and must keep it when saving; the canonical service does both, and keeps a name it does not recognise.
+
+
+LIVE SETTINGS CONTRACT
+======================
+Every compatible settings UI must save changes immediately. Do not require a separate Apply button for ordinary shared settings.
+
+Every setting that can be changed safely at runtime must also take effect immediately after it is saved. A game restart must not normally be required.
+
+Generic engine-level settings:
+- Save with SharedSettings.save_settings(settings).
+- Immediately call SharedSettings.apply_settings(settings, get_window()).
+
+Game-specific settings:
+- Immediately refresh the real consumer after saving.
+- Brightness must update the active rendering/post-processing path.
+- Resolution Scale must update the active render-resolution path when supported.
+- Volume changes must be audible immediately.
+- Sensitivity, deadzone, invert-Y, vibration, subtitles, captions, motion, shake, flash reduction, focus behavior, and similar preferences must be reflected by their live systems immediately where applicable.
+- Button Prompts must immediately replace any currently visible prompt text/glyphs/control legends with the selected family.
+
+If a specific setting genuinely cannot be changed safely at runtime because of a technical limitation in that game, preserve and save the requested value, document the limitation, and apply it at the earliest safe lifecycle point. Do not use this exception for settings that Godot or the game's existing architecture can reasonably update live.
+
+VSYNC / FRAME LIMIT DEPENDENCY
+-----------------------------
+VSync is authoritative for frame pacing while it is enabled.
+
+When VSync is enabled:
+- The settings UI must hide the Frame Rate Limit option entirely.
+- Preserve the player's saved frame_limit value in settings.cfg.
+- Ignore that independent cap while VSync is active.
+- Set Engine.max_fps = 0 so an invisible saved cap cannot restrict a higher-refresh VSync display.
+
+When VSync is disabled:
+- The Frame Rate Limit option must immediately become visible again.
+- The previously saved frame_limit value must immediately become active.
+
+Do not erase or reset frame_limit merely because VSync was enabled.
+
+
+STANDARD ODDITY INPUT CONTRACT
+==============================
+All compatible Oddity games should use semantic InputMap action names rather than directly checking controller buttons or keyboard keys throughout gameplay code.
+
+Use these action names where the corresponding controls exist:
+
+StickLeft_North
+StickLeft_South
+StickLeft_West
+StickLeft_East
+StickRight_North
+StickRight_South
+StickRight_West
+StickRight_East
+Button_A
+Button_B
+Button_Start
+
+Additional Button_* actions may be added for shoulders, triggers, face buttons, stick clicks, Select/Back/View, etc. when a game requires them, but the meanings below must remain stable.
+
+LEFT STICK STANDARD
+-------------------
+The left stick is the primary movement/navigation stick.
+
+Controller -> Keyboard mapping:
+StickLeft_North = W
+StickLeft_South = S
+StickLeft_West = A
+StickLeft_East = D
+
+Do NOT use arrow keys as the standard keyboard equivalent for the left stick.
+
+When the game has analogue movement, the left stick should remain analogue on controller. WASD is the digital keyboard equivalent of those same semantic actions.
+
+RIGHT STICK STANDARD
+--------------------
+The right stick is the secondary look/aim/camera/directional stick where applicable.
+
+Controller -> Keyboard mapping:
+StickRight_North = I
+StickRight_South = K
+StickRight_West = J
+StickRight_East = L
+
+The IJKL mapping is the standard keyboard equivalent for the right stick when a game exposes those stick directions as keyboard-controllable actions.
+
+For mouse-look games, the mouse may remain the normal mouse-look input. IJKL still remains the canonical keyboard equivalent of the four right-stick directional actions when those actions are represented digitally or are useful to keyboard-only play.
+
+BUTTON A STANDARD
+-----------------
+Button_A is the standard POSITIVE / PRIMARY interaction button.
+
+It should be the most common version of:
+- Accept
+- OK
+- Yes
+- Confirm
+- Select
+- Interact
+- Continue
+- Advance
+- Activate
+- Primary menu action
+
+Do not use Button_A as the routine cancel/back/reject action when Button_B is available.
+
+BUTTON B STANDARD
+-----------------
+Button_B is the standard NEGATIVE / BACK interaction button.
+
+It should be the most common version of:
+- No
+- Back
+- Cancel
+- Reject
+- Close
+- Return
+- Dismiss
+- Previous menu level
+
+Do not use Button_B as the routine accept/confirm action when Button_A is available.
+
+BUTTON START STANDARD
+---------------------
+Button_Start is reserved for the required in-game pause/system-menu role.
+
+Every compatible game must have an in-game pause/system menu:
+- Button_Start must open it during gameplay.
+- Button_Start should normally close/resume from that pause menu as well, unless the menu's architecture has a clear reason to use Button_B for returning.
+- Do not repurpose Button_Start for an ordinary gameplay action while a pause/system menu exists.
+
+IN-GAME PAUSE MENU CONTRACT
+---------------------------
+Every compatible game must include a proper in-game pause menu styled to match that game's own visual design and theme. Opening the menu during solo play must pause gameplay; opening it during online multiplayer must leave the game simulation and networking running. The menu and its settings screen must remain responsive while solo gameplay is paused. The menu must include Resume, Settings, and Quit: Resume closes the menu and returns to gameplay, restoring solo play without overriding another active pause reason; Settings opens that game's relevant settings and follows this manifest's shared-settings and immediate-save/apply rules; Quit returns the player to Oddity Launcher. To implement Quit, resolve the running game's executable path, look in the Oddity Launcher installation root for the exact filename OddityLauncher.exe, launch it, and only then close the current game after process creation succeeds. Installed games live at <installation>/games/<steam_dlc_app_id>/Game.exe (see docs/dlc_package_format.md), so the installation root is two levels above the folder containing the game executable: <installation>/games/<steam_dlc_app_id>/Game.exe resolves to <installation>/OddityLauncher.exe, equivalent to OS.get_executable_path().get_base_dir().get_base_dir().get_base_dir().path_join("OddityLauncher.exe") in Godot. Do not stop at the executable's grandparent directory: that is the games folder, which never contains the launcher. Resolve this from the executable's absolute location, never the working directory. If the launcher is missing or cannot start, keep the game open and show a useful error so the player can retry or resume.
+
+MENU CONSISTENCY
+----------------
+Menus should follow the same semantic contract:
+- A = positive/accept/confirm.
+- B = negative/back/cancel.
+- Start = pause/system menu when relevant.
+- Left stick = menu navigation, with WASD as its standard keyboard equivalent.
+- Right stick = secondary navigation/camera-style control when relevant, with IJKL as its standard keyboard equivalent.
+
+Do not invert A/B semantics from one screen to another unless a specific gameplay mechanic requires it.
+
+
+BUTTON PROMPT DISPLAY CONTRACT
+==============================
+If a game displays input prompts, glyphs, button labels, tutorial hints, interaction hints, control legends, or menu footer instructions, it MUST respect settings["button_prompts"].
+
+Allowed values:
+controller
+mouse_keyboard
+
+Controller mode:
+- Show controller-style prompts/glyphs/text.
+- Examples: A, B, Start, left-stick, right-stick, shoulder/trigger glyphs as appropriate.
+
+Mouse & Keyboard mode:
+- Show mouse/keyboard prompts/glyphs/text.
+- Use the actual keyboard/mouse binding associated with the semantic action when the project supports remapping.
+- At minimum, the canonical stick keyboard mappings in this manifest must be represented correctly: WASD for left stick and IJKL for right stick.
+
+CRITICAL RULE: NEVER AUTO-SWITCH PROMPTS.
+-----------------------------------------
+Do not change displayed prompts because:
+- a controller was connected or disconnected,
+- the player most recently pressed a controller button,
+- the player moved the mouse,
+- the player pressed a keyboard key,
+- Godot reports a particular input device,
+- Steam Input reports an active controller,
+- any "last used device" heuristic changed.
+
+The player's explicit button_prompts preference is authoritative until the player changes it in Settings.
+
+Input acceptance and prompt presentation are separate concerns. A game may accept controller and mouse/keyboard input simultaneously while continuing to display whichever prompt family the player selected.
+
+There must not be an "Auto" prompt setting unless this manifest is deliberately revised in the future.
+
+When button_prompts changes through a live settings UI, every currently visible prompt must change immediately. Do not wait for the menu to close, scene reload, next interaction, or game restart if the relevant UI is currently visible.
+
+If a game has no button prompts anywhere, it still preserves the button_prompts shared setting unchanged.
+
+
+STANDARD AUDIO BUS CONTRACT
+===========================
+Every compatible game should use these buses when it has the corresponding sound category:
+
+Master — Godot's standard master bus.
+Music — all music playback.
+Effects — gameplay/UI/environment sound effects unless speech or music.
+Speech — voiced dialogue and speech.
+
+Do not fake category volume by individually walking every AudioStreamPlayer if the project can route through these buses.
+
+At startup SharedSettings.apply_settings() sets the linear volume for Master, Music, Effects, and Speech when those buses exist.
+
+
+REQUIRED STARTUP INTEGRATION
+============================
+The game must have access to the canonical SharedSettings class below, normally at:
+res://src/services/shared_settings.gd
+
+At an appropriate application/root initialization point, before normal gameplay begins:
+
+var settings: Dictionary = SharedSettings.load_settings() # Loads the common Oddity settings file.
+SharedSettings.apply_settings(settings, get_window()) # Applies settings with direct Godot runtime equivalents.
+
+Retain the loaded Dictionary, or wrap it in the game's own settings service, so game-specific systems can consume the remaining values.
+
+Do not maintain a second independent copy of the same shared preferences in another ConfigFile.
+
+It is acceptable for a game to maintain a separate game-specific save/config file for settings that are genuinely unique to that game. Shared Oddity keys remain owned by settings.cfg above.
+
+
+SETTINGS APPLIED DIRECTLY BY THE CANONICAL SERVICE
+==================================================
+SharedSettings.apply_settings() applies:
+- Selected monitor.
+- VSync.
+- Frame-rate cap via Engine.max_fps only while VSync is disabled.
+- Windowed / Borderless / Fullscreen mode.
+- Window resolution in normal Windowed mode.
+- Master volume.
+- Music volume when the Music bus exists.
+- Effects volume when the Effects bus exists.
+- Speech volume when the Speech bus exists.
+- TranslationServer locale.
+
+While VSync is enabled, SharedSettings sets Engine.max_fps to 0 so the stored independent cap cannot interfere with VSync frame pacing.
+
+Do not implement competing startup code that overwrites those settings after SharedSettings.apply_settings() unless the target game has an explicit technical reason to do so.
+
+
+SETTINGS THE GAME MUST CONSUME
+==============================
+The following are stored centrally but depend on the game's architecture.
+
+RESOLUTION SCALE
+Use settings["resolution_scale"] as the render-resolution multiplier for the game's actual rendering path. Preserve UI readability and aspect ratio. If the project has no sensible scalable render path, document that it is intentionally unsupported.
+
+BRIGHTNESS
+Use settings["brightness"] through the game's existing WorldEnvironment/post-processing/color pipeline where possible. 1.0 must be neutral and brightness must not be applied twice.
+
+MUTE WHEN UNFOCUSED
+When settings["mute_when_unfocused"] is true, temporarily mute on focus loss without destroying saved bus volumes, then restore on focus return.
+
+PAUSE WHEN UNFOCUSED
+When settings["pause_when_unfocused"] is true, pause solo/local gameplay on focus loss and resume only if focus loss itself caused the pause. Never pause online multiplayer simulation or networking on focus loss, and never unpause a game the player had manually paused.
+
+CONTROLLER VIBRATION
+Before Input.start_joy_vibration():
+- Respect controller_vibration.
+- Multiply authored weak/strong amplitudes by controller_vibration_strength.
+- Clamp final amplitudes to 0.0..1.0.
+
+CONTROLLER DEADZONE
+Use controller_deadzone centrally for analogue movement/look processing and avoid applying duplicate deadzones.
+
+MOUSE SENSITIVITY
+Multiply the game's authored baseline mouse-look sensitivity by mouse_sensitivity.
+
+CONTROLLER SENSITIVITY
+Multiply the game's authored baseline controller-look sensitivity by controller_sensitivity.
+
+INVERT Y
+When invert_y is true, invert vertical look/camera intent only.
+
+BUTTON PROMPTS
+Use button_prompts exactly as defined in the BUTTON PROMPT DISPLAY CONTRACT above. Never infer or overwrite it from active input devices, and refresh visible prompts immediately when it changes.
+
+SUBTITLES
+Use subtitles for spoken dialogue subtitles. Do not hide unrelated critical gameplay text.
+
+SUBTITLE SIZE
+Implement distinct small / medium / large subtitle presets through subtitle UI/theme/font sizing.
+
+SOUND CAPTIONS
+When sound_captions is true, caption meaningful non-speech audio information where appropriate; do not caption every trivial effect.
+
+REDUCE MOTION
+When reduce_motion is true, reduce non-essential camera bob, menu parallax, zoom pulses, excessive UI movement, swaying, rolling, and similar non-essential motion without breaking gameplay.
+
+SCREEN SHAKE
+Multiply authored shake intensity by screen_shake. 1.0 = authored shake, 0.0 = no shake. Prefer centralizing this multiplier in the shake/camera system.
+
+FLASH REDUCTION
+When flash_reduction is true, suppress or soften rapid full-screen flashes, repeated bright flicker, strobe-like effects, and large sudden luminance changes while preserving gameplay information.
+
+LANGUAGE
+SharedSettings.apply_settings() calls TranslationServer.set_locale(). The game must actually use localized content for this to affect player-facing text.
+
+
+SETTINGS UI IN OTHER GAMES
+==========================
+A game does NOT need its own settings menu if Oddity Launcher is intended to be the only editor for these preferences.
+
+If the game exposes settings locally:
+- Read and write the SAME settings.cfg through SharedSettings.
+- Preserve every shared key.
+- Preserve keys and sections you do not recognise; a newer Oddity application may have written them. SharedSettings.save_settings() already does this, so never replace settings.cfg with a freshly built ConfigFile.
+- Save each change immediately through SharedSettings.save_settings(settings).
+- Re-apply generic runtime settings immediately through SharedSettings.apply_settings(settings, get_window()).
+- Refresh game-specific consumers immediately from the updated dictionary.
+- Do not invent different ranges or meanings for shared keys.
+- Button Prompts must offer exactly Controller and Mouse & Keyboard unless the manifest is revised.
+- Button Prompts must never contain an automatic device-detection mode.
+- Changing Button Prompts must immediately refresh any visible prompts.
+- Hide Frame Rate Limit whenever VSync is enabled.
+- Preserve frame_limit while VSync is enabled and restore it immediately when VSync is disabled.
+
+
+CANONICAL SHAREDSETTINGS.GD
+===========================
+Create/update res://src/services/shared_settings.gd from this implementation unless the canonical launcher repository has a newer compatible version.
+
+----- BEGIN shared_settings.gd -----
+class_name SharedSettings # Owns the Oddity-wide settings file shared by the launcher and every compatible game.
+extends RefCounted # Keeps shared settings storage independent from any one scene tree.
+
+const SETTINGS_FOLDER_NAME: String = "OddityBox" # Names the common settings folder used by every Oddity application.
+const SETTINGS_FILE_NAME: String = "settings.cfg" # Names the common ConfigFile document shared between applications.
+const DEFAULT_WIDTH: int = 1280 # Defines the fallback window width.
+const DEFAULT_HEIGHT: int = 720 # Defines the fallback window height.
+const DEFAULT_DISPLAY_MODE: String = "windowed" # Defines the fallback display mode.
+const DEFAULT_MONITOR: int = 0 # Defines the fallback monitor index.
+const DEFAULT_VSYNC: bool = true # Defines the fallback vertical synchronization preference.
+const DEFAULT_FRAME_LIMIT: int = 60 # Defines the fallback frame-rate cap.
+const DEFAULT_RESOLUTION_SCALE: float = 1.0 # Defines the shared render-scale preference for games that support it.
+const DEFAULT_BRIGHTNESS: float = 1.0 # Defines the shared brightness preference for games that support it.
+const DEFAULT_VOLUME: float = 1.0 # Defines the fallback linear volume.
+const DEFAULT_CONTROLLER_VIBRATION: bool = true # Defines whether compatible games should use controller vibration.
+const DEFAULT_CONTROLLER_VIBRATION_STRENGTH: float = 1.0 # Defines the shared vibration strength multiplier.
+const DEFAULT_CONTROLLER_DEADZONE: float = 0.2 # Defines the shared analogue deadzone preference.
+const DEFAULT_SENSITIVITY: float = 1.0 # Defines shared mouse and controller sensitivity defaults.
+const DEFAULT_INVERT_Y: bool = false # Defines the shared vertical-look inversion preference.
+const DEFAULT_BUTTON_PROMPTS: String = "controller" # Defines the explicit prompt family used by compatible game UI without automatic device switching.
+const DEFAULT_SUBTITLES: bool = true # Defines the shared speech subtitle preference.
+const DEFAULT_SUBTITLE_SIZE: String = "medium" # Defines the shared subtitle size preference.
+const DEFAULT_SOUND_CAPTIONS: bool = false # Defines the shared non-speech sound caption preference.
+const DEFAULT_REDUCE_MOTION: bool = false # Defines the shared reduced-motion preference.
+const DEFAULT_SCREEN_SHAKE: float = 1.0 # Defines the shared screen-shake intensity preference.
+const DEFAULT_FLASH_REDUCTION: bool = false # Defines the shared flash-reduction preference.
+const DEFAULT_LANGUAGE: String = "en" # Defines the shared locale code.
+const DEFAULT_PAUSE_WHEN_UNFOCUSED: bool = true # Defines whether compatible games should pause when focus is lost.
+const DEFAULT_MUTE_WHEN_UNFOCUSED: bool = false # Defines whether compatible games should mute when focus is lost.
+const DEFAULT_MENU_STYLE: String = "carousel" # Defines the launcher menu design shown until the player picks another.
+const MINIMUM_RESOLUTION: Vector2i = Vector2i(640, 360) # Prevents malformed settings from creating an unusably small window.
+const MUSIC_BUS_NAME: StringName = &"Music" # Names the standard music audio bus.
+const EFFECTS_BUS_NAME: StringName = &"Effects" # Names the standard effects audio bus.
+const SPEECH_BUS_NAME: StringName = &"Speech" # Names the standard speech audio bus.
+const DISPLAY_PREAPPLIED_USER_ARGUMENT: String = "--oddity-display-preapplied" # Marks a launch where monitor, mode, size, and position were already applied before the child window was created.
+
+static var _startup_display_handoff_consumed: bool = false # Ensures only the first startup display application can consume the launcher handoff marker.
+
+
+static func load_settings() -> Dictionary: # Loads and validates the complete shared settings document.
+	var settings: Dictionary = get_default_settings() # Starts from a complete schema so missing keys migrate automatically.
+	var settings_path: String = get_settings_path() # Resolves the shared file location.
+	if not FileAccess.file_exists(settings_path): # Detects first run.
+		save_settings(settings) # Creates the shared settings file immediately.
+		return settings # Returns defaults used for first-run initialization.
+	var config: ConfigFile = ConfigFile.new() # Creates the ConfigFile parser.
+	if config.load(settings_path) != OK: # Rejects malformed or unreadable shared settings.
+		push_warning("Oddity shared settings could not be loaded; defaults will be used.") # Records the storage failure.
+		return settings # Falls back to safe defaults.
+	settings["width"] = maxi(int(config.get_value("display", "width", DEFAULT_WIDTH)), MINIMUM_RESOLUTION.x) # Reads window width.
+	settings["height"] = maxi(int(config.get_value("display", "height", DEFAULT_HEIGHT)), MINIMUM_RESOLUTION.y) # Reads window height.
+	var legacy_fullscreen: bool = bool(config.get_value("display", "fullscreen", false)) # Reads the previous schema for automatic migration.
+	settings["display_mode"] = _validated_display_mode(String(config.get_value("display", "display_mode", "fullscreen" if legacy_fullscreen else DEFAULT_DISPLAY_MODE))) # Reads or migrates display mode.
+	settings["monitor"] = maxi(int(config.get_value("display", "monitor", DEFAULT_MONITOR)), 0) # Reads preferred monitor.
+	settings["vsync"] = bool(config.get_value("display", "vsync", DEFAULT_VSYNC)) # Reads VSync preference.
+	settings["frame_limit"] = maxi(int(config.get_value("display", "frame_limit", DEFAULT_FRAME_LIMIT)), 0) # Reads frame cap where zero means unlimited.
+	settings["resolution_scale"] = clampf(float(config.get_value("display", "resolution_scale", DEFAULT_RESOLUTION_SCALE)), 0.5, 2.0) # Reads game render-scale preference.
+	settings["brightness"] = clampf(float(config.get_value("display", "brightness", DEFAULT_BRIGHTNESS)), 0.5, 1.5) # Reads brightness preference.
+	settings["master_volume"] = _read_volume(config, "master_volume") # Reads master volume.
+	settings["music_volume"] = _read_volume(config, "music_volume") # Reads music volume.
+	settings["effects_volume"] = _read_volume(config, "effects_volume") # Reads effects volume.
+	settings["speech_volume"] = _read_volume(config, "speech_volume") # Reads speech volume.
+	settings["mute_when_unfocused"] = bool(config.get_value("audio", "mute_when_unfocused", DEFAULT_MUTE_WHEN_UNFOCUSED)) # Reads background mute preference.
+	settings["controller_vibration"] = bool(config.get_value("input", "controller_vibration", DEFAULT_CONTROLLER_VIBRATION)) # Reads vibration toggle.
+	settings["controller_vibration_strength"] = clampf(float(config.get_value("input", "controller_vibration_strength", DEFAULT_CONTROLLER_VIBRATION_STRENGTH)), 0.0, 1.0) # Reads vibration intensity.
+	settings["controller_deadzone"] = clampf(float(config.get_value("input", "controller_deadzone", DEFAULT_CONTROLLER_DEADZONE)), 0.0, 0.9) # Reads controller deadzone.
+	settings["mouse_sensitivity"] = clampf(float(config.get_value("input", "mouse_sensitivity", DEFAULT_SENSITIVITY)), 0.1, 3.0) # Reads mouse sensitivity.
+	settings["controller_sensitivity"] = clampf(float(config.get_value("input", "controller_sensitivity", DEFAULT_SENSITIVITY)), 0.1, 3.0) # Reads controller sensitivity.
+	settings["invert_y"] = bool(config.get_value("input", "invert_y", DEFAULT_INVERT_Y)) # Reads vertical inversion.
+	settings["button_prompts"] = _validated_button_prompts(String(config.get_value("input", "button_prompts", DEFAULT_BUTTON_PROMPTS))) # Reads the explicit controller or mouse-and-keyboard prompt preference.
+	settings["subtitles"] = bool(config.get_value("accessibility", "subtitles", DEFAULT_SUBTITLES)) # Reads subtitle toggle.
+	settings["subtitle_size"] = _validated_subtitle_size(String(config.get_value("accessibility", "subtitle_size", DEFAULT_SUBTITLE_SIZE))) # Reads subtitle size.
+	settings["sound_captions"] = bool(config.get_value("accessibility", "sound_captions", DEFAULT_SOUND_CAPTIONS)) # Reads sound caption toggle.
+	settings["reduce_motion"] = bool(config.get_value("accessibility", "reduce_motion", DEFAULT_REDUCE_MOTION)) # Reads reduced-motion preference.
+	settings["screen_shake"] = clampf(float(config.get_value("accessibility", "screen_shake", DEFAULT_SCREEN_SHAKE)), 0.0, 1.0) # Reads screen-shake intensity.
+	settings["flash_reduction"] = bool(config.get_value("accessibility", "flash_reduction", DEFAULT_FLASH_REDUCTION)) # Reads flash-reduction preference.
+	settings["language"] = String(config.get_value("general", "language", DEFAULT_LANGUAGE)).strip_edges() # Reads locale code.
+	if String(settings["language"]).is_empty(): # Rejects an empty locale.
+		settings["language"] = DEFAULT_LANGUAGE # Restores the fallback locale.
+	settings["pause_when_unfocused"] = bool(config.get_value("general", "pause_when_unfocused", DEFAULT_PAUSE_WHEN_UNFOCUSED)) # Reads background pause preference.
+	settings["menu_style"] = _validated_menu_style(String(config.get_value("launcher", "menu_style", DEFAULT_MENU_STYLE))) # Reads the menu design the player last chose in the launcher.
+	save_settings(settings) # Adds missing or migrated keys so older files upgrade automatically; unknown keys are kept and unchanged files are not rewritten.
+	return settings # Returns the complete validated dictionary.
+
+
+static func save_settings(settings: Dictionary) -> Error: # Writes the complete shared settings schema while preserving keys this version does not know about.
+	var settings_directory: String = _get_settings_directory() # Resolves the shared directory.
+	var directory_error: Error = DirAccess.make_dir_recursive_absolute(settings_directory) # Ensures it exists.
+	if directory_error != OK and directory_error != ERR_ALREADY_EXISTS: # Detects directory creation failure.
+		return directory_error # Returns the filesystem error.
+	var settings_path: String = get_settings_path() # Resolves the shared file once for both reading and writing.
+	var config: ConfigFile = ConfigFile.new() # Holds the existing document so keys written by newer Oddity applications survive this save.
+	var file_exists: bool = FileAccess.file_exists(settings_path) # Detects whether an existing document must be preserved.
+	if file_exists and config.load(settings_path) != OK: # Detects an unreadable or malformed existing document.
+		config = ConfigFile.new() # Starts from a clean document because a malformed file cannot be preserved safely.
+	var original_text: String = config.encode_to_text() # Captures the current document so unchanged saves can skip the disk write.
+	if config.has_section_key("display", "fullscreen"): # Detects the legacy fullscreen flag replaced by display_mode.
+		config.erase_section_key("display", "fullscreen") # Completes the legacy migration without touching any other keys.
+	config.set_value("display", "width", maxi(int(settings.get("width", DEFAULT_WIDTH)), MINIMUM_RESOLUTION.x)) # Stores width.
+	config.set_value("display", "height", maxi(int(settings.get("height", DEFAULT_HEIGHT)), MINIMUM_RESOLUTION.y)) # Stores height.
+	config.set_value("display", "display_mode", _validated_display_mode(String(settings.get("display_mode", DEFAULT_DISPLAY_MODE)))) # Stores display mode.
+	config.set_value("display", "monitor", maxi(int(settings.get("monitor", DEFAULT_MONITOR)), 0)) # Stores monitor.
+	config.set_value("display", "vsync", bool(settings.get("vsync", DEFAULT_VSYNC))) # Stores VSync.
+	config.set_value("display", "frame_limit", maxi(int(settings.get("frame_limit", DEFAULT_FRAME_LIMIT)), 0)) # Stores frame cap so the previous choice can return when VSync is disabled.
+	config.set_value("display", "resolution_scale", clampf(float(settings.get("resolution_scale", DEFAULT_RESOLUTION_SCALE)), 0.5, 2.0)) # Stores render scale.
+	config.set_value("display", "brightness", clampf(float(settings.get("brightness", DEFAULT_BRIGHTNESS)), 0.5, 1.5)) # Stores brightness.
+	config.set_value("audio", "master_volume", _volume(settings, "master_volume")) # Stores master volume.
+	config.set_value("audio", "music_volume", _volume(settings, "music_volume")) # Stores music volume.
+	config.set_value("audio", "effects_volume", _volume(settings, "effects_volume")) # Stores effects volume.
+	config.set_value("audio", "speech_volume", _volume(settings, "speech_volume")) # Stores speech volume.
+	config.set_value("audio", "mute_when_unfocused", bool(settings.get("mute_when_unfocused", DEFAULT_MUTE_WHEN_UNFOCUSED))) # Stores background mute preference.
+	config.set_value("input", "controller_vibration", bool(settings.get("controller_vibration", DEFAULT_CONTROLLER_VIBRATION))) # Stores vibration toggle.
+	config.set_value("input", "controller_vibration_strength", clampf(float(settings.get("controller_vibration_strength", DEFAULT_CONTROLLER_VIBRATION_STRENGTH)), 0.0, 1.0)) # Stores vibration strength.
+	config.set_value("input", "controller_deadzone", clampf(float(settings.get("controller_deadzone", DEFAULT_CONTROLLER_DEADZONE)), 0.0, 0.9)) # Stores controller deadzone.
+	config.set_value("input", "mouse_sensitivity", clampf(float(settings.get("mouse_sensitivity", DEFAULT_SENSITIVITY)), 0.1, 3.0)) # Stores mouse sensitivity.
+	config.set_value("input", "controller_sensitivity", clampf(float(settings.get("controller_sensitivity", DEFAULT_SENSITIVITY)), 0.1, 3.0)) # Stores controller sensitivity.
+	config.set_value("input", "invert_y", bool(settings.get("invert_y", DEFAULT_INVERT_Y))) # Stores inversion preference.
+	config.set_value("input", "button_prompts", _validated_button_prompts(String(settings.get("button_prompts", DEFAULT_BUTTON_PROMPTS)))) # Stores the explicit prompt family without any automatic input-device inference.
+	config.set_value("accessibility", "subtitles", bool(settings.get("subtitles", DEFAULT_SUBTITLES))) # Stores subtitle toggle.
+	config.set_value("accessibility", "subtitle_size", _validated_subtitle_size(String(settings.get("subtitle_size", DEFAULT_SUBTITLE_SIZE)))) # Stores subtitle size.
+	config.set_value("accessibility", "sound_captions", bool(settings.get("sound_captions", DEFAULT_SOUND_CAPTIONS))) # Stores sound captions.
+	config.set_value("accessibility", "reduce_motion", bool(settings.get("reduce_motion", DEFAULT_REDUCE_MOTION))) # Stores reduced motion.
+	config.set_value("accessibility", "screen_shake", clampf(float(settings.get("screen_shake", DEFAULT_SCREEN_SHAKE)), 0.0, 1.0)) # Stores screen shake.
+	config.set_value("accessibility", "flash_reduction", bool(settings.get("flash_reduction", DEFAULT_FLASH_REDUCTION))) # Stores flash reduction.
+	config.set_value("general", "language", String(settings.get("language", DEFAULT_LANGUAGE)).strip_edges()) # Stores locale code.
+	config.set_value("general", "pause_when_unfocused", bool(settings.get("pause_when_unfocused", DEFAULT_PAUSE_WHEN_UNFOCUSED))) # Stores background pause preference.
+	config.set_value("launcher", "menu_style", _validated_menu_style(String(settings.get("menu_style", DEFAULT_MENU_STYLE)))) # Stores the launcher's menu design.
+	if file_exists and config.encode_to_text() == original_text: # Detects a save that would leave the file unchanged.
+		return OK # Avoids rewriting an identical shared file.
+	return config.save(settings_path) # Persists the complete document, including any keys this version does not know about.
+
+
+static func apply_settings(settings: Dictionary, window: Window) -> void: # Applies settings with direct engine-level runtime equivalents.
+	apply_display_settings(settings, window) # Applies display mode, monitor, VSync, resolution, and FPS cap.
+	apply_audio_settings(settings) # Applies standard Oddity audio buses.
+	TranslationServer.set_locale(String(settings.get("language", DEFAULT_LANGUAGE))) # Applies the shared language to registered translations.
+
+
+static func apply_display_settings(settings: Dictionary, window: Window) -> void: # Applies runtime display settings using current Godot APIs.
+	if window == null: # Guards against calls before a root window exists.
+		return # Leaves display state unchanged.
+	var vsync_enabled: bool = bool(settings.get("vsync", DEFAULT_VSYNC)) # Reads VSync once so frame-pacing behavior stays internally consistent.
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync_enabled else DisplayServer.VSYNC_DISABLED) # Applies VSync at runtime without recreating or repositioning the native window.
+	Engine.max_fps = 0 if vsync_enabled else maxi(int(settings.get("frame_limit", DEFAULT_FRAME_LIMIT)), 0) # Lets VSync own frame pacing while enabled and restores the saved independent cap when disabled.
+	var display_mode: String = _validated_display_mode(String(settings.get("display_mode", DEFAULT_DISPLAY_MODE))) # Reads validated display mode once for both startup-handoff and ordinary runtime application.
+	var startup_display_preapplied: bool = not _startup_display_handoff_consumed and OS.get_cmdline_user_args().has(DISPLAY_PREAPPLIED_USER_ARGUMENT) # Detects the launcher's one-time process-start display handoff.
+	_startup_display_handoff_consumed = true # Allows later live settings changes to apply window geometry normally after startup.
+	if startup_display_preapplied: # Preserves the native window that Godot already created with the launcher's final display arguments.
+		if display_mode == "borderless": # Completes borderless mode because Godot has no borderless startup command-line switch.
+			window.borderless = true # Removes decorations without changing the already-correct startup monitor, mode, size, or position.
+		return # Avoids a second runtime mode/geometry application that can make the OS present a replacement window.
+	var screen_count: int = maxi(DisplayServer.get_screen_count(), 1) # Reads available monitor count for ordinary standalone or live settings application.
+	window.current_screen = clampi(int(settings.get("monitor", DEFAULT_MONITOR)), 0, screen_count - 1) # Moves the existing window to the selected monitor when startup arguments did not already do so.
+	window.borderless = false # Clears borderless state before selecting a new runtime mode.
+	if display_mode == "fullscreen": # Handles normal fullscreen outside the launcher startup handoff.
+		window.mode = Window.MODE_FULLSCREEN # Uses Godot fullscreen mode.
+		return # Resolution is controlled by the active display in fullscreen.
+	window.mode = Window.MODE_WINDOWED # Uses desktop window mode for decorated and borderless options.
+	window.borderless = display_mode == "borderless" # Removes decorations for borderless fullscreen-style presentation.
+	if display_mode == "borderless": # Handles borderless mode.
+		window.size = DisplayServer.screen_get_size(window.current_screen) # Fits the selected screen.
+		window.position = DisplayServer.screen_get_position(window.current_screen) # Aligns to the selected screen origin.
+		return # Skips normal window sizing.
+	window.size = Vector2i(maxi(int(settings.get("width", DEFAULT_WIDTH)), MINIMUM_RESOLUTION.x), maxi(int(settings.get("height", DEFAULT_HEIGHT)), MINIMUM_RESOLUTION.y)) # Applies saved window resolution.
+	window.move_to_center() # Centers the decorated window.
+
+
+static func apply_audio_settings(settings: Dictionary) -> void: # Applies shared audio volumes to standard buses.
+	_set_bus_volume(&"Master", float(settings.get("master_volume", DEFAULT_VOLUME))) # Applies master volume.
+	_set_bus_volume(MUSIC_BUS_NAME, float(settings.get("music_volume", DEFAULT_VOLUME))) # Applies music volume.
+	_set_bus_volume(EFFECTS_BUS_NAME, float(settings.get("effects_volume", DEFAULT_VOLUME))) # Applies effects volume.
+	_set_bus_volume(SPEECH_BUS_NAME, float(settings.get("speech_volume", DEFAULT_VOLUME))) # Applies speech volume.
+
+
+static func get_default_settings() -> Dictionary: # Builds a fresh complete settings dictionary.
+	return {"width": DEFAULT_WIDTH, "height": DEFAULT_HEIGHT, "display_mode": DEFAULT_DISPLAY_MODE, "monitor": DEFAULT_MONITOR, "vsync": DEFAULT_VSYNC, "frame_limit": DEFAULT_FRAME_LIMIT, "resolution_scale": DEFAULT_RESOLUTION_SCALE, "brightness": DEFAULT_BRIGHTNESS, "master_volume": DEFAULT_VOLUME, "music_volume": DEFAULT_VOLUME, "effects_volume": DEFAULT_VOLUME, "speech_volume": DEFAULT_VOLUME, "mute_when_unfocused": DEFAULT_MUTE_WHEN_UNFOCUSED, "controller_vibration": DEFAULT_CONTROLLER_VIBRATION, "controller_vibration_strength": DEFAULT_CONTROLLER_VIBRATION_STRENGTH, "controller_deadzone": DEFAULT_CONTROLLER_DEADZONE, "mouse_sensitivity": DEFAULT_SENSITIVITY, "controller_sensitivity": DEFAULT_SENSITIVITY, "invert_y": DEFAULT_INVERT_Y, "button_prompts": DEFAULT_BUTTON_PROMPTS, "subtitles": DEFAULT_SUBTITLES, "subtitle_size": DEFAULT_SUBTITLE_SIZE, "sound_captions": DEFAULT_SOUND_CAPTIONS, "reduce_motion": DEFAULT_REDUCE_MOTION, "screen_shake": DEFAULT_SCREEN_SHAKE, "flash_reduction": DEFAULT_FLASH_REDUCTION, "language": DEFAULT_LANGUAGE, "pause_when_unfocused": DEFAULT_PAUSE_WHEN_UNFOCUSED, "menu_style": DEFAULT_MENU_STYLE} # Returns the complete schema.
+
+
+static func get_settings_path() -> String: # Returns the absolute shared settings file path.
+	return _get_settings_directory().path_join(SETTINGS_FILE_NAME) # Appends the common filename.
+
+
+static func _read_volume(config: ConfigFile, key: String) -> float: # Reads one normalized volume from the audio section.
+	return clampf(float(config.get_value("audio", key, DEFAULT_VOLUME)), 0.0, 1.0) # Returns a safe linear value.
+
+
+static func _volume(settings: Dictionary, key: String) -> float: # Reads one normalized volume from a settings dictionary.
+	return clampf(float(settings.get(key, DEFAULT_VOLUME)), 0.0, 1.0) # Returns a safe linear value.
+
+
+static func _validated_display_mode(value: String) -> String: # Validates persisted display-mode strings.
+	return value if value == "windowed" or value == "borderless" or value == "fullscreen" else DEFAULT_DISPLAY_MODE # Rejects unsupported values.
+
+
+static func _validated_button_prompts(value: String) -> String: # Validates explicit prompt-style strings used across compatible games.
+	return value if value == "controller" or value == "mouse_keyboard" else DEFAULT_BUTTON_PROMPTS # Rejects unsupported prompt modes and deliberately provides no automatic mode.
+
+
+static func _validated_subtitle_size(value: String) -> String: # Validates persisted subtitle-size strings.
+	return value if value == "small" or value == "medium" or value == "large" else DEFAULT_SUBTITLE_SIZE # Rejects unsupported values.
+
+
+static func _validated_menu_style(value: String) -> String: # Tidies a persisted menu-design name without judging it.
+	var style: String = value.strip_edges() # Removes stray whitespace from a hand-edited file.
+	return style if not style.is_empty() else DEFAULT_MENU_STYLE # Only the launcher knows which designs exist, so a name added by a newer launcher survives this copy.
+
+
+static func _get_settings_directory() -> String: # Resolves one common per-user Oddity folder outside project-specific user directories.
+	var home_directory: String = OS.get_environment("HOME") # Reads the user's home folder.
+	if OS.get_name() == "Windows": # Uses Windows roaming application data.
+		var app_data: String = OS.get_environment("APPDATA") # Reads the roaming application-data directory.
+		if not app_data.is_empty(): # Prefers the OS-provided roaming path.
+			return app_data.path_join(SETTINGS_FOLDER_NAME) # Returns the common Windows location.
+		var user_profile: String = OS.get_environment("USERPROFILE") # Reads the user profile fallback.
+		if not user_profile.is_empty(): # Uses the profile when available.
+			return user_profile.path_join("AppData").path_join("Roaming").path_join(SETTINGS_FOLDER_NAME) # Reconstructs the roaming path.
+	if OS.get_name() == "macOS" and not home_directory.is_empty(): # Uses macOS Application Support.
+		return home_directory.path_join("Library").path_join("Application Support").path_join(SETTINGS_FOLDER_NAME) # Returns the common macOS location.
+	var xdg_config_home: String = OS.get_environment("XDG_CONFIG_HOME") # Reads Linux XDG configuration root.
+	if not xdg_config_home.is_empty(): # Prefers a configured XDG root.
+		return xdg_config_home.path_join(SETTINGS_FOLDER_NAME) # Returns the XDG location.
+	if not home_directory.is_empty(): # Falls back to the conventional Linux config folder.
+		return home_directory.path_join(".config").path_join(SETTINGS_FOLDER_NAME) # Returns the Linux fallback location.
+	return ProjectSettings.globalize_path("user://").path_join(SETTINGS_FOLDER_NAME) # Uses a final platform fallback.
+
+
+static func _set_bus_volume(bus_name: StringName, volume: float) -> void: # Applies one linear volume value when the bus exists.
+	var bus_index: int = AudioServer.get_bus_index(bus_name) # Looks up the requested bus.
+	if bus_index < 0: # Detects missing optional category buses.
+		return # Leaves routing untouched.
+	AudioServer.set_bus_volume_linear(bus_index, clampf(volume, 0.0, 1.0)) # Applies the normalized linear volume.
+----- END shared_settings.gd -----
+
+
+RECOMMENDED GAME-SIDE ARCHITECTURE
+==================================
+Prefer a small settings/application service that owns the loaded Dictionary and exposes strongly typed accessors or narrowly scoped helper methods to the rest of the game.
+
+Recommended responsibilities:
+- Load SharedSettings once during application startup.
+- Call SharedSettings.apply_settings() once startup has a valid root Window.
+- Hold the validated settings dictionary.
+- Handle application focus notifications for pause/mute behavior.
+- Expose helpers for vibration, sensitivity, deadzone, screen shake, reduced motion, captions, prompt selection, and other game-specific consumers.
+- Centralize semantic InputMap actions and their standard controller/keyboard bindings.
+- Immediately apply live setting changes to generic and game-specific consumers.
+
+Do not create a monolithic god object. Existing camera/audio/pause/UI/input systems should remain responsible for their domains; the settings/input services provide the common contract.
+
+
+IMPLEMENTATION CHECKLIST FOR THE ASSISTANT
+==========================================
+Before declaring the target game integrated, verify every applicable item below.
+
+[ ] Canonical SharedSettings service exists in the target project.
+[ ] Game reads the common OddityBox/settings.cfg path, not an isolated duplicate.
+[ ] Startup calls SharedSettings.load_settings().
+[ ] Startup calls SharedSettings.apply_settings(settings, get_window()).
+[ ] Every locally changed shared setting is saved immediately.
+[ ] Saving settings.cfg keeps any keys and sections the game does not recognise.
+[ ] Every setting that can be changed safely at runtime takes effect immediately without an Apply button or restart.
+[ ] Master audio uses the Master bus.
+[ ] Music routes through Music bus where music exists.
+[ ] Sound effects route through Effects bus where effects exist.
+[ ] Voiced dialogue routes through Speech bus where speech exists.
+[ ] Resolution/window mode/monitor/VSync/FPS cap are not overwritten later by conflicting startup code.
+[ ] Frame Rate Limit is hidden while VSync is enabled.
+[ ] VSync sets Engine.max_fps to unlimited while active so a hidden cap cannot interfere.
+[ ] The saved frame_limit is preserved while VSync is enabled and becomes active immediately when VSync is disabled.
+[ ] Resolution Scale is connected to the real render-resolution path or explicitly documented as not applicable.
+[ ] Brightness is connected to the real rendering/postprocess path or explicitly documented as not applicable.
+[ ] Mute When Unfocused works without destroying stored volume values.
+[ ] Pause When Unfocused works without incorrectly unpausing a manually paused game.
+[ ] Controller Vibration toggle is respected at every vibration entry point.
+[ ] Vibration Strength multiplies authored vibration amplitudes.
+[ ] Controller Deadzone is used in analogue input processing without double-deadzone behavior.
+[ ] Mouse Sensitivity affects mouse look where mouse look exists.
+[ ] Controller Sensitivity affects controller look where controller look exists.
+[ ] Invert Y affects vertical look where vertical look exists.
+[ ] button_prompts is read and respected anywhere prompts are displayed.
+[ ] Changing button_prompts immediately refreshes every currently visible prompt.
+[ ] Prompt display never auto-switches from detected or last-used input devices.
+[ ] Prompt setting offers Controller and Mouse & Keyboard only.
+[ ] StickLeft_North/South/West/East use W/S/A/D as their standard keyboard bindings.
+[ ] StickRight_North/South/West/East use I/K/J/L as their standard keyboard bindings where the right-stick actions are keyboard-representable.
+[ ] Button_A is consistently the primary positive/accept/yes/confirm interaction.
+[ ] Button_B is consistently the primary negative/back/no/cancel interaction.
+[ ] Button_Start opens the required in-game pause/system menu.
+[ ] The pause menu and its settings screen match the game's styling and theme.
+[ ] Opening the menu pauses solo gameplay while keeping the menu/settings responsive.
+[ ] Opening the menu during online multiplayer leaves simulation and networking running.
+[ ] Resume closes the menu and restores gameplay without overriding other pause reasons.
+[ ] Settings opens the game's relevant settings with immediate save/apply behavior.
+[ ] Quit resolves OddityLauncher.exe in the Oddity Launcher installation root (<installation>/games/<steam_dlc_app_id>/Game.exe resolves to <installation>/OddityLauncher.exe), launches it successfully, and then closes the game.
+[ ] A missing launcher or failed launcher process creation leaves the game open with a useful error.
+[ ] Speech Subtitles toggle is respected where dialogue subtitles exist.
+[ ] Subtitle Size has distinct Small / Medium / Large implementations.
+[ ] Sound Captions are respected where non-speech audio cues warrant captions.
+[ ] Reduce Motion alters applicable non-essential motion.
+[ ] Screen Shake multiplies the game's centralized shake intensity.
+[ ] Flash Reduction alters applicable flashing/strobe-like effects.
+[ ] Language is used by actual localized content where localization exists.
+[ ] Existing game-specific settings remain separate unless they intentionally correspond to this shared schema.
+[ ] Existing project architecture and code conventions were preserved.
+[ ] No unnecessary custom signals were introduced.
+[ ] No unnecessary @export variables were introduced.
+[ ] Strong typing is used where possible.
+[ ] The project is run/tested if execution tools are available.
+[ ] Any setting or mapping that cannot be meaningfully implemented is explicitly documented rather than silently ignored.
+
+
+FINAL INSTRUCTION TO A FUTURE CHAT
+==================================
+When the user uploads this manifest alongside or in the context of a Godot game project and asks to "add the Oddity settings", "integrate the shared settings", "set up the Oddity controls", or equivalent:
+
+Do the integration directly. Inspect the project's architecture, create/update the required files, wire every applicable shared preference into the real game systems, configure the standard semantic controller/keyboard actions, implement the explicit prompt-style preference, make runtime-capable setting changes take effect immediately, apply the VSync/frame-limit dependency exactly as specified, implement the themed solo/online pause menu with Resume, relevant Settings, and Quit-to-launcher behavior defined above, run whatever validation is available, and report exactly what was implemented and what—if anything—is genuinely not applicable.
+
+Do not require the user to re-explain the settings schema, cross-game file location, standard input meanings, WASD/IJKL mapping, prompt-switching rule, immediate-apply rule, or VSync/frame-limit behavior. This manifest is that explanation.

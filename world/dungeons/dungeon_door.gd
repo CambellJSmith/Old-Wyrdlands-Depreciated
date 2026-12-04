@@ -153,7 +153,10 @@ func _build_label(display_name: String) -> void: # Creates a billboarded endpoin
     label.outline_size = 8 # Adds contrast against both bright overworld terrain and dark dungeon walls.
     label.modulate = Color(0.92, 0.90, 0.82, 1.0) # Gives the generated label a warm neutral dungeon-sign colour.
     var action_text: String = "ENTER" if _is_exterior else "EXIT" # Selects the transition verb from the configured world-space side.
-    label.text = "%s\n[E / X] %s" % [display_name, action_text] # Combines deterministic endpoint identity with keyboard and controller interaction hints.
+    label.set_meta("title", display_name) # Retains the endpoint identity for live prompt refreshes.
+    label.set_meta("action", action_text) # Retains the transition verb for live prompt refreshes.
+    add_to_group(OddityManifest.PROMPT_GROUP) # Follows live prompt changes.
+    label.text = "%s\n%s" % [display_name, OddityManifest.interact_prompt(action_text)] # Combines endpoint identity with the selected interaction hint.
     add_child(label) # Installs the generated label beneath the doorway so it follows all world transforms automatically.
 
 func _get_masonry_seed() -> int: # Derives deterministic exterior block variation solely from stable pair and endpoint metadata.
@@ -181,3 +184,7 @@ func _add_box_visual(node_name: String, size: Vector3, local_position: Vector3, 
     box_mesh.material = material # Assigns the runtime material directly to the generated primitive mesh.
     mesh_instance.mesh = box_mesh # Installs the complete generated stone block on its visual node.
     add_child(mesh_instance) # Adds the stone beneath the doorway so one transform controls the complete procedural asset.
+
+func refresh_prompts() -> void: # Rewrites the world-space hint in the selected prompt family.
+    var label: Label3D = get_node_or_null("DoorLabel") as Label3D
+    if label != null: label.text = "%s\n%s" % [label.get_meta("title", ""), OddityManifest.interact_prompt(str(label.get_meta("action", "")))]

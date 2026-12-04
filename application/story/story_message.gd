@@ -58,6 +58,7 @@ func show_message(message: String) -> void:
     _was_paused = get_tree().paused
     get_tree().paused = true
     _player.set_gameplay_input_enabled(false)
+    OddityHaptics.pattern([[0.1, 0.25, 0.14], [0.0, 0.0, 0.1], [0.2, 0.4, 0.18]], -1, true) # A quest beat arrives.
     _continue.grab_focus()
 
 func is_open() -> bool:

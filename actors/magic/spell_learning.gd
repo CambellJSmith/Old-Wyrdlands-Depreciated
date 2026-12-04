@@ -8,5 +8,7 @@ static func learn_tome(caster: MagicCaster, inventory: PlayerInventory, item: St
         var stack: InventoryStack = inventory.get_stack_at(index) # Read the authoritative owned inventory stack.
         if stack.get_item_id() == item and stack.get_quantity() > 0: # Require a physical owned copy before granting ability knowledge.
             if inventory.remove_item(item, 1) != 1: return false # Stop without granting a free ability if stock cannot be consumed.
-            return caster.learn(id) # Grant the validated ability through the shared learned spell rules.
+            var learned: bool = caster.learn(id) # Grant the validated ability through the shared learned spell rules.
+            if learned and caster.get_actor() is FirstPersonPlayer: OddityHaptics.pattern([[0.2, 0.0, 0.1], [0.35, 0.1, 0.1], [0.55, 0.2, 0.12], [0.8, 0.45, 0.22]], -1, true)
+            return learned
     return false # Leave ability ownership unchanged when no tome is owned.

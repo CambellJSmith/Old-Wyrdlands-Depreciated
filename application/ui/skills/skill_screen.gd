@@ -2,6 +2,7 @@ extends CanvasLayer
 class_name SkillScreen
 
 signal completed
+var _hint: Label
 var canvas: SkillConstellation
 var _vitals: PlayerVitals
 var _points: Label
@@ -71,7 +72,8 @@ func _ready() -> void:
     details.add_child(_continue)
     var footer: HBoxContainer = HBoxContainer.new()
     stack.add_child(footer)
-    var hint: Label = _label("Right stick / Drag: Pan · LB / RB: Zoom · B: Continue · Points can be saved", 14, Color("8f9fb7"))
+    var hint: Label = _label("", 14, Color("8f9fb7"))
+    _hint = hint
     hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     footer.add_child(hint)
@@ -79,6 +81,8 @@ func _ready() -> void:
     centre.custom_minimum_size = Vector2(110, 36)
     centre.pressed.connect(_recenter)
     footer.add_child(centre)
+    add_to_group(OddityManifest.PROMPT_GROUP)
+    refresh_prompts()
     hide()
 
 func present(vitals: PlayerVitals) -> void:
@@ -107,7 +111,9 @@ func _selection_changed(id: String) -> void:
     _buy.disabled = not _vitals.skill_tree.can_purchase(id)
 
 func _purchase() -> void:
-    if _vitals.try_purchase_skill(canvas.selected): refresh()
+    if _vitals.try_purchase_skill(canvas.selected):
+        OddityHaptics.pattern([[0.25, 0.1, 0.08], [0.45, 0.25, 0.09], [0.75, 0.5, 0.18]], -1, true) # A star lights.
+        refresh()
 
 func _recenter() -> void:
     canvas.pan = Vector2.ZERO
@@ -176,3 +182,6 @@ func _process(delta: float) -> void:
     if not direction.is_zero_approx():
         canvas.pan -= direction * delta * 500.0
         canvas.refresh()
+
+func refresh_prompts() -> void:
+    _hint.text = OddityManifest.prompt("Right stick: Pan · LB / RB: Zoom · B: Continue", "IJKL / Drag: Pan · R / Q: Zoom · Esc: Continue") + " · Points can be saved"

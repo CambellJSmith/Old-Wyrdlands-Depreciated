@@ -17,6 +17,8 @@ var _magic_revision: int = -1 # Rebuild rows only when learned or selected spell
 @onready var _hud: Label = $Hud/Status # Resolve compact selected spell and status feedback.
 
 func _ready() -> void: # Configure the authored controls and native interactions once.
+    add_to_group(OddityManifest.PROMPT_GROUP) # Refreshes visible prompts when the prompt choice changes.
+    refresh_prompts() # Shows the selected prompt family before first use.
     _shade.hide() # Start with ordinary gameplay and compact spell feedback.
     _list.columns = 4 # Present spell identity, delivery, cost and learned or tome status.
     for index: int in range(4): _list.set_column_title(index, ["Spell", "Type", "Mana", "Knowledge"][index]) # Label native table columns clearly.
@@ -65,7 +67,7 @@ func _process(delta: float) -> void: # Keep compact feedback and open table cont
 func _refresh_hud() -> void: # Present actual selected spells and active effects in a compact native label.
     var spell: SpellDefinition = SpellCatalogue.get_spell(_equipment.get_equipped_spell_id()) # Resolve the actual exclusively equipped ability.
     var status: String = _caster.get_effects().summary() # Format only currently active actor-local statuses.
-    _hud.text = "%sK / D-Pad Up: Spellbook\n%s%s" % ["Left Click / R2: %s   " % spell.get_title() if spell != null else "", _caster.get_message(), " · " + status if not status.is_empty() else ""] # Show the shared primary attack control only while magic is equipped.
+    _hud.text = "%s%s: Spellbook\n%s%s" % ["%s: %s   " % [OddityManifest.prompt("RT", "Left Click"), spell.get_title()] if spell != null else "", OddityManifest.prompt("D-Pad Up", "G"), _caster.get_message(), " · " + status if not status.is_empty() else ""] # Show the shared primary attack control only while magic is equipped.
     _hud.visible = not _is_open and _player._gameplay_input_enabled # Avoid overlapping other menus that own player input.
 
 func _tome_count(id: StringName) -> int: # Read actual physical tome ownership without creating inventory copies.
@@ -128,3 +130,7 @@ func _input(event: InputEvent) -> void:
     if _is_open and event.is_action_pressed("Button_A") and get_viewport().gui_get_focus_owner() == _list:
         _activate_selection()
         get_viewport().set_input_as_handled()
+
+func refresh_prompts() -> void: # Rewrites the spellbook footer and compact feedback in the selected prompt family.
+    $Shade/Margin/Panel/Content/Actions/Help.text = OddityManifest.prompt("RT: Cast Equipped Spell · D-Pad Up / B: Close", "Left Click: Cast Equipped Spell · G / Esc: Close")
+    _refresh_hud()

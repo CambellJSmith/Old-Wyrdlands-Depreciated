@@ -7,7 +7,7 @@ func run() -> void:
     await process_frame
     var music := root.get_node("Music")
     music.set_process(false)
-    var index := AudioServer.get_bus_index("Menu Music")
+    var index := AudioServer.get_bus_index("Music")
     AudioServer.set_bus_mute(index, false)
     AudioServer.set_bus_volume_db(index, 0.0)
     AudioServer.set_bus_mute(0, false)

@@ -65,10 +65,9 @@ func run() -> void:
     music.set_cinematic(false)
     music.play_track("title")
     check(music.current_track == "title", "Score did not resume after cinematic")
-    MenuSettings.music_volume = 0.0
-    MenuSettings.apply_audio()
-    check(AudioServer.is_bus_mute(AudioServer.get_bus_index("Menu Music")), "Music mute preference ignored")
-    MenuSettings.music_volume = 0.5
-    MenuSettings.apply_audio()
+    var manifest: Node = root.get_node("OddityManifest")
+    manifest.call("set_setting", "music_volume", 0.0)
+    check(is_zero_approx(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index("Music"))), "Music mute preference ignored")
+    manifest.call("set_setting", "music_volume", 0.5)
     print("MUSIC_PASSED" if _failures == 0 else "MUSIC_FAILED: %d" % _failures)
     quit(0 if _failures == 0 else 1)

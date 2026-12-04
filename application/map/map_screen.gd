@@ -48,4 +48,4 @@ func _process(delta: float) -> void: # Perform map view work only while the over
     _player.set_gameplay_input_enabled(false) # Keep gameplay suspended while the map owns interaction.
     _canvas.refresh() # Redraw only when recorded knowledge changes.
     _canvas.pan(Input.get_vector("StickLeft_West", "StickLeft_East", "StickLeft_North", "StickLeft_South"), delta) # Pan with existing keyboard and controller movement bindings.
-    _status.text = "Drag Or Move Stick To Pan · LB / RB To Zoom · R3 To Center · M / Select To Close" if _tracker.exterior_active else "Interior · Showing Last Exterior Position · M / Select To Close" # Explain the map's current coordinate scope and controls.
+    _status.text = OddityManifest.prompt("Left Stick To Pan · LB / RB To Zoom · R3 To Center · View / B To Close", "Drag Or WASD To Pan · R / Q To Zoom · U To Center · M / Esc To Close") if _tracker.exterior_active else "Interior · Showing Last Exterior Position · " + OddityManifest.prompt("View / B To Close", "M / Esc To Close") # Explain the map's current coordinate scope and controls.

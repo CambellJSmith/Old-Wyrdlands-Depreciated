@@ -18,6 +18,8 @@ var _cycle: DayNightCycle # Stores the authoritative world-clock controller when
 var _is_open: bool = false # Tracks exclusive ownership of player interaction.
 
 func _ready() -> void: # Wires the authored controls and starts the overlay closed.
+    add_to_group(OddityManifest.PROMPT_GROUP) # Refreshes visible prompts when the prompt choice changes.
+    refresh_prompts() # Shows the selected prompt family before first use.
     layer = 97 # Draws above ordinary HUD, inventory, and map layers when explicitly opened.
     process_mode = Node.PROCESS_MODE_ALWAYS # Keeps close and confirm controls responsive while gameplay input is suspended.
     visible = false # Starts hidden until the dedicated wait action is pressed.
@@ -97,6 +99,7 @@ func _confirm_wait() -> void: # Advances authoritative world time by the selecte
         return # Leaves world time unchanged.
     var wait_hours: float = float(roundi(_hours_slider.value)) # Resolves the selected whole-hour duration once for the authoritative update.
     _cycle.advance_hours(wait_hours) # Advances the one authoritative world clock for both ordinary waiting and bedroll rest.
+    OddityHaptics.pattern([[0.1, 0.35, 0.18], [0.06, 0.22, 0.2], [0.03, 0.12, 0.25], [0.35, 0.1, 0.08]]) # Drifting off, then waking.
     set_open(false) # Returns gameplay input after the skip is complete.
 
 func _on_hours_changed(_value: float) -> void: # Refreshes text whenever the native slider selection changes.
@@ -122,3 +125,7 @@ func _format_time(hours: float) -> String: # Formats an arbitrary hour value usi
     var normalized_hours: float = fposmod(hours, DayNightCycle.HOURS_PER_DAY) # Wraps previews exactly like the authoritative cycle setter.
     var total_minutes: int = posmod(roundi(normalized_hours * 60.0), 24 * 60) # Converts fractional hours into wrapped minutes.
     return "%02d:%02d" % [total_minutes / 60, total_minutes % 60] # Returns a stable twenty-four-hour preview.
+
+func refresh_prompts() -> void: # Rewrites the wait footer in the selected prompt family.
+    var hint: Label = $Dimmer/Center/Panel/Margin/Layout/Hint
+    hint.text = OddityManifest.prompt("D-Pad Down / B To Close  ·  Left / Right To Adjust  ·  A To Confirm", "T / Esc To Close  ·  A / D To Adjust  ·  Space To Confirm")

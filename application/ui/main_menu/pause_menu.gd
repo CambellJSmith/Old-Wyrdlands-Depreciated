@@ -12,6 +12,8 @@ var _task: int = -1 # Bounds save browsing to one worker.
 var _preview: Image # Captures one manual-save preview before the pause overlay becomes visible.
 
 func _ready() -> void: # Initializes editor-authored System menu controls.
+    add_to_group(OddityManifest.PROMPT_GROUP) # Refreshes visible prompts when the prompt choice changes.
+    refresh_prompts() # Shows the selected prompt family before first use.
     process_mode = Node.PROCESS_MODE_ALWAYS # Keeps native controls responsive while world processing is paused.
     layer = 110 # Places System controls above ordinary gameplay overlays.
     visible = false # Starts gameplay with no visible pause overlay.
@@ -43,9 +45,9 @@ func _input(event: InputEvent) -> void: # Intercepts Start before the player's l
     if _browser.visible and _browser.navigate(event): # Delegates child-screen controller actions.
         get_viewport().set_input_as_handled() # Claims completed browser navigation.
         return # Keeps browser commands outside System actions.
-    if $Root/Settings.visible and $Root/Settings.navigate(event): # Delegates child-screen configuration navigation.
-        get_viewport().set_input_as_handled() # Claims completed configuration navigation.
-        return # Keeps preference edits separate from gameplay input.
+    if $Root/Settings.visible: # Delegates child-screen configuration navigation.
+        if $Root/Settings.navigate(event): get_viewport().set_input_as_handled() # Claims completed configuration navigation.
+        return # Leaves confirmation and adjustment to the focused native control.
     if event.is_action_pressed("Button_B") or event.is_action_pressed("ui_cancel"): # Provides a predictable Back route.
         if _browser.visible or $Root/Settings.visible or $Root/Help.visible: _back() # Returns from child screens before resuming gameplay.
         else: _close() # Resumes the existing running world.
@@ -59,6 +61,7 @@ func _show() -> void: # Pauses world simulation and captures one optional manual
     _preview = get_viewport().get_texture().get_image() if DisplayServer.get_name() != "headless" else null # Performs readback only on explicit pause opening, never periodic autosaves.
     if _preview != null: _preview.resize(480, 270, Image.INTERPOLATE_BILINEAR) # Bounds preview storage and browser decoding cost.
     _open = true # Claims exclusive System menu ownership.
+    OddityManifest.claim_focus_pause() # Keeps focus return from resuming underneath this menu.
     _player.set_gameplay_input_enabled(false) # Releases pointer capture through the player's public API.
     get_tree().paused = true # Freezes world time, combat, and player simulation together.
     visible = true # Shows the editor-authored System overlay.
@@ -159,7 +162,7 @@ func _exit_confirmed() -> void: # Applies the pending load or save-and-exit exac
     var destination: String = _pending # Retains the consented destination before clearing state.
     _pending = "" # Makes repeated consent harmless.
     if destination == "launcher":
-        var launcher_path: String = OS.get_executable_path().get_base_dir().get_base_dir().path_join("OddityLauncher.exe")
+        var launcher_path: String = OddityManifest.launcher_path_for(OS.get_executable_path())
         if not FileAccess.file_exists(launcher_path):
             $Root/Status.text = "Oddity Launcher Not Found — Game Still Open"
             return
@@ -175,3 +178,6 @@ func _exit_confirmed() -> void: # Applies the pending load or save-and-exit exac
 
 func _exit_tree() -> void: # Joins any private catalogue before releasing the pause owner.
     if _task >= 0: WorkerThreadPool.wait_for_task_completion(_task) # Keeps detached file work inside its owner lifetime.
+
+func refresh_prompts() -> void: # Rewrites the help screen in the selected prompt family.
+    $Root/Help/Panel/Layout/Text.text = OddityManifest.prompt("Left Stick  Move\nRight Stick  Look\nStart  System Menu\nSave And Load Are In This Menu", "W / A / S / D  Move\nMouse Or I / J / K / L  Look\nEsc  System Menu\nF5  Quick Save\nF9  Quick Load") + "\n\nUse Save To Keep A Separate Manual Saved Point.\nContinue Resumes The Newest Usable Save.\nNew Creates A Separate Playthrough.\nLoad Lets You Choose Or Delete Saved Points.\n\nAutosaves And Quick Saves Stay In Their Playthrough."

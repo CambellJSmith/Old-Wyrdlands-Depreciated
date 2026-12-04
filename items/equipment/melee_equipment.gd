@@ -44,13 +44,45 @@ func _apply_melee_hit() -> void: # Resolves the melee ray exactly when the anima
     var collider: Object = result.get("collider") # Retrieves the collider returned by the physics query.
     var receiver: Object = _find_hit_receiver(collider) # Resolves the collider or nearby parent responsible for equipment hits.
     if receiver == null: # Detects world geometry that does not implement equipment-hit handling.
+        if collider is PhysicsBody3D: _clink_rumble() # The edge jars against solid scenery.
         return # Leaves non-interactive geometry unaffected.
     var hit_position: Vector3 = result.get("position", ray_end) # Reads the exact world-space contact position with a safe ray-end fallback.
     var hit_normal: Vector3 = result.get("normal", Vector3.UP) # Reads the world-space contact normal with a stable fallback.
     var hit: EquipmentHit = EquipmentHit.create(_player, _definition, hit_position, hit_normal) # Packages equipment, source, and contact data for the target.
+    var ambush: float = 1.0
     if receiver is Node3D and _player.stealth != null:
-        hit.damage *= _player.stealth.melee_multiplier(receiver as Node3D)
+        ambush = _player.stealth.melee_multiplier(receiver as Node3D)
+        hit.damage *= ambush
+    var health: HealthState = MagicImpact.health_of(MagicImpact.actor_from(receiver))
+    var before: float = health.get_health() if health != null else 0.0
     receiver.call("receive_equipment_hit", hit) # Delivers the strongly structured hit to the resolved receiver.
+    if health != null and health.get_health() < before: _contact_rumble(ambush > 1.0)
+    else: _clink_rumble() # Corpses, wards and objects ring instead of giving way.
+
+func _heft() -> float: # Scales vibration by the authored weapon weight.
+    return clampf(_definition.unit_weight / 5.0, 0.0, 1.0) if _definition != null else 0.0
+
+func _is_chop() -> bool:
+    return _definition.category == EquipmentDefinition.Category.TOOL or motion_profile == MotionProfile.CHOP
+
+func _swing_rumble() -> void: # Air resistance of the active stroke, distinct per weapon family and weight.
+    if _definition == null: return
+    var heft: float = _heft()
+    if _is_chop(): OddityHaptics.pulse(0.14, 0.18 + 0.35 * heft, 0.12)
+    elif motion_profile == MotionProfile.STAB: OddityHaptics.pulse(0.3 + 0.1 * heft, 0.03, 0.045)
+    else: OddityHaptics.pulse(0.24 + 0.12 * heft, 0.06 + 0.22 * heft, 0.09)
+
+func _contact_rumble(ambush: bool) -> void: # The blade biting into a living target.
+    if ambush:
+        OddityHaptics.pattern([[1.0, 0.4, 0.05], [0.0, 0.0, 0.04], [0.8, 1.0, 0.25]])
+        return
+    var power: float = clampf(_definition.damage / 48.0, 0.0, 1.0)
+    if _is_chop(): OddityHaptics.pulse(0.45 + 0.3 * power, 0.6 + 0.4 * power, 0.14 + 0.12 * power)
+    elif motion_profile == MotionProfile.STAB: OddityHaptics.pattern([[0.9, 0.25 + 0.4 * power, 0.06], [0.3, 0.2, 0.07]])
+    else: OddityHaptics.pulse(0.6 + 0.25 * power, 0.35 + 0.5 * power, 0.1 + 0.1 * power)
+
+func _clink_rumble() -> void: # A hard, dry ring from stone, wood or protection.
+    OddityHaptics.pattern([[0.9, 0.15 + 0.35 * _heft(), 0.045], [0.0, 0.0, 0.03], [0.35, 0.0, 0.05]])
 
 func _find_hit_receiver(collider: Object) -> Object: # Searches the collider ancestry for the nearest equipment-hit receiver.
     var current: Object = collider # Begins receiver lookup at the actual object struck by the ray.
@@ -89,6 +121,7 @@ func _play_weapon_swing() -> void: # Animates windup, diagonal strike, follow-th
     _swing_tween.set_ease(Tween.EASE_IN_OUT) # Blends each weapon stage without mechanical linear movement.
     _swing_tween.tween_property(self, "position", windup_position, 0.09) # Pulls the weapon into the short anticipatory windup.
     _swing_tween.parallel().tween_property(self, "rotation", windup_rotation, 0.09) # Rotates into the windup at the same time as the translation.
+    _swing_tween.tween_callback(_swing_rumble)
     _swing_tween.tween_property(self, "position", strike_position, 0.10).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN) # Accelerates quickly through the active cutting stroke.
     _swing_tween.parallel().tween_property(self, "rotation", strike_rotation, 0.10).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN) # Drives the visual blade arc through the same strike interval.
     _swing_tween.tween_callback(_apply_melee_hit) # Applies gameplay contact when the visible weapon reaches its strike pose.
@@ -109,6 +142,7 @@ func _play_tool_swing() -> void: # Animates a heavier overhead work swing for pi
     _swing_tween.set_ease(Tween.EASE_IN_OUT) # Blends preparation and recovery without abrupt transform changes.
     _swing_tween.tween_property(self, "position", windup_position, 0.15) # Raises the tool into a visibly heavier windup.
     _swing_tween.parallel().tween_property(self, "rotation", windup_rotation, 0.15) # Rotates overhead throughout the windup translation.
+    _swing_tween.tween_callback(_swing_rumble)
     _swing_tween.tween_property(self, "position", strike_position, 0.13).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN) # Accelerates the tool down through the active impact stroke.
     _swing_tween.parallel().tween_property(self, "rotation", strike_rotation, 0.13).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN) # Rotates through the heavy impact arc alongside the translation.
     _swing_tween.tween_callback(_apply_melee_hit) # Applies gameplay contact only when the visible tool reaches impact.
@@ -126,6 +160,7 @@ func _play_knife_thrust() -> void: # Drive the authored upright blade tip straig
     _swing_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT) # Smooth the preparation and recovery stages.
     _swing_tween.tween_property(self, "position", windup, 0.07) # Retract the grip during preparation.
     _swing_tween.parallel().tween_property(self, "rotation", windup_rotation, 0.07) # Aim the blade during preparation.
+    _swing_tween.tween_callback(_swing_rumble)
     _swing_tween.tween_property(self, "position", strike, 0.08).set_ease(Tween.EASE_IN) # Accelerate the grip into contact.
     _swing_tween.parallel().tween_property(self, "rotation", strike_rotation, 0.08) # Finish aiming the tip along the thrust.
     _swing_tween.tween_callback(_apply_melee_hit) # Deliver one hit at the visible contact pose.

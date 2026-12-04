@@ -59,7 +59,7 @@ func _run() -> void: # Checks input ownership, manual slots, settings, and save-
     assert(str(catalogue.entries[0].slot).begins_with("manual_")) # Keeps manual progress independent from periodic and quick slots.
     pause.call("_show_settings") # Opens the actual persistent-settings child composition.
     assert(pause.get_node("Root/Settings").visible) # Makes implemented settings reachable from System actions.
-    assert(is_equal_approx(float(pause.get_node("Root/Settings/Layout/Sensitivity").value), MenuSettings.look_sensitivity)) # Reflects authoritative look scaling in native controls.
+    assert(is_equal_approx(float(pause.get_node("Root/Settings/Layout/Scroll/Rows/Sensitivity").value), MenuSettings.look_sensitivity)) # Reflects authoritative look scaling in native controls.
     pause.call("_back") # Returns child-screen ownership to the System action list.
     pause.call("_close") # Releases the actual pause owner through its normal route.
     assert(not paused and not pause.visible and player._gameplay_input_enabled) # Restores simulation and gameplay ownership together.

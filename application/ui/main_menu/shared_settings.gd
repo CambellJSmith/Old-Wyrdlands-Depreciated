@@ -27,6 +27,7 @@ const DEFAULT_FLASH_REDUCTION: bool = false # Defines the shared flash-reduction
 const DEFAULT_LANGUAGE: String = "en" # Defines the shared locale code.
 const DEFAULT_PAUSE_WHEN_UNFOCUSED: bool = true # Defines whether compatible games should pause when focus is lost.
 const DEFAULT_MUTE_WHEN_UNFOCUSED: bool = false # Defines whether compatible games should mute when focus is lost.
+const DEFAULT_MENU_STYLE: String = "carousel" # Defines the launcher menu design shown until the player picks another.
 const MINIMUM_RESOLUTION: Vector2i = Vector2i(640, 360) # Prevents malformed settings from creating an unusably small window.
 const MUSIC_BUS_NAME: StringName = &"Music" # Names the standard music audio bus.
 const EFFECTS_BUS_NAME: StringName = &"Effects" # Names the standard effects audio bus.
@@ -77,16 +78,24 @@ static func load_settings() -> Dictionary: # Loads and validates the complete sh
 	if String(settings["language"]).is_empty(): # Rejects an empty locale.
 		settings["language"] = DEFAULT_LANGUAGE # Restores the fallback locale.
 	settings["pause_when_unfocused"] = bool(config.get_value("general", "pause_when_unfocused", DEFAULT_PAUSE_WHEN_UNFOCUSED)) # Reads background pause preference.
-	save_settings(settings) # Rewrites the validated complete schema so older files migrate automatically.
+	settings["menu_style"] = _validated_menu_style(String(config.get_value("launcher", "menu_style", DEFAULT_MENU_STYLE))) # Reads the menu design the player last chose in the launcher.
+	save_settings(settings) # Adds missing or migrated keys so older files upgrade automatically; unknown keys are kept and unchanged files are not rewritten.
 	return settings # Returns the complete validated dictionary.
 
 
-static func save_settings(settings: Dictionary) -> Error: # Writes the complete shared settings schema.
+static func save_settings(settings: Dictionary) -> Error: # Writes the complete shared settings schema while preserving keys this version does not know about.
 	var settings_directory: String = _get_settings_directory() # Resolves the shared directory.
 	var directory_error: Error = DirAccess.make_dir_recursive_absolute(settings_directory) # Ensures it exists.
 	if directory_error != OK and directory_error != ERR_ALREADY_EXISTS: # Detects directory creation failure.
 		return directory_error # Returns the filesystem error.
-	var config: ConfigFile = ConfigFile.new() # Creates a clean configuration document.
+	var settings_path: String = get_settings_path() # Resolves the shared file once for both reading and writing.
+	var config: ConfigFile = ConfigFile.new() # Holds the existing document so keys written by newer Oddity applications survive this save.
+	var file_exists: bool = FileAccess.file_exists(settings_path) # Detects whether an existing document must be preserved.
+	if file_exists and config.load(settings_path) != OK: # Detects an unreadable or malformed existing document.
+		config = ConfigFile.new() # Starts from a clean document because a malformed file cannot be preserved safely.
+	var original_text: String = config.encode_to_text() # Captures the current document so unchanged saves can skip the disk write.
+	if config.has_section_key("display", "fullscreen"): # Detects the legacy fullscreen flag replaced by display_mode.
+		config.erase_section_key("display", "fullscreen") # Completes the legacy migration without touching any other keys.
 	config.set_value("display", "width", maxi(int(settings.get("width", DEFAULT_WIDTH)), MINIMUM_RESOLUTION.x)) # Stores width.
 	config.set_value("display", "height", maxi(int(settings.get("height", DEFAULT_HEIGHT)), MINIMUM_RESOLUTION.y)) # Stores height.
 	config.set_value("display", "display_mode", _validated_display_mode(String(settings.get("display_mode", DEFAULT_DISPLAY_MODE)))) # Stores display mode.
@@ -115,7 +124,10 @@ static func save_settings(settings: Dictionary) -> Error: # Writes the complete 
 	config.set_value("accessibility", "flash_reduction", bool(settings.get("flash_reduction", DEFAULT_FLASH_REDUCTION))) # Stores flash reduction.
 	config.set_value("general", "language", String(settings.get("language", DEFAULT_LANGUAGE)).strip_edges()) # Stores locale code.
 	config.set_value("general", "pause_when_unfocused", bool(settings.get("pause_when_unfocused", DEFAULT_PAUSE_WHEN_UNFOCUSED))) # Stores background pause preference.
-	return config.save(get_settings_path()) # Persists the complete document.
+	config.set_value("launcher", "menu_style", _validated_menu_style(String(settings.get("menu_style", DEFAULT_MENU_STYLE)))) # Stores the launcher's menu design.
+	if file_exists and config.encode_to_text() == original_text: # Detects a save that would leave the file unchanged.
+		return OK # Avoids rewriting an identical shared file.
+	return config.save(settings_path) # Persists the complete document, including any keys this version does not know about.
 
 
 static func apply_settings(settings: Dictionary, window: Window) -> void: # Applies settings with direct engine-level runtime equivalents.
@@ -161,7 +173,7 @@ static func apply_audio_settings(settings: Dictionary) -> void: # Applies shared
 
 
 static func get_default_settings() -> Dictionary: # Builds a fresh complete settings dictionary.
-	return {"width": DEFAULT_WIDTH, "height": DEFAULT_HEIGHT, "display_mode": DEFAULT_DISPLAY_MODE, "monitor": DEFAULT_MONITOR, "vsync": DEFAULT_VSYNC, "frame_limit": DEFAULT_FRAME_LIMIT, "resolution_scale": DEFAULT_RESOLUTION_SCALE, "brightness": DEFAULT_BRIGHTNESS, "master_volume": DEFAULT_VOLUME, "music_volume": DEFAULT_VOLUME, "effects_volume": DEFAULT_VOLUME, "speech_volume": DEFAULT_VOLUME, "mute_when_unfocused": DEFAULT_MUTE_WHEN_UNFOCUSED, "controller_vibration": DEFAULT_CONTROLLER_VIBRATION, "controller_vibration_strength": DEFAULT_CONTROLLER_VIBRATION_STRENGTH, "controller_deadzone": DEFAULT_CONTROLLER_DEADZONE, "mouse_sensitivity": DEFAULT_SENSITIVITY, "controller_sensitivity": DEFAULT_SENSITIVITY, "invert_y": DEFAULT_INVERT_Y, "button_prompts": DEFAULT_BUTTON_PROMPTS, "subtitles": DEFAULT_SUBTITLES, "subtitle_size": DEFAULT_SUBTITLE_SIZE, "sound_captions": DEFAULT_SOUND_CAPTIONS, "reduce_motion": DEFAULT_REDUCE_MOTION, "screen_shake": DEFAULT_SCREEN_SHAKE, "flash_reduction": DEFAULT_FLASH_REDUCTION, "language": DEFAULT_LANGUAGE, "pause_when_unfocused": DEFAULT_PAUSE_WHEN_UNFOCUSED} # Returns the complete schema.
+	return {"width": DEFAULT_WIDTH, "height": DEFAULT_HEIGHT, "display_mode": DEFAULT_DISPLAY_MODE, "monitor": DEFAULT_MONITOR, "vsync": DEFAULT_VSYNC, "frame_limit": DEFAULT_FRAME_LIMIT, "resolution_scale": DEFAULT_RESOLUTION_SCALE, "brightness": DEFAULT_BRIGHTNESS, "master_volume": DEFAULT_VOLUME, "music_volume": DEFAULT_VOLUME, "effects_volume": DEFAULT_VOLUME, "speech_volume": DEFAULT_VOLUME, "mute_when_unfocused": DEFAULT_MUTE_WHEN_UNFOCUSED, "controller_vibration": DEFAULT_CONTROLLER_VIBRATION, "controller_vibration_strength": DEFAULT_CONTROLLER_VIBRATION_STRENGTH, "controller_deadzone": DEFAULT_CONTROLLER_DEADZONE, "mouse_sensitivity": DEFAULT_SENSITIVITY, "controller_sensitivity": DEFAULT_SENSITIVITY, "invert_y": DEFAULT_INVERT_Y, "button_prompts": DEFAULT_BUTTON_PROMPTS, "subtitles": DEFAULT_SUBTITLES, "subtitle_size": DEFAULT_SUBTITLE_SIZE, "sound_captions": DEFAULT_SOUND_CAPTIONS, "reduce_motion": DEFAULT_REDUCE_MOTION, "screen_shake": DEFAULT_SCREEN_SHAKE, "flash_reduction": DEFAULT_FLASH_REDUCTION, "language": DEFAULT_LANGUAGE, "pause_when_unfocused": DEFAULT_PAUSE_WHEN_UNFOCUSED, "menu_style": DEFAULT_MENU_STYLE} # Returns the complete schema.
 
 
 static func get_settings_path() -> String: # Returns the absolute shared settings file path.
@@ -186,6 +198,11 @@ static func _validated_button_prompts(value: String) -> String: # Validates expl
 
 static func _validated_subtitle_size(value: String) -> String: # Validates persisted subtitle-size strings.
 	return value if value == "small" or value == "medium" or value == "large" else DEFAULT_SUBTITLE_SIZE # Rejects unsupported values.
+
+
+static func _validated_menu_style(value: String) -> String: # Tidies a persisted menu-design name without judging it.
+	var style: String = value.strip_edges() # Removes stray whitespace from a hand-edited file.
+	return style if not style.is_empty() else DEFAULT_MENU_STYLE # Only the launcher knows which designs exist, so a name added by a newer launcher survives this copy.
 
 
 static func _get_settings_directory() -> String: # Resolves one common per-user Oddity folder outside project-specific user directories.

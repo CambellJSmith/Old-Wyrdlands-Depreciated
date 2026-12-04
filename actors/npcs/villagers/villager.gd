@@ -647,6 +647,8 @@ func _on_death():
     if player != null and _damage_source == player:
         var vitals = player.get_node_or_null("PlayerVitals")
         if vitals != null: vitals.add_experience(25.0)
+        if self is BountyMonster or role in ["city_king", "city_shadow", "royal_shadow"]: OddityHaptics.pattern([[1.0, 1.0, 0.2], [0.0, 0.0, 0.08], [0.6, 0.9, 0.18], [0.0, 0.0, 0.06], [1.0, 1.0, 0.4]]) # A notable foe falls.
+        else: OddityHaptics.pattern([[0.8, 0.8, 0.12], [0.0, 0.0, 0.06], [0.2, 0.55, 0.18]])
     _show_corpse()
 func _on_health_changed():
     if not health.is_dead() and is_instance_valid(_ragdoll): # Reclaim the imported visual when persistent health revives the actor.

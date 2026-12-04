@@ -269,18 +269,22 @@ Wyrdlands supports keyboard/mouse and controller input.
 | Action | Keyboard / Mouse | Controller |
 | --- | --- | --- |
 | Move | `W` `A` `S` `D` | Left Stick |
-| Look | Mouse | Right Stick |
+| Look | Mouse / `I` `J` `K` `L` | Right Stick |
 | Sprint / Fast Swim | `Shift` | Left Stick Click |
 | Jump / Climb / Swim Up | `Space` | A |
 | Swim Down | `Ctrl` | B |
 | Interact | `E` | X |
-| Inventory | `I` | Y |
+| Inventory | `F` | Y |
+| Spellbook | `G` | D-Pad Up |
+| Skills / Level Up | `U` | Right Stick Click |
+| Wait | `T` | D-Pad Down |
+| Map | `M` | View |
 | Primary Equipment Use | Left Mouse | Right Trigger |
 | Secondary Equipment Use | Right Mouse | Left Trigger |
 | Previous Equipment | — | D-Pad Left |
 | Next Equipment | — | D-Pad Right |
 | Equipment Slots | `1`–`9` | — |
-| Toggle Mouse Capture | `Escape` | Start |
+| Pause Menu | `Escape` | Start |
 | Quick Save | `F5` | — |
 | Quick Load | `F9` | — |
 | Developer Console | Grave / Tilde | — |
