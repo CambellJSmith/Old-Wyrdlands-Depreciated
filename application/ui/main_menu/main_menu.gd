@@ -201,6 +201,11 @@ func refresh_prompts() -> void: # Applies the prompt family and motion preferenc
     ($Background.material as ShaderMaterial).set_shader_parameter("motion", 0.0 if bool(OddityManifest.settings.get("reduce_motion", false)) else 1.0)
 
 func _dialog_input(event: InputEvent) -> void: # Confirms new-playthrough setup while the name field holds controller focus.
+    if event is InputEventJoypadButton and event.is_action_pressed("Button_B"): # B cancels any confirmation.
+        _confirmation.set_input_as_handled()
+        _confirmation.hide()
+        _restore_focus()
+        return
     if _pending == "new" and _name_field.has_focus() and event is InputEventJoypadButton and event.is_action_pressed("Button_A"):
         _confirmation.set_input_as_handled()
         _confirmation.hide()
