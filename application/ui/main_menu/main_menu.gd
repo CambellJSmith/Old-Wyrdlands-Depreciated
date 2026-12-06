@@ -138,13 +138,13 @@ func _quit() -> void: # Routes application exit through explicit consent.
     _pending = "quit" # Records the operation shown in the native modal.
     _confirmation.get_node("Content").visible = false # Removes new-playthrough form controls from exit consent.
     _name_field.visible = false # Keeps playthrough naming outside desktop exit.
-    _confirmation.title = "Quit Game" # Labels the actual destination.
-    _confirmation.dialog_text = "Quit Wyrdlands?" # Makes application exit reviewable.
+    _confirmation.title = "Quit To Launcher" # Labels the actual destination.
+    _confirmation.dialog_text = "Quit Wyrdlands And Return To Oddity Launcher?" # Makes application exit reviewable.
     _confirmation.popup_centered(Vector2i(420, 140)) # Opens native confirmation controls.
 
 func _confirmed() -> void: # Applies only the pending action while guarding repeated input.
     if _transitioning: return # Rejects stale repeated confirmation.
-    if _pending == "quit": get_tree().quit(); return # Closes only after deliberate consent.
+    if _pending == "quit": _quit_to_launcher(); return # Leaves only after deliberate consent.
     if _pending == "new": # Prepares a clean separately saved playthrough.
         var folder: String = MenuSaveCatalogue.new_playthrough(_name_field.text) # Creates the new destination without overwriting old saves.
         if folder.is_empty(): _notice.text = "Could Not Create New Playthrough"; _restore_focus(); return # Keeps the title menu active after disk failure.
@@ -205,3 +205,11 @@ func _dialog_input(event: InputEvent) -> void: # Confirms new-playthrough setup 
         _confirmation.set_input_as_handled()
         _confirmation.hide()
         _confirmed()
+
+func _quit_to_launcher() -> void: # Closes only once Oddity Launcher has really started.
+    var path: String = OddityManifest.launcher_path_for(OS.get_executable_path())
+    if FileAccess.file_exists(path) and OS.create_process(path, [], false) > 0:
+        get_tree().quit()
+        return
+    _restore_focus() # Keeps the title menu usable.
+    _notice.text = "Oddity Launcher Not Found — Game Still Open"
